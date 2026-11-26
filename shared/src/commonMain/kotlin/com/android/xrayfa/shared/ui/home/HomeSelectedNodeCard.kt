@@ -39,6 +39,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.android.xrayfa.shared.ui.theme.AppRadius
 import androidx.compose.ui.unit.sp
 import com.android.xrayfa.model.Node
 import com.android.xrayfa.model.isJsonConfig
@@ -72,7 +73,7 @@ fun HomeSelectedNodeCard(
                     Modifier
                         .size(40.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.secondaryContainer),
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                 contentAlignment = Alignment.Center,
             ) {
                 if (countryEmoji.isNotEmpty()) {
@@ -81,7 +82,7 @@ fun HomeSelectedNodeCard(
                     Icon(
                         imageVector = Icons.Outlined.Dns,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),
                     )
                 }
@@ -200,13 +201,13 @@ fun HomeEmptyNodeCard(
         ) {
             Box(
                 Modifier.size(32.dp).clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.secondaryContainer),
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     Icons.Outlined.Dns,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(18.dp),
                 )
             }
@@ -233,13 +234,13 @@ fun HomeEmptyNodeCard(
                     Modifier
                         .size(48.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.secondaryContainer),
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Dns,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(24.dp),
                 )
             }
@@ -253,7 +254,7 @@ fun HomeEmptyNodeCard(
     if (framed) {
         ElevatedCard(
             modifier = modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(24.dp),
+            shape = AppRadius.shapeLarge,
             colors =
                 CardDefaults.elevatedCardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -296,7 +297,7 @@ private fun HomeDelayChip(
                 .then(
                     if (visible) {
                         Modifier
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(AppRadius.shapeMedium)
                             .background(delayColor.copy(alpha = 0.12f))
                             .padding(horizontal = 6.dp)
                     } else {

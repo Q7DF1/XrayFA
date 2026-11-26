@@ -189,7 +189,7 @@ private fun MapOverview(
     onEndpointSelected: (MapEndpoint) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val landFill = colors.primary.copy(alpha = 0.10f)
+    val landFill = colors.primary.copy(alpha = 0.14f)
     val coastline = colors.outlineVariant.copy(alpha = 0.65f)
     val accent = colors.primary
     val destinationAccent = colors.tertiary

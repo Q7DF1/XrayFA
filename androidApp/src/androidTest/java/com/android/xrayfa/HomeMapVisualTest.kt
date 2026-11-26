@@ -20,6 +20,8 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -183,7 +185,7 @@ class HomeMapVisualTest {
         val button = compose.onNodeWithTag("home-connect-button")
         button.assertIsDisplayed()
         val before = button.fetchSemanticsNode().boundsInRoot
-        compose.onNodeWithText("DE · FRA 01").performScrollTo().assertIsDisplayed()
+        compose.onNode(hasText("DE · FRA 01") and !hasTestTag("home-connect-button")).performScrollTo().assertIsDisplayed()
         button.assertIsDisplayed()
         val after = button.fetchSemanticsNode().boundsInRoot
         assertEquals(before.top, after.top, 1f)
@@ -194,7 +196,7 @@ class HomeMapVisualTest {
     @Test fun smallPhoneFitsAllPrimaryContentWithoutScrolling() {
         showHome(dark = false, availableHeight = 540.dp, availableWidth = 360.dp)
         compose.onNodeWithText("法兰克福").assertIsDisplayed()
-        compose.onNodeWithText("DE · FRA 01").assertIsDisplayed()
+        compose.onNode(hasText("DE · FRA 01") and !hasTestTag("home-connect-button")).assertIsDisplayed()
         compose.onNodeWithTag("home-connect-button").assertIsDisplayed()
         val scrollable = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
             .fetchSemanticsNodes().single()
