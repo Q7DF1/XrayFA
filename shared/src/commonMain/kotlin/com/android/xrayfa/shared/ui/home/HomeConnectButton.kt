@@ -86,7 +86,7 @@ fun HomeConnectButton(
         },
     )
     val status = stringResource(if (isConnected) Res.string.connected else Res.string.home_connection_ready)
-    val subtitle = nodeLabel?.takeIf { it.isNotBlank() }?.let { "$status · $it" } ?: status
+    val subtitle = nodeLabel?.takeIf { it.isNotBlank() } ?: status
     val shape = AppRadius.shapeLarge
 
     Button(

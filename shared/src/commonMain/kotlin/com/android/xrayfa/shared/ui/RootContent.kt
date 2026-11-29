@@ -397,7 +397,10 @@ private fun IdleContent(
                 ),
             )
         Box(modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
-            FloatingNavBottomFade(modifier = Modifier.align(Alignment.BottomCenter))
+            // Home reserves space for its fixed action; only scrolling Config needs a fade.
+            if (selectedTab == RootTab.Config) {
+                FloatingNavBottomFade(modifier = Modifier.align(Alignment.BottomCenter))
+            }
             XrayFloatingNav(
                 items = navItems,
                 selectedId = selectedTab.name,
