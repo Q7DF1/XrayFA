@@ -1,7 +1,6 @@
 package com.android.xrayfa.helper
 
 import android.Manifest
-import android.app.Activity
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -11,211 +10,160 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
-import android.util.Log
-import android.widget.RemoteViews
-import androidx.activity.result.contract.ActivityResultContracts
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.android.xrayfa.MainActivity
 import com.android.xrayfa.R
-import com.android.xrayfa.datastore.SettingsRepository
-import com.android.xrayfa.datastore.Theme
+import com.android.xrayfa.common.core.VpnStartupStateStore
 import com.android.xrayfa.core.XrayBaseService
+import com.android.xrayfa.core.XrayCoreManager
+import com.android.xrayfa.datastore.SettingsRepository
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
-
 class NotificationHelper(
-    val settingsRepository: SettingsRepository,
-    val backgroundScope: CoroutineScope,
-    val context: Context,
+    settingsRepository: SettingsRepository,
+    backgroundScope: CoroutineScope,
+    private val context: Context,
+    private val core: XrayCoreManager,
+    private val startupStateStore: VpnStartupStateStore,
 ) {
-
     companion object {
         const val CHANNEL_ID = "foreground_service_v2rayFA_channel_notification_id"
         const val NOTIFICATION_ID = 1
-        const val TAG = "NotificationHelper"
 
-        fun canPostPromotionsEnabled(context: Context): Boolean {
-            return if(Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
-                with(NotificationManagerCompat.from(context)) {
-                    canPostPromotedNotifications()
-                }
-            } else false
-        }
+        fun canPostPromotionsEnabled(context: Context): Boolean =
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA &&
+                NotificationManagerCompat.from(context).canPostPromotedNotifications()
     }
-    private var notificationView =
-        RemoteViews(context.packageName, R.layout.notification_traffic_layout)
-    private var bigNotificationView=
-        RemoteViews(context.packageName, R.layout.big_notification_traffic_layout)
-    val pendingIntent: PendingIntent? = PendingIntent.getActivity(
-    context,0, Intent(
-            context,
-            MainActivity::class.java
-        ),
-    PendingIntent.FLAG_IMMUTABLE
-    )
 
-    val liveBuilder: NotificationCompat.Builder = NotificationCompat.Builder(context,CHANNEL_ID)
-
-        .setContentTitle(context.resources.getString(R.string.app_label))
-        .setContentText("${String.format("%.1f",0.0)} kb/s ${String.format("%.1f",0.0)} kb/s")
-        .setSmallIcon(R.drawable.ic_small_notification)
-        .setContentIntent(pendingIntent)
-        .setPriority(NotificationCompat.PRIORITY_HIGH)
-        .setCategory(NotificationCompat.CATEGORY_STATUS)
-        .setSilent(true)
-        .setRequestPromotedOngoing(true)
-        .setOngoing(true)
-        .setShortCriticalText("XrayFA")
-    val normalBuilder: NotificationCompat.Builder = NotificationCompat.Builder(context, CHANNEL_ID)
-        .setContentTitle(context.resources.getString(R.string.app_label))
-        .setCustomContentView(notificationView)
-        .setCustomBigContentView(bigNotificationView)
-        .setStyle(NotificationCompat.DecoratedCustomViewStyle())
-        .setSmallIcon(R.drawable.ic_small_notification)
-        .setContentIntent(pendingIntent)
-        .setPriority(NotificationCompat.PRIORITY_LOW)
-        .setOngoing(true)
-        .setSilent(true)
-
-    var liveUpdate = false
-    private var currentDarkMode: Int = Theme.AUTO_MODE.code
-
-    var preData: Pair<Double,Double>? = null
+    private var visible = false
+    private var unpinned = false
+    private var liveUpdate = false
+    private var connectedBefore = false
+    private var lastNodeName: String? = null
 
     init {
-
         backgroundScope.launch {
-            val settings = settingsRepository.settingsFlow.first()
-            liveUpdate = settings.liveUpdateNotification
-            currentDarkMode = settings.darkMode
-            
-            settingsRepository.settingsFlow.collect {
-                var needsRefresh = false
-                if (it.liveUpdateNotification != liveUpdate) {
-                    liveUpdate = it.liveUpdateNotification
-                    needsRefresh = true
-                }
-                if (it.darkMode != currentDarkMode) {
-                    currentDarkMode = it.darkMode
-                    needsRefresh = true
-                }
-                
-                if (needsRefresh) {
-                    onSettingsChanged()
+            combine(
+                settingsRepository.settingsFlow.map { it.liveUpdateNotification }.distinctUntilChanged(),
+                XrayBaseService.activeSession,
+                core.sessionTraffic,
+                startupStateStore.state,
+            ) { enabled, _, _, _ -> enabled }.collect { enabled ->
+                synchronized(this@NotificationHelper) {
+                    liveUpdate = enabled
+                    refreshNotification()
                 }
             }
         }
-
-        // init button
-        val intent = Intent(context, XrayBaseService::class.java).apply {
-            action = "disconnect"
-        }
-        val stopPendingIntent = PendingIntent.getService(
-            context,
-            1,  // Unique request code
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        normalBuilder.addAction(0, context.getString(R.string.service_close), stopPendingIntent)
     }
 
-    private fun onSettingsChanged() {
-        Log.d(TAG, "onSettingsChanged: liveUpdate=$liveUpdate, darkMode=$currentDarkMode")
-        val notification = makeNotification(preData ?: Pair(0.0, 0.0))
-        updateNotificationChecked(notification)
-    }
-
-    private fun createNotificationChannel() {
-        val serviceChannel = NotificationChannel(
-            CHANNEL_ID,
-            "Foreground Service Channel",
-            NotificationManager.IMPORTANCE_DEFAULT
-        ).apply {
+    @Synchronized
+    fun showNotification(service: Service) {
+        val channel = NotificationChannel(CHANNEL_ID, "Foreground Service Channel",
+            NotificationManager.IMPORTANCE_DEFAULT).apply {
             setShowBadge(false)
             lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
         }
-        val manager = context.getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(serviceChannel)
-    }
-    fun showNotification(service: Service) {
-        createNotificationChannel()
-        val notification = makeNotification(Pair(0.0,0.0))
-        service.startForeground(NOTIFICATION_ID, notification)
-    }
-
-    fun hideNotification() {
-        with(NotificationManagerCompat.from(context)) {
-            cancel(NOTIFICATION_ID)
+        context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        if (!visible) {
+            unpinned = false
+            connectedBefore = false
+            lastNodeName = null
         }
+        service.startForeground(NOTIFICATION_ID, makeNotification())
+        visible = true
     }
 
-    /**
-     * Re-render and re-post the notification using the latest traffic data.
-     * Call this when system configuration (e.g. dark/light mode) changes so the
-     * SystemUI can apply the current notification theme.
-     */
+    @Synchronized
+    fun hideNotification(service: Service) {
+        // Gate flow updates before removing foreground status, then cancel the notification.
+        visible = false
+        service.stopForeground(Service.STOP_FOREGROUND_REMOVE)
+        NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+    }
+
+    /** Demote this session only; keep the VPN and its foreground notification running. */
+    @Synchronized
+    fun unpin() {
+        if (!visible) return
+        unpinned = true
+        refreshNotification()
+    }
+
+    @Synchronized
     fun refreshNotification() {
-        val notification = makeNotification(preData ?: Pair(0.0, 0.0))
-        updateNotificationChecked(notification)
-    }
-
-    fun makeNotification(data: Pair<Double,Double>): Notification {
-         return if (liveUpdate && canPostPromotionsEnabled(context)) {
-             liveBuilder
-                 .setContentText("${String.format("%.1f",data.first)} kb/s ${String.format("%.1f",data.second)} kb/s")
-                 .setStyle(NotificationCompat.BigTextStyle()
-                     .setBigContentTitle(context.resources.getString(R.string.app_label))
-                     .bigText("${String.format("%.1f",data.first)} kb/s ${String.format("%.1f",data.second)} kb/s")
-                 )
-                 .build()
-        } else {
-             notificationView.setTextViewText(R.id.stream_up,"${String.format("%.1f",data.first)} kb/s")
-             notificationView.setTextViewText(R.id.stream_down,"${String.format("%.1f",data.second)} kb/s")
-             bigNotificationView.setTextViewText(R.id.stream_up,"${String.format("%.1f",data.first)} kb/s")
-             bigNotificationView.setTextViewText(R.id.stream_down,"${String.format("%.1f",data.second)} kb/s")
-            normalBuilder
-                .setCustomContentView(notificationView)
-                .setCustomBigContentView(bigNotificationView)
-                .setStyle(NotificationCompat.DecoratedCustomViewStyle())
-                .build()
+        // Settings and core flows outlive the service. Never recreate a stopped notification.
+        if (visible && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED) {
+            NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, makeNotification())
         }
     }
 
+    private fun activityIntent(requestCode: Int, screen: String): PendingIntent = PendingIntent.getActivity(
+        context, requestCode, Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra("shortcut_action", screen)
+        }, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
 
-    /**
-     * update the notification, it will shows on *SystemUI* notification panel
-     * @param: data upload and download traffic data
-     */
-    fun updateNotificationIfNeeded(data: Pair<Double,Double>) {
-        if (preData?.first != data.first || preData?.second != data.second) {
-            preData = data
-            val notification = makeNotification(data)
-            updateNotificationChecked(notification)
+    private fun makeNotification(): Notification {
+        val session = XrayBaseService.activeSession.value
+        val traffic = core.sessionTraffic.value
+        val pending = startupStateStore.state.value.pending
+        if (session != null) {
+            connectedBefore = true
+            lastNodeName = session.nodeName?.takeIf { it.isNotBlank() }
         }
-    }
-
-
-    /**
-     * internal system call of update notification which need permission if api over than SDK 33
-     * the permission request is at [MainActivity.checkNotificationPermission]
-     */
-    private fun updateNotificationChecked(notification: Notification) {
-        with(NotificationManagerCompat.from(context)) {
-            if (ContextCompat.checkSelfPermission(
-                    context,
-                    Manifest.permission.POST_NOTIFICATIONS
-                ) == PackageManager.PERMISSION_GRANTED
-            ) {
-                notify(NOTIFICATION_ID, notification)
-            } else {
-                // Handle the case where permission is not granted
-                // e.g., log the error or request permission from the user
-            }
+        val state = context.getString(when {
+            pending && connectedBefore -> R.string.notification_reconnecting
+            pending || session == null -> R.string.notification_connecting
+            else -> R.string.connected
+        })
+        val title = listOfNotNull(lastNodeName, state).joinToString(" · ")
+        val hasTraffic = session != null && traffic.available && !pending
+        val speed = if (hasTraffic) {
+            "↑ ${formatNotificationBytes(traffic.uploadBytesPerSecond)}/s · ↓ ${formatNotificationBytes(traffic.downloadBytesPerSecond)}/s"
+        } else context.getString(if (pending || session == null) R.string.notification_waiting else R.string.notification_traffic_unavailable)
+        val total = if (hasTraffic) context.getString(R.string.notification_session_traffic,
+            formatNotificationBytes(traffic.uploadedBytes.toDouble()),
+            formatNotificationBytes(traffic.downloadedBytes.toDouble())) else null
+        val promoted = liveUpdate && !unpinned && canPostPromotionsEnabled(context)
+        val stop = PendingIntent.getService(context, 1,
+            Intent(context, XrayBaseService::class.java).setAction(XrayBaseService.DISCONNECT),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val demote = PendingIntent.getBroadcast(context, 2,
+            Intent(context, NotificationActionReceiver::class.java).setAction(NotificationActionReceiver.UNPIN),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setContentTitle(title)
+            .setContentText(speed)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(listOfNotNull(speed, total).joinToString("\n")))
+            .setSmallIcon(R.drawable.ic_small_notification)
+            .setContentIntent(activityIntent(0, MainActivity.ACTION_WIDGET_HOME))
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setSilent(true)
+            .setOnlyAlertOnce(true)
+            .setOngoing(true)
+            .setRequestPromotedOngoing(promoted)
+            .setShortCriticalText(if (hasTraffic) formatNotificationChip(traffic.downloadBytesPerSecond) else "XrayFA")
+            .setShowWhen(false)
+            .addAction(0, context.getString(R.string.notification_disconnect), stop)
+            .addAction(0, context.getString(R.string.notification_switch_node), activityIntent(3, MainActivity.ACTION_WIDGET_NODES))
+        if (session != null && !pending && traffic.startedAtElapsed > 0) {
+            builder.setWhen(System.currentTimeMillis() - (SystemClock.elapsedRealtime() - traffic.startedAtElapsed))
+                .setShowWhen(true).setUsesChronometer(true)
         }
+        if (promoted) builder.addAction(0, context.getString(R.string.notification_unpin), demote)
+        // A system dismissal must also prevent the next traffic sample from promoting it again.
+        builder.setDeleteIntent(demote)
+        return builder.build()
     }
-
 }

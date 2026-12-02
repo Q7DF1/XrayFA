@@ -212,4 +212,12 @@
     <string name="edit_back_cd">Back</string>
     <string name="edit_save_cd">Save</string>
     <string name="appfunctions_display_description">Query VPN status, nodes, subscriptions, and settings when Agent functions are enabled in Settings.</string>
+    <string name="notification_disconnect">Disconnect</string>
+    <string name="notification_switch_node">Switch node</string>
+    <string name="notification_unpin">Unpin</string>
+    <string name="notification_connecting">Connecting…</string>
+    <string name="notification_reconnecting">Reconnecting…</string>
+    <string name="notification_waiting">Waiting for connection</string>
+    <string name="notification_traffic_unavailable">Traffic statistics unavailable</string>
+    <string name="notification_session_traffic">Session proxy traffic: ↑ %1$s · ↓ %2$s</string>
 </resources>

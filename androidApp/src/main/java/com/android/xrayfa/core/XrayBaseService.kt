@@ -93,11 +93,12 @@ class XrayBaseService constructor(
                 Log.i(TAG, "onStartCommand: stop...")
                 serviceScope.launch {
                     connectionMutex.withLock {
+                        // Stop rendering before core teardown emits its final traffic/session updates.
+                        notificationHelper.hideNotification(this@XrayBaseService)
                         stopXrayCoreService()
                         updateStatus(false)
                         updateToggleShortcut(false)
                         stopSelf()
-                        notificationHelper.hideNotification()
                     }
                 }
 
@@ -133,13 +134,8 @@ class XrayBaseService constructor(
                         updateToggleShortcut(started)
                         started
                     } finally { connectionMutex.unlock() }
-                    // Collect traffic data for notification updates
-                    if (start) {
-                        xrayCore.trafficFlow.collect { data ->
-                            notificationHelper.updateNotificationIfNeeded(data)
-                        }
-                    } else {
-                        stopForeground(STOP_FOREGROUND_REMOVE)
+                    if (!start) {
+                        notificationHelper.hideNotification(this@XrayBaseService)
                         stopSelf()
                     }
                 }
@@ -176,7 +172,12 @@ class XrayBaseService constructor(
                         // Preflight failed before stopping the existing connection.
                         startupStateStore.fail(classifyStartupFailure(e, StartupStage.CONFIGURATION), attemptId)
                     } finally { connectionMutex.unlock() }
-                    if (startupStateStore.state.value.failure == null) restartToast()
+                    if (!statusFlow.value) {
+                        notificationHelper.hideNotification(this@XrayBaseService)
+                        stopSelf()
+                    } else if (startupStateStore.state.value.failure == null) {
+                        restartToast()
+                    }
                 }
                 START_STICKY
             }
@@ -188,12 +189,9 @@ class XrayBaseService constructor(
     override fun onDestroy() {
         Log.i(TAG, "onDestroy: close VPN")
         super.onDestroy()
-        // Cancel the service scope so the trafficFlow collector (running against the
-        // singleton XrayCoreManager's SharedFlow) is torn down. Otherwise the suspended
-        // collect keeps a slot in the SharedFlow that references this Service, leaking it.
+        // Cancel outstanding connection work when this service is destroyed.
         serviceScope.cancel()
-        stopForeground(STOP_FOREGROUND_REMOVE)
-        notificationHelper.hideNotification()
+        notificationHelper.hideNotification(this)
         updateStatus(false)
         tunFd?.close()
         tunFd = null
