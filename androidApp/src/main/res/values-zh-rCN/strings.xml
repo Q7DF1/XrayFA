@@ -199,4 +199,12 @@
     <string name="edit_back_cd">返回</string>
     <string name="edit_save_cd">保存</string>
     <string name="appfunctions_display_description">在设置中开启 Agent 功能后，可查询 VPN 状态、节点、订阅和设置摘要。</string>
+    <string name="notification_disconnect">断开连接</string>
+    <string name="notification_switch_node">切换节点</string>
+    <string name="notification_unpin">取消置顶</string>
+    <string name="notification_connecting">连接中…</string>
+    <string name="notification_reconnecting">重连中…</string>
+    <string name="notification_waiting">正在等待连接</string>
+    <string name="notification_traffic_unavailable">流量统计不可用</string>
+    <string name="notification_session_traffic">本次代理流量：↑ %1$s · ↓ %2$s</string>
 </resources>
