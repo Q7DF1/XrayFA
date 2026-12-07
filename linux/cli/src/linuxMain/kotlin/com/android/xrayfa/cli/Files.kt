@@ -2,10 +2,53 @@
 
 package com.android.xrayfa.cli
 
-import com.android.xrayfa.cli.host.*
-import kotlinx.cinterop.*
-import kotlinx.serialization.json.*
-import platform.posix.*
+import com.android.xrayfa.cli.host.xf_errno
+import com.android.xrayfa.cli.host.xf_home
+import com.android.xrayfa.cli.host.xf_lock
+import com.android.xrayfa.cli.host.xf_millis
+import com.android.xrayfa.cli.host.xf_owned
+import kotlinx.cinterop.ByteVar
+import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.alloc
+import kotlinx.cinterop.allocArray
+import kotlinx.cinterop.convert
+import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.ptr
+import kotlinx.cinterop.toKString
+import kotlinx.cinterop.usePinned
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import platform.posix.EACCES
+import platform.posix.EEXIST
+import platform.posix.EINTR
+import platform.posix.ENOENT
+import platform.posix.F_OK
+import platform.posix.O_CLOEXEC
+import platform.posix.O_CREAT
+import platform.posix.O_DIRECTORY
+import platform.posix.O_EXCL
+import platform.posix.O_NOFOLLOW
+import platform.posix.O_RDONLY
+import platform.posix.O_RDWR
+import platform.posix.O_WRONLY
+import platform.posix.access
+import platform.posix.close
+import platform.posix.fsync
+import platform.posix.getcwd
+import platform.posix.getpid
+import platform.posix.getuid
+import platform.posix.gmtime_r
+import platform.posix.localtime_r
+import platform.posix.mkdir
+import platform.posix.open
+import platform.posix.read
+import platform.posix.rename
+import platform.posix.strftime
+import platform.posix.time
+import platform.posix.time_tVar
+import platform.posix.tm
+import platform.posix.unlink
+import platform.posix.write
 
 internal val json = Json { prettyPrint = true }
 
@@ -181,6 +224,16 @@ internal fun utc(): String = memScoped {
     gmtime_r(now.ptr, tm.ptr)
     val b = allocArray<ByteVar>(32)
     strftime(b, 32u, "%Y-%m-%dT%H:%M:%SZ", tm.ptr)
+    b.toKString()
+}
+
+internal fun localTimestamp(): String = memScoped {
+    val now = alloc<time_tVar>()
+    time(now.ptr)
+    val tm = alloc<tm>()
+    localtime_r(now.ptr, tm.ptr)
+    val b = allocArray<ByteVar>(32)
+    strftime(b, 32u, "%Y/%m/%d %H:%M:%S", tm.ptr)
     b.toKString()
 }
 

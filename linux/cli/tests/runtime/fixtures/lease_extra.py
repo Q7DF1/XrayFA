@@ -95,7 +95,8 @@ def main():
         }
         record['baselineEqual'] = probe.config_snapshot(before) == probe.config_snapshot(after)
         record['noJournal'] = not journal.exists()
-        record['coreStarted'] = 'stage=Running' in command.get('stdout', '') or 'stage=Running' in command.get('stderr', '')
+        output_text = command.get('stdout', '') + command.get('stderr', '')
+        record['coreStarted'] = 'stage=Running' in output_text or '[xrayfa/Running]' in output_text
         record['status'] = 'passed' if (
             command.get('exit') == 10 and record['baselineEqual'] and
             record['noJournal'] and not record['coreStarted']

@@ -117,9 +117,11 @@ def main():
             report['controller']=pid_record(client.pid);save()
             deadline=time.monotonic()+17
             while time.monotonic()<deadline and client.poll() is None:
-                if 'stage=Running' in (out/'cli.log').read_text():break
+                text=(out/'cli.log').read_text()
+                if 'stage=Running' in text or '[xrayfa/Running]' in text:break
                 time.sleep(.05)
-            report['running']='stage=Running' in (out/'cli.log').read_text()
+            text=(out/'cli.log').read_text()
+            report['running']='stage=Running' in text or '[xrayfa/Running]' in text
             if not report['running']:raise RuntimeError('Client did not reach Running')
             journal=json.loads(Path('/run/xrayfa/session.json').read_text())
             report['journal']=journal

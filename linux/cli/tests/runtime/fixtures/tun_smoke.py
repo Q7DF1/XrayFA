@@ -126,7 +126,8 @@ def main():
             try:
                 deadline = time.monotonic() + 25
                 while process.poll() is None and time.monotonic() < deadline:
-                    if 'stage=Running' in (args.out / (action + '.log')).read_text():
+                    log_text = (args.out / (action + '.log')).read_text()
+                    if 'stage=Running' in log_text or '[xrayfa/Running]' in log_text:
                         identity = json.loads(journal.read_text())
                         break
                     time.sleep(.05)

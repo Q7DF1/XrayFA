@@ -41,9 +41,11 @@ def main():
             r['launcher']=probe.pid_record(proc.pid)
             end=time.monotonic()+16
             while time.monotonic()<end and proc.poll() is None:
-                if 'stage=Running' in (folder/'cli.log').read_text():break
+                text=(folder/'cli.log').read_text()
+                if 'stage=Running' in text or '[xrayfa/Running]' in text:break
                 time.sleep(.025)
-            r['running']='stage=Running' in (folder/'cli.log').read_text()
+            text=(folder/'cli.log').read_text()
+            r['running']='stage=Running' in text or '[xrayfa/Running]' in text
             if not r['running']:raise RuntimeError('Real core did not reach Running')
             r['journal']=json.loads(Path('/run/xrayfa/session.json').read_text());r['controller']=probe.pid_record(r['journal']['controllerPid'])
             r['core']=probe.pid_record(r['journal']['corePid'])
