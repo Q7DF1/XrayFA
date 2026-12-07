@@ -5,10 +5,8 @@ import com.android.xrayfa.common.core.GeoIpProvider
 import com.android.xrayfa.common.config.DnsDefaults
 import com.android.xrayfa.common.repository.ConfigParserSettings
 import com.android.xrayfa.common.repository.ConfigParserSettingsProvider
-import com.android.xrayfa.common.routing.DomainStrategy
 import com.android.xrayfa.common.routing.RoutingMode
 import com.android.xrayfa.common.routing.decodeRules
-import com.android.xrayfa.common.routing.defaultRoutes
 import com.android.xrayfa.config.withNodeMux
 import com.android.xrayfa.config.XrayConfigEncoder
 import com.android.xrayfa.dto.ParseLinkInput
@@ -171,19 +169,12 @@ abstract class AbstractConfigParser<T : AbsOutboundConfigurationObject, P> {
     }
 
     fun getBaseRoutingObject(settings: ConfigParserSettings, tcpOnlyProxy: Boolean = false): RoutingObject {
-        var rules: List<RuleObject>? = if (settings.routingMode == RoutingMode.GLOBAL.code) {
+        val rules = if (settings.routingMode == RoutingMode.GLOBAL.code) {
             getGlobalRules()
         } else {
-            decodeRules(settings.routingRules).toRuleObjects()
+            configuredRoutingRules(decodeRules(settings.routingRules))
         }
-
-        if (rules != null && rules.any { it.outboundTag == null && it.balancerTag == null }) {
-            rules = decodeRules(defaultRoutes).toRuleObjects()
-        }
-
-        if (tcpOnlyProxy) {
-            rules = getTcpOnlyProxyRules() + (rules ?: emptyList())
-        }
+        val proxyRules = if (tcpOnlyProxy) getTcpOnlyProxyRules() + rules else rules
 
         // Always intercept device DNS before custom/global catch-all rules. The
         // dns-out outbound forwards these classic port-53 packets to Xray's DNS
@@ -196,20 +187,14 @@ abstract class AbstractConfigParser<T : AbsOutboundConfigurationObject, P> {
             outboundTag = "dns-out",
             ruleTag = "DNS Traffic",
         )
-        rules = listOf(dnsRule) + (rules ?: emptyList()).filterNot {
-            it.type == "field" &&
-                (it.inboundTag == listOf("tun") || it.inboundTag == dnsInboundTags) &&
-                it.port == "53" && it.outboundTag == "dns-out"
-        }
-
-        return RoutingObject(
-            domainStrategy = when (settings.domainStrategy) {
-                DomainStrategy.ASIS.code -> "AsIs"
-                DomainStrategy.IP_IF_NON_MATCH.code -> "IPIfNonMatch"
-                DomainStrategy.IP_ON_DEMAND.code -> "IPOnDemand"
-                else -> throw IllegalArgumentException("wrong domain strategy")
+        return buildRoutingConfig(
+            settings.domainStrategy,
+            proxyRules.filterNot {
+                it.type == "field" &&
+                    (it.inboundTag == listOf("tun") || it.inboundTag == dnsInboundTags) &&
+                    it.port == "53" && it.outboundTag == "dns-out"
             },
-            rules = rules,
+            priorityRules = listOf(dnsRule),
         )
     }
 

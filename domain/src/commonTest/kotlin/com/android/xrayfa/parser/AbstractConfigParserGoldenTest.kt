@@ -4,6 +4,7 @@ import com.android.xrayfa.common.core.CoreStartOptions
 import com.android.xrayfa.common.routing.RegionRoutingPreset
 import com.android.xrayfa.common.routing.Rule
 import com.android.xrayfa.common.routing.RoutingMode
+import com.android.xrayfa.common.routing.defaultRoutes
 import com.android.xrayfa.common.routing.encodeRules
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -18,6 +19,22 @@ class AbstractConfigParserGoldenTest {
 
     private val factory = ParserTestFixtures.factory()
     private val json = Json
+
+    @Test
+    fun defaultRouteModeKeepsAppRuleOrder() {
+        val rules = factory.getParser(ShareLinks.VLESS).getBaseRoutingObject(
+            ParserTestFixtures.settings.copy(
+                routingMode = RoutingMode.ROUTE.code,
+                routingRules = defaultRoutes,
+            ),
+        ).rules!!
+        assertEquals(
+            listOf("DNS Traffic", "API Traffic", "Proxy Telegram & Google",
+                "Bypass Mainland China", "Bypass Mainland China IP", "Ad Block"),
+            rules.map { it.ruleTag },
+        )
+        assertEquals(listOf("tun", "socks"), rules.first().inboundTag)
+    }
 
     @Test
     fun routeMode_keepsRegionPresetsIndependentAndAfterCustomOverrides() {
