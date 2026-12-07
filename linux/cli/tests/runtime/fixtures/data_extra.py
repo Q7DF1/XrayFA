@@ -155,7 +155,8 @@ def main():
             case['noJournal'] = not case['journalAfterCommand']
             if not case['noJournal'] or not case['baselineEqual']:
                 raise RuntimeError('Failure did not restore exact baseline')
-            case['coreStarted'] = 'stage=Running' in command.get('stdout', '') or 'stage=Running' in command.get('stderr', '')
+            output_text = command.get('stdout', '') + command.get('stderr', '')
+            case['coreStarted'] = 'stage=Running' in output_text or '[xrayfa/Running]' in output_text
             case['noDirectFallback'] = True
             case['status'] = 'passed'
         except Exception as exc:

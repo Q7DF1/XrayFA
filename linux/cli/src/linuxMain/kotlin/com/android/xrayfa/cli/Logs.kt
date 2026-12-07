@@ -5,14 +5,59 @@
 
 package com.android.xrayfa.cli
 
-import com.android.xrayfa.cli.host.*
+import com.android.xrayfa.cli.host.xf_errno
+import com.android.xrayfa.cli.host.xf_inode
+import com.android.xrayfa.cli.host.xf_interrupted
+import com.android.xrayfa.cli.host.xf_lock
+import com.android.xrayfa.cli.host.xf_log_file
+import com.android.xrayfa.cli.host.xf_millis
+import com.android.xrayfa.cli.host.xf_nonblocking_stderr
+import com.android.xrayfa.cli.host.xf_owned
+import com.android.xrayfa.cli.host.xf_size
+import com.android.xrayfa.cli.host.xf_try_lock
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong
-import kotlinx.cinterop.*
-import kotlinx.coroutines.*
+import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.convert
+import kotlinx.cinterop.usePinned
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
-import kotlinx.serialization.json.*
-import platform.posix.*
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import platform.posix.EINTR
+import platform.posix.ENOENT
+import platform.posix.F_OK
+import platform.posix.O_APPEND
+import platform.posix.O_CLOEXEC
+import platform.posix.O_CREAT
+import platform.posix.O_NOFOLLOW
+import platform.posix.O_NONBLOCK
+import platform.posix.O_RDONLY
+import platform.posix.O_RDWR
+import platform.posix.O_WRONLY
+import platform.posix.SEEK_END
+import platform.posix.SEEK_SET
+import platform.posix.STDERR_FILENO
+import platform.posix.access
+import platform.posix.close
+import platform.posix.fflush
+import platform.posix.fputs
+import platform.posix.fsync
+import platform.posix.getpid
+import platform.posix.getuid
+import platform.posix.lseek
+import platform.posix.open
+import platform.posix.read
+import platform.posix.rename
+import platform.posix.stderr
+import platform.posix.usleep
+import platform.posix.write
 
 internal fun redact(text: String, secrets: Set<String> = emptySet()): String {
     var result = clean(text)
@@ -85,6 +130,16 @@ internal fun secretValues(value: JsonElement): Set<String> {
     return result
 }
 
+internal fun formatTerminalLogLine(
+    timestamp: String,
+    stage: String,
+    redacted: String,
+    source: String,
+    severity: LogLevel,
+): String =
+    if (source == "CORE-OUT" || source == "CORE-ERR") "$redacted\n"
+    else "$timestamp [${severity.label}] [xrayfa/$stage] $redacted\n"
+
 internal class LogSession(
     val nodeId: Int?,
     val level: LogLevel,
@@ -138,8 +193,8 @@ internal class LogSession(
         }
     }
 
-    private fun format(stage: String, message: String, source: String, severity: LogLevel) =
-        "${utc()} ${severity.wire.uppercase()} $source session=$session uid=$callerUid node=${nodeId ?: "-"} stage=$stage ${redact(message,secrets)}\n"
+    private fun formatRecord(stage: String, redacted: String, source: String, severity: LogLevel) =
+        "${utc()} ${severity.wire.uppercase()} $source session=$session uid=$callerUid node=${nodeId ?: "-"} stage=$stage $redacted\n"
 
     private val writer =
         CoroutineScope(Dispatchers.Default).launch {
@@ -160,15 +215,19 @@ internal class LogSession(
                 val lost = dropped.exchange(0)
                 val terminalLost = terminalDropped.exchange(0)
                 if (lost > 0 || terminalLost > 0) {
-                    val notice =
-                        "${utc()} WARNING CLI session=$session uid=$callerUid node=${nodeId ?: "-"} stage=logs dropped_events=$lost terminal_dropped_events=$terminalLost; bounded queues, errors have reserved capacity\n"
-                    if (!nonBlockingTerminal) fputs(notice, stderr)
-                    persist(notice)
+                    val summary =
+                        "dropped_events=$lost terminal_dropped_events=$terminalLost; bounded queues, errors have reserved capacity"
+                    if (!nonBlockingTerminal)
+                        fputs(
+                            formatTerminalLogLine(localTimestamp(), "logs", summary, "CLI", LogLevel.WARNING),
+                            stderr,
+                        )
+                    persist(formatRecord("logs", summary, "CLI", LogLevel.WARNING))
                 }
             }
             if (nonBlockingTerminal && !failed)
                 persist(
-                    format(
+                    formatRecord(
                         "logs",
                         "LOG_QUEUE_END dropped_total=${droppedTotal.load()} terminal_dropped_total=${terminalTotal.load()}",
                         "CLI",
@@ -231,8 +290,9 @@ internal class LogSession(
         force: Boolean = false,
     ) {
         if (!force && !level.accepts(severity)) return
-        val line = format(stage, message, source, severity)
-        terminal(line)
+        val redacted = redact(message, secrets)
+        val fileLine = formatRecord(stage, redacted, source, severity)
+        terminal(formatTerminalLogLine(localTimestamp(), stage, redacted, source, severity))
         if (failed) return
         val queue =
             when {
@@ -240,7 +300,7 @@ internal class LogSession(
                 severity == LogLevel.ERROR -> important
                 else -> regular
             }
-        if (queue.trySend(Pending(sequence++, line, force)).isFailure) {
+        if (queue.trySend(Pending(sequence++, fileLine, force)).isFailure) {
             dropped.fetchAndAdd(1)
             droppedTotal.fetchAndAdd(1)
         }

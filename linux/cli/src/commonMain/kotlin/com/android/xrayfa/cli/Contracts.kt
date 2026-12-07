@@ -22,11 +22,11 @@ internal class CliError(val exitCode: ExitCode, override val message: String) : 
 
 internal fun fail(code: ExitCode, message: String): Nothing = throw CliError(code, message)
 
-internal enum class LogLevel(val wire: String, val priority: Int) {
-    DEBUG("debug", 0),
-    INFO("info", 1),
-    WARNING("warning", 2),
-    ERROR("error", 3);
+internal enum class LogLevel(val wire: String, val priority: Int, val label: String) {
+    DEBUG("debug", 0, "Debug"),
+    INFO("info", 1, "Info"),
+    WARNING("warning", 2, "Warning"),
+    ERROR("error", 3, "Error");
 
     fun accepts(severity: LogLevel) = severity.priority >= priority
 

@@ -43,9 +43,11 @@ def main():
         proc=subprocess.Popen([str(a) for a in vm.ssh(w,s)]+['sudo /opt/xrayfa-runtime/xrayfa run 1 --tun --core /opt/xrayfa-runtime/xray --log-level debug'],stdout=log,stderr=log)
         deadline=time.monotonic()+18
         while proc.poll() is None and time.monotonic()<deadline:
-            if 'stage=Running' in (out/'run.log').read_text():break
+            text=(out/'run.log').read_text()
+            if 'stage=Running' in text or '[xrayfa/Running]' in text:break
             time.sleep(.2)
-        results['running']='stage=Running' in (out/'run.log').read_text()
+        text=(out/'run.log').read_text()
+        results['running']='stage=Running' in text or '[xrayfa/Running]' in text
         if results['running']:
             capture('tun',['tcpdump','-l','-tttt','-nn','-i','xrayfa0','-c','5000'])
             time.sleep(.5)

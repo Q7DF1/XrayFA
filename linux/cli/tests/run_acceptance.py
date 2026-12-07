@@ -233,6 +233,19 @@ def missing_routing_assets(d):
  assert r.returncode==5,f'expected exit 5, got {r.returncode}: {r.stderr}'
  assert 'geoip.dat' in r.stderr and 'geosite.dat' in r.stderr
 test('missing-routing-assets',missing_routing_assets)
+def terminal_log_format(d):
+ add(d)
+ core_line='2026/12/07 22:10:01.123456 [Info] [102934] app/dispatcher: taking detour [proxy]'
+ c=fake(d,f'print({core_line!r})\nprint("Configuration OK.")')
+ r=expect(run(d,'check','1','--output',d/'runtime.json','--core',c),0)
+ stderr_lines=r.stderr.splitlines()
+ assert core_line in stderr_lines,stderr_lines
+ assert 'Configuration OK.' in stderr_lines,stderr_lines
+ assert any('[xrayfa/prepare]' in line for line in stderr_lines),stderr_lines
+ assert all('CORE-OUT' not in line and 'CORE-ERR' not in line for line in stderr_lines),stderr_lines
+ persisted=logs(d).read_text()
+ assert 'CORE-OUT' in persisted and core_line in persisted and 'session=' in persisted
+test('terminal-log-format',terminal_log_format)
 
 def interrupt(d):
  add(d);c=fake(d,'time.sleep(60)')
