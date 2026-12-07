@@ -44,14 +44,23 @@ def main() -> None:
         write_executable(cli, "cli-v1", "--version")
         write_executable(core, "core-v1", "version")
 
-        result = run("--dry-run", "--cli", str(cli), "--core", str(core), "--prefix", str(prefix), "--bin-dir", str(bindir))
+        assets = root / "assets"
+        assets.mkdir()
+        for asset in ("geoip.dat", "geosite.dat"):
+            (assets / asset).write_text(f"{asset} fixture")
+        result = run("--dry-run", "--cli", str(cli), "--core", str(core), "--assets", str(assets),
+                     "--prefix", str(prefix), "--bin-dir", str(bindir))
         assert result.returncode == 0, result.stderr
         assert not prefix.exists()
 
-        result = run("--cli", str(cli), "--core", str(core), "--prefix", str(prefix), "--bin-dir", str(bindir))
+        result = run("--cli", str(cli), "--core", str(core), "--assets", str(assets),
+                     "--prefix", str(prefix), "--bin-dir", str(bindir))
         assert result.returncode == 0, result.stderr
         assert (prefix / "xrayfa").read_bytes() == cli.read_bytes()
         assert (prefix / "xray").read_bytes() == core.read_bytes()
+        for asset in ("geoip.dat", "geosite.dat"):
+            assert (prefix / asset).read_bytes() == (assets / asset).read_bytes()
+            (assets / asset).write_text(f"{asset} replacement")
         assert (bindir / "xrayfa").is_symlink()
         assert (bindir / "xrayfa").resolve() == prefix / "xrayfa"
         manifest = (prefix / "manifest.txt").read_text()
@@ -72,10 +81,12 @@ def main() -> None:
         )
         fake_mv.chmod(0o700)
         result = run(
-            "--cli", cli, "--core", core, "--prefix", prefix, "--bin-dir", bindir,
+            "--cli", cli, "--core", core, "--assets", assets, "--prefix", prefix, "--bin-dir", bindir,
             extra_env={"PATH": f"{fakebin}:{os.environ['PATH']}"},
         )
         assert result.returncode == 10
+        for asset in ("geoip.dat", "geosite.dat"):
+            assert (prefix / asset).read_text() == f"{asset} fixture"
         assert (prefix / "xrayfa").read_bytes() != cli.read_bytes()
         assert (prefix / "xray").read_bytes() != core.read_bytes()
         assert f"cliSha256={digest(prefix / 'xrayfa')}" in (prefix / "manifest.txt").read_text()
@@ -137,6 +148,15 @@ def main() -> None:
         result = run("--cli", str(cli), "--prefix", str(unsafe), "--bin-dir", str(root / "unsafe-bin"))
         assert result.returncode == 8
         assert external.read_bytes() != cli.read_bytes()
+
+        linked_assets = root / "linked-assets"
+        linked_assets.mkdir()
+        (linked_assets / "geoip.dat").symlink_to(assets / "geoip.dat")
+        (linked_assets / "geosite.dat").write_text("geosite fixture")
+        result = run("--dry-run", "--cli", str(cli), "--assets", str(linked_assets),
+                     "--prefix", str(root / "linked-assets-prefix"), "--bin-dir", str(root / "linked-assets-bin"))
+        assert result.returncode == 10
+        assert not (root / "linked-assets-prefix").exists()
 
     print("installer tests passed")
 

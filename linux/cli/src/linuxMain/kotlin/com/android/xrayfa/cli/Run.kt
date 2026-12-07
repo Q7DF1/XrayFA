@@ -27,7 +27,7 @@ import platform.posix.stderr
 
 internal class RuntimeStop : Exception()
 
-internal fun runNode(id: Int, coreOption: String?, level: LogLevel): Int {
+internal fun runNode(id: Int, coreOption: String?, level: LogLevel, mode: CliRouting): Int {
     if (geteuid() != 0u)
         fail(ExitCode.PERMISSION, "TUN run requires root; invoke explicitly with sudo")
     val caller = callerIdentity()
@@ -65,6 +65,8 @@ internal fun runNode(id: Int, coreOption: String?, level: LogLevel): Int {
                 "Runtime core must be root-owned, or caller-owned when invoked via sudo, and not group/other writable",
             )
         if (access(corePath, X_OK) != 0) fail(ExitCode.PERMISSION, "Core is not executable")
+        val routing = mode.generatedRouting()
+        if (routing != null) requireRoutingAssets(corePath)
         val pinned = "/proc/${getpid()}/fd/$coreFd"
         val coreHash = hashFile(pinned, true)
         phase = "core-version"
@@ -81,7 +83,7 @@ internal fun runNode(id: Int, coreOption: String?, level: LogLevel): Int {
             fail(ExitCode.CONFLICT, "SOCKS5 port $SOCKS_PORT is unavailable")
         val plan = NetworkPlan.inspect(log.session)
         phase = "config-generation"
-        val config = runtimeFinalConfig(bootstrapOutbound(outbound, log), level, plan)
+        val config = runtimeFinalConfig(bootstrapOutbound(outbound, log), level, plan, routing)
         privateDir("/run/xrayfa")
         privateDir("/run/xrayfa/artifacts")
         val dir = "/run/xrayfa/artifacts/${log.session}"
@@ -92,7 +94,10 @@ internal fun runNode(id: Int, coreOption: String?, level: LogLevel): Int {
         if (chmod(path, 256u) != 0) fail(ExitCode.IO, "Cannot freeze final config permissions")
         val configHash = calculateBytesHash(text.encodeToByteArray())
         log.event("validate", "Final JSON=$path sha256=$configHash", force = true)
-        val test = coreProcess(pinned, listOf("run", "-test", "-c", path), log)
+        val test = coreProcess(
+            pinned, listOf("run", "-test", "-c", path), log,
+            assetDirectory = corePath.substringBeforeLast('/'),
+        )
         if (test.timedOut || test.interrupted)
             fail(ExitCode.EXECUTION, "Final configuration validation interrupted or timed out")
         if (test.exit != 0) fail(ExitCode.CONFIGURATION, "Final configuration validation failed")

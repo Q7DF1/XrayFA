@@ -9,7 +9,10 @@ results=[]
 UUID='00000000-0000-4000-8000-000000000001';PASSWORD='synthetic-secret-@:/+%&'
 LINK=f'vless://{UUID}@example.com:443?security=tls#name'
 def env(d):return {**os.environ,'XRAYFA_HOME':str(d/'profile')}
-def run(d,*args):return subprocess.run([str(a.cli),*map(str,args)],env=env(d),capture_output=True,text=True,timeout=40)
+def cli_args(*args):
+ # These tests inject core failures independently of the routing assets.
+ return [str(a.cli),*map(str,args),*(['--routing','global'] if args[0]=='check' and '--routing' not in args else [])]
+def run(d,*args):return subprocess.run(cli_args(*args),env=env(d),capture_output=True,text=True,timeout=40)
 def test(name,fn):
  d=a.out/name;d.mkdir();r={'id':name,'status':'failed'}
  try:fn(d);r['status']='passed'
@@ -25,7 +28,7 @@ def fake(d,body):
  path=d/'core-fixture';path.write_text('#!/usr/bin/python3\nimport os,sys,time,signal\nif sys.argv[1:]==["version"]:\n print("Xray fixture 1.0");sys.exit(0)\nassert sys.argv[1:4]==["run","-test","-c"],sys.argv\n'+body+'\n');path.chmod(0o700);return path
 
 test('help-version',lambda d:(expect(run(d,'--help'),0),expect(run(d,'--version'),0),expect(run(d,'run','1'),3)))
-test('usage',lambda d:[expect(run(d,*args),2) for args in [('add',),('add','--link',LINK,'--link-file','missing'),('add','--link',LINK,'--link',LINK),('ls','extra'),('check','0','--output','x'),('check','1'),('logs','--tail','-1'),('logs','--tail','abc'),('logs','--tail','10001'),('check','1','--output','x','--log-level','trace')]])
+test('usage',lambda d:[expect(run(d,*args),2) for args in [('add',),('add','--link',LINK,'--link-file','missing'),('add','--link',LINK,'--link',LINK),('ls','extra'),('check','0','--output','x'),('check','1'),('logs','--tail','-1'),('logs','--tail','abc'),('logs','--tail','10001'),('check','1','--output','x','--log-level','trace'),('check','1','--output','x','--routing','invalid'),('run','1','--routing','invalid')]])
 def file_input(d):
  f=d/'links';f.write_text(LINK+'\n'+LINK);expect(run(d,'add','--link-file',f),2);assert not nodes(d).exists()
  f.write_text('\n'+LINK+'\n');expect(run(d,'add','--link-file',f),0)
@@ -173,7 +176,7 @@ def core_first_failure(d):
  c=fake(d,'print("Failed to start: core failure",flush=True)\nsys.exit(23)')
  with logs(d).with_name('writer.lock').open('r+') as held,(d/'terminal.txt').open('w') as terminal:
   fcntl.flock(held,fcntl.LOCK_EX)
-  proc=subprocess.Popen([str(a.cli),'check','1','--output',str(d/'runtime.json'),'--core',str(c)],env=env(d),stdout=terminal,stderr=terminal)
+  proc=subprocess.Popen(cli_args('check','1','--output',d/'runtime.json','--core',c),env=env(d),stdout=terminal,stderr=terminal)
   try:
    start=time.monotonic()
    while 'core_exit=23' not in (d/'terminal.txt').read_text() and time.monotonic()-start<5:time.sleep(.02)
@@ -208,7 +211,7 @@ def queue_overflow(d):
  lock=logs(d).with_name('writer.lock')
  with lock.open('r+') as held,(d/'terminal.txt').open('w') as terminal:
   fcntl.flock(held,fcntl.LOCK_EX)
-  proc=subprocess.Popen([str(a.cli),'check','1','--output',str(d/'flood.json'),'--core',str(c)],env=env(d),stdout=terminal,stderr=terminal)
+  proc=subprocess.Popen(cli_args('check','1','--output',d/'flood.json','--core',c),env=env(d),stdout=terminal,stderr=terminal)
   try:
    start=time.monotonic()
    while not (d/'flood.json.drained').exists() and time.monotonic()-start<5:time.sleep(.02)
@@ -224,10 +227,16 @@ def header_redaction(d):
  r=expect(run(d,'check','1','--output',d/'runtime.json','--core',c,'--log-level','debug'),0)
  text=r.stderr+logs(d).read_text();assert 'synthetic-token-value' not in text and 'fallback-token-value' not in text
 test('nested-authorization-redaction',header_redaction)
+def missing_routing_assets(d):
+ add(d);c=fake(d,'print("Configuration OK.")')
+ r=subprocess.run([str(a.cli),'check','1','--output',str(d/'runtime.json'),'--core',str(c)],env=env(d),capture_output=True,text=True,timeout=40)
+ assert r.returncode==5,f'expected exit 5, got {r.returncode}: {r.stderr}'
+ assert 'geoip.dat' in r.stderr and 'geosite.dat' in r.stderr
+test('missing-routing-assets',missing_routing_assets)
 
 def interrupt(d):
  add(d);c=fake(d,'time.sleep(60)')
- proc=subprocess.Popen([str(a.cli),'check','1','--output',str(d/'runtime.json'),'--core',str(c)],env=env(d),stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+ proc=subprocess.Popen(cli_args('check','1','--output',d/'runtime.json','--core',c),env=env(d),stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
  time.sleep(.4);proc.send_signal(signal.SIGINT);out,err=proc.communicate(timeout=4)
  assert proc.returncode==7 and json.loads((d/'runtime.validation.json').read_text())['interrupted']
 test('interrupt-reaps-core',interrupt)

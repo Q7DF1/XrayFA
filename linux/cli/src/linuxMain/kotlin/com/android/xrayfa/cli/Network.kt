@@ -524,6 +524,7 @@ internal fun runtimeFinalConfig(
     outbound: JsonObject,
     level: LogLevel,
     plan: NetworkPlan,
+    routing: JsonObject?,
 ): JsonObject {
     val adapted =
         JsonObject(
@@ -549,7 +550,7 @@ internal fun runtimeFinalConfig(
                 }
             }
         )
-    val base = runtimeConfig(adapted, level).toMutableMap()
+    val base = runtimeConfig(adapted, level, routing = routing).toMutableMap()
     val inbound = base.getValue("inbounds").jsonArray.single().jsonObject.toMutableMap()
     inbound["settings"] =
         JsonObject(
@@ -558,11 +559,7 @@ internal fun runtimeFinalConfig(
             }
         )
     base["inbounds"] = JsonArray(listOf(JsonObject(inbound)) + socksConfig(adapted, level).getValue("inbounds").jsonArray)
-    // TCP upstream works for all baseline protocols, including HTTP/SOCKS.
-    base["dns"] = buildJsonObject {
-        putJsonArray("servers") { add("tcp://1.1.1.1") }
-        put("queryStrategy", "UseIPv4")
-    }
+    base["dns"] = proxiedDnsConfig(ipv4Only = true)
     return JsonObject(base)
 }
 

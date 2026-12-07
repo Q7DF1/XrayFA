@@ -22,7 +22,10 @@ class JsonImportTest {
         val parser = NodeParser()
         val text = """{"inbounds":[{"tag":"client","protocol":"mixed","port":9000}],"outbounds":[{"protocol":"freedom","tag":"direct"}],"routing":{"rules":[{"type":"field","inboundTag":["client","dns-module"],"outboundTag":"direct"}]}}"""
         val source = json.parseToJsonElement(text).jsonObject
-        val config = nodeSocksConfig(nodeRecord(parser.parse(text), 1), parser.outbound(text), LogLevel.INFO)
+        val config = nodeSocksConfig(
+            nodeRecord(parser.parse(text), 1), parser.outbound(text), LogLevel.INFO,
+            CliRouting.ROUTE.generatedRouting(),
+        )
         assertEquals(source["routing"], config["routing"])
         assertEquals(source["outbounds"], config["outbounds"])
         val inbound = config.getValue("inbounds").jsonArray.single().jsonObject
@@ -94,7 +97,7 @@ class JsonImportTest {
     fun tunAlsoExposesLoopbackSocksAndPinsUnderlay() {
         val outbound = json.parseToJsonElement("""{"protocol":"vless","settings":{}}""").jsonObject
         val plan = NetworkPlan("eth0", "xfa_1_2", JsonObject(emptyMap()), emptyList())
-        val config = runtimeFinalConfig(outbound, LogLevel.INFO, plan)
+        val config = runtimeFinalConfig(outbound, LogLevel.INFO, plan, routing = null)
         val inbounds = config.getValue("inbounds").jsonArray.map { it.jsonObject }
         assertEquals(2, inbounds.size)
         val tun = inbounds.single { it["protocol"] == JsonPrimitive("tun") }

@@ -107,7 +107,12 @@ suite executes a core or changes networking. The `linux-cli-model-tests` CI job
 runs both. Linux cross-compilation on macOS does not establish runtime support.
 
 `check` validates private SOCKS5 JSON. `run` supervises an unprivileged loopback
-SOCKS5 listener on port 10808. Explicit `run --tun` requires root and additionally
+SOCKS5 listener on port 10808. Generated configs default to `--routing route`,
+sharing the App preset rules (`configuredRoutingRules` / `buildRoutingConfig` in
+`:domain`) and requiring `geoip.dat` and `geosite.dat` beside the resolved core
+(`--routing global` keeps proxy-only routing without geo files; imported JSON in
+SOCKS5 mode keeps its own routing). `doctor` reports core availability and
+`routingAssetsReady`. Explicit `run --tun` requires root and additionally
 takes over IPv4 routing/DNS; `stop`/`recover` stop or restore current and legacy
 TUN sessions. TUN network mutation tests must run in disposable VMs. `clear`
 backs up and clears current and legacy stores explicitly. Pure tests and

@@ -1,11 +1,20 @@
 package com.android.xrayfa.cli
 
-import kotlinx.serialization.json.*
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 
 internal fun runtimeConfig(
     outbound: JsonObject,
     level: LogLevel,
     policy: TunPolicy = TunPolicy.CURRENT,
+    routing: JsonObject? = null,
 ): JsonObject {
     val proxy = outbound.toMutableMap().apply { put("tag", JsonPrimitive("proxy")) }
     val udpUnsupported = outbound["protocol"]?.jsonPrimitive?.content in setOf("http", "socks")
@@ -20,6 +29,15 @@ internal fun runtimeConfig(
                     put("tag", "tun")
                     put("protocol", "tun")
                     put("port", 0)
+                    if (routing != null) putJsonObject("sniffing") {
+                        put("enabled", true)
+                        put("routeOnly", true)
+                        putJsonArray("destOverride") {
+                            add("http")
+                            add("tls")
+                            add("quic")
+                        }
+                    }
                     putJsonObject("settings") {
                         put("name", policy.interfaceName)
                         put("mtu", policy.mtu)
@@ -39,19 +57,15 @@ internal fun runtimeConfig(
                     put("protocol", "dns")
                 }
             )
-            add(
-                buildJsonObject {
-                    put("tag", "block")
-                    put("protocol", "blackhole")
-                }
-            )
+            add(blockOutbound())
+            if (routing != null) add(directOutbound(ipv4Only = true))
         }
         putJsonObject("dns") {
             putJsonArray("servers") { add("1.1.1.1") }
             put("queryStrategy", "UseIPv4")
         }
         putJsonObject("routing") {
-            put("domainStrategy", "AsIs")
+            put("domainStrategy", routing?.getValue("domainStrategy") ?: JsonPrimitive("AsIs"))
             putJsonArray("rules") {
                 add(
                     buildJsonObject {
@@ -76,13 +90,17 @@ internal fun runtimeConfig(
                             put("outboundTag", "block")
                         }
                     )
-                add(
-                    buildJsonObject {
-                        put("type", "field")
-                        putJsonArray("inboundTag") { add("tun") }
-                        put("outboundTag", "proxy")
-                    }
-                )
+                if (routing == null) {
+                    add(
+                        buildJsonObject {
+                            put("type", "field")
+                            putJsonArray("inboundTag") { add("tun") }
+                            put("outboundTag", "proxy")
+                        }
+                    )
+                } else {
+                    routing.getValue("rules").jsonArray.forEach { add(it) }
+                }
             }
         }
     }

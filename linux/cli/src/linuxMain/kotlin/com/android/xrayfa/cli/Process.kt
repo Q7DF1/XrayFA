@@ -2,9 +2,36 @@
 
 package com.android.xrayfa.cli
 
-import com.android.xrayfa.cli.host.*
-import kotlinx.cinterop.*
-import platform.posix.*
+import com.android.xrayfa.cli.host.xf_errno
+import com.android.xrayfa.cli.host.xf_interrupted
+import com.android.xrayfa.cli.host.xf_millis
+import com.android.xrayfa.cli.host.xf_spawn
+import com.android.xrayfa.cli.host.xf_spawn_gated
+import com.android.xrayfa.cli.host.xf_wait
+import kotlinx.cinterop.ByteVar
+import kotlinx.cinterop.CPointer
+import kotlinx.cinterop.CPointerVar
+import kotlinx.cinterop.IntVar
+import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.alloc
+import kotlinx.cinterop.allocArray
+import kotlinx.cinterop.convert
+import kotlinx.cinterop.cstr
+import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.ptr
+import kotlinx.cinterop.set
+import kotlinx.cinterop.usePinned
+import kotlinx.cinterop.value
+import platform.posix.EACCES
+import platform.posix.EAGAIN
+import platform.posix.EINTR
+import platform.posix.SIGKILL
+import platform.posix.SIGTERM
+import platform.posix.close
+import platform.posix.kill
+import platform.posix.read
+import platform.posix.usleep
+import platform.posix.waitpid
 
 internal data class ProcessGate(val executableFd: Int, val beforeRelease: (Int) -> Unit)
 
@@ -26,6 +53,7 @@ internal fun coreProcess(
     gate: ProcessGate? = null,
     maxLineLength: Int = 16384,
     maxCapturedBytes: Int = 65536,
+    assetDirectory: String = path.substringBeforeLast('/'),
 ): ProcessResult = memScoped {
     val out = alloc<IntVar>()
     val err = alloc<IntVar>()
@@ -43,7 +71,7 @@ internal fun coreProcess(
                 "PATH=/usr/bin:/bin",
                 "LANG=C",
                 "LC_ALL=C",
-                "XRAY_LOCATION_ASSET=${path.substringBeforeLast('/')}",
+                "XRAY_LOCATION_ASSET=$assetDirectory",
             )
         )
     val release = alloc<IntVar>()

@@ -8,6 +8,7 @@ p.add_argument('--cli',type=str,required=True)
 p.add_argument('--core',required=True)
 p.add_argument('--upstream-socks-port',type=int)
 p.add_argument('--local-only',action='store_true',help='Verify real VLESS forwarding against a local HTTP destination only')
+p.add_argument('--routing',choices=('route','global'),default='global',help='Routing mode passed to check and run (default: global)')
 a=p.parse_args()
 with socket.socket() as preflight:
  preflight.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
@@ -51,11 +52,11 @@ def verify_local_forwarding():
  assert local.returncode==0 and local.stdout==nonce, 'Local real VLESS data path failed'
 try:
  link=d/'link';link.write_text(f'vless://{u}@127.0.0.1:{port}?security=none&type=tcp#synthetic')
- for args in [['add','--link-file',str(link)],['ls'],['check','1','--output',str(d/'check.json'),'--core',core]]:
+ for args in [['add','--link-file',str(link)],['ls'],['check','1','--output',str(d/'check.json'),'--core',core,'--routing',a.routing]]:
   r=subprocess.run([cli,*args],env=env,capture_output=True);assert r.returncode==0,(args[0],r.returncode)
- log=(d/'runtime.log').open('wb');proxy=subprocess.Popen([cli,'run','1','--core',core],env=env,stdout=log,stderr=log)
+ log=(d/'runtime.log').open('wb');proxy=subprocess.Popen([cli,'run','1','--core',core,'--routing',a.routing],env=env,stdout=log,stderr=log)
  wait_for_proxy(proxy)
- conflict=subprocess.run([cli,'run','1','--core',core],env=env,capture_output=True,timeout=15)
+ conflict=subprocess.run([cli,'run','1','--core',core,'--routing',a.routing],env=env,capture_output=True,timeout=15)
  assert conflict.returncode!=0, 'occupied port must fail'
  verify_local_forwarding()
  print('local VLESS HTTP nonce matched',flush=True)
@@ -69,7 +70,7 @@ try:
   released.bind(('127.0.0.1',10808))
   released.listen()
  assert not list((d/'profile/.local/share/xrayfa').glob('socks-*.json'))
- proxy=subprocess.Popen([cli,'run','1','--core',core],env=env,stdout=log,stderr=log)
+ proxy=subprocess.Popen([cli,'run','1','--core',core,'--routing',a.routing],env=env,stdout=log,stderr=log)
  wait_for_proxy(proxy)
  verify_local_forwarding()
  proxy.send_signal(signal.SIGTERM);assert proxy.wait(timeout=10)==0
