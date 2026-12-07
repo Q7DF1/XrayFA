@@ -1,7 +1,14 @@
 package com.android.xrayfa.shared.ui.nav
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+
+/** Scale applied to tab content while the Liquid Glass lens is pressed or sliding. */
+internal val LocalLiquidNavTabScale = staticCompositionLocalOf { { 1f } }
+
+/** True inside hidden backdrop sampling passes so duplicated content skips touch/semantics. */
+internal val LocalLiquidNavPassive = staticCompositionLocalOf { false }
 
 @Composable
 expect fun FloatingNavChrome(
@@ -9,6 +16,7 @@ expect fun FloatingNavChrome(
     onIndexSettled: (Int) -> Unit,
     tabsCount: Int,
     nativeItems: List<FloatingNavItem> = emptyList(),
+    pagerProgress: Float? = null,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 )

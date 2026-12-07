@@ -33,6 +33,8 @@ import com.android.xrayfa.shared.navigation.ConfigFilterIds
 import com.android.xrayfa.vpn.VpnController
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.buildJsonObject
@@ -47,6 +49,15 @@ class NodeFormEditor(
     private val subscriptionRepository: SubscriptionRepository,
 ) {
     val availableNodes: Flow<List<Node>> = nodeRepository.allNodes
+
+    fun subscriptionHasPreNode(subscriptionId: Int): Flow<Boolean> =
+        if (subscriptionId <= 0) {
+            flowOf(false)
+        } else {
+            subscriptionRepository.getSubscriptionById(subscriptionId).map {
+                (it?.preNodeId ?: NodePreProxyPolicy.DISABLED) > 0
+            }
+        }
 
     var lastSaveError: String? = null
         private set
