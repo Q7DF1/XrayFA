@@ -3,7 +3,6 @@ package com.android.xrayfa.shared.ui.nav
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.spring
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -11,6 +10,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -19,7 +19,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -47,12 +46,9 @@ import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
 import com.kyant.shapes.Capsule
-import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.sign
-
-/** Scale applied to tab content while the slider is pressed (catalog `LocalLiquidBottomTabScale`). */
-internal val LocalLiquidNavTabScale = staticCompositionLocalOf { { 1f } }
+import kotlinx.coroutines.launch
 
 /**
  * Follows the app theme (AppShell/XrayTheme resolve Settings `darkMode` into MaterialTheme),
@@ -63,8 +59,8 @@ internal fun isLiquidNavLightTheme(): Boolean =
     MaterialTheme.colorScheme.surface.luminance() > 0.5f
 
 internal fun liquidNavContainerColor(isLightTheme: Boolean): Color =
-    if (isLightTheme) Color(0xFFFAFAFA).copy(0.4f)
-    else Color(0xFF121212).copy(0.4f)
+    if (isLightTheme) Color(0xFFFAFAFA).copy(0.45f)
+    else Color(0xFF121212).copy(0.45f)
 
 /**
  * Adapted from Backdrop 2.0.1 catalog `LiquidBottomTabs`.
@@ -75,13 +71,12 @@ internal fun LiquidNavBar(
     onIndexSettled: (Int) -> Unit,
     tabsCount: Int,
     backdrop: Backdrop,
+    pagerProgress: Float? = null,
     modifier: Modifier = Modifier,
     content: @Composable RowScope.() -> Unit,
 ) {
     val isLightTheme = isLiquidNavLightTheme()
-    val accentColor =
-        if (isLightTheme) Color(0xFF0088FF)
-        else Color(0xFF0091FF)
+    val accentColor = MaterialTheme.colorScheme.primary
     val containerColor = liquidNavContainerColor(isLightTheme)
 
     val tabsBackdrop = rememberLayerBackdrop()
@@ -89,7 +84,7 @@ internal fun LiquidNavBar(
 
     BoxWithConstraints(
         modifier,
-        contentAlignment = Alignment.CenterStart
+        contentAlignment = Alignment.CenterStart,
     ) {
         val density = LocalDensity.current
         val tabWidth = with(density) {
@@ -112,7 +107,21 @@ internal fun LiquidNavBar(
         }
 
         val animationScope = rememberCoroutineScope()
-        val dampedDragAnimation = remember(animationScope, tabsCount) {
+        lateinit var dampedDragAnimation: DampedDragAnimation
+        val interactiveHighlight = remember(animationScope) {
+            InteractiveHighlight(
+                animationScope = animationScope,
+                position = { size, _ ->
+                    Offset(
+                        if (currentIsLtr) (dampedDragAnimation.value + 0.5f) * currentTabWidth + panelOffset
+                        else size.width - (dampedDragAnimation.value + 0.5f) * currentTabWidth + panelOffset,
+                        size.height / 2f,
+                    )
+                },
+            )
+        }
+
+        dampedDragAnimation = remember(animationScope, tabsCount) {
             DampedDragAnimation(
                 animationScope = animationScope,
                 initialValue = selectedIndex.toFloat(),
@@ -120,48 +129,58 @@ internal fun LiquidNavBar(
                 visibilityThreshold = 0.001f,
                 initialScale = 1f,
                 pressedScale = 78f / 56f,
-                onDragStarted = {},
+                onDragStarted = { startPos ->
+                    interactiveHighlight.start(startPos)
+                },
                 onDragStopped = {
-                    val targetIndex = snapTabIndex(targetValue, tabsCount)
-                    animateToValue(targetIndex.toFloat())
+                    interactiveHighlight.stop()
+                    val targetIndex = snapTabIndex(settledTargetValue, tabsCount)
+                    settleToValue(targetIndex.toFloat())
                     animationScope.launch {
                         offsetAnimation.animateTo(
                             0f,
-                            spring(1f, 300f, 0.5f)
+                            spring(1f, 300f, 0.5f),
                         )
                     }
                     currentOnIndexSettled(targetIndex)
                 },
                 onDrag = { _, dragAmount ->
+                    interactiveHighlight.moveBy(dragAmount)
                     updateValue(
-                        (targetValue + dragAmount.x / currentTabWidth * if (currentIsLtr) 1f else -1f)
-                            .fastCoerceIn(0f, (tabsCount - 1).toFloat())
+                        (settledTargetValue + dragAmount.x / currentTabWidth * if (currentIsLtr) 1f else -1f)
+                            .fastCoerceIn(0f, (tabsCount - 1).toFloat()),
                     )
                     animationScope.launch {
                         offsetAnimation.snapTo(offsetAnimation.value + dragAmount.x)
                     }
-                }
+                },
+                onTap = {
+                    currentOnIndexSettled(snapTabIndex(settledTargetValue, tabsCount))
+                },
             )
         }
-        LaunchedEffect(dampedDragAnimation, selectedIndex) {
-            // Follow selection changes that did not originate from a drag (tab taps, restore).
-            if (dampedDragAnimation.targetValue != selectedIndex.toFloat()) {
+
+        // Sync 1:1 with live page swipe progress when user is not dragging the nav slider directly.
+        LaunchedEffect(dampedDragAnimation, pagerProgress) {
+            if (pagerProgress != null && !dampedDragAnimation.isDragging) {
+                dampedDragAnimation.snapToValue(pagerProgress)
+            }
+        }
+        LaunchedEffect(dampedDragAnimation, selectedIndex, pagerProgress == null) {
+            if (pagerProgress == null && !dampedDragAnimation.isDragging &&
+                dampedDragAnimation.settledTargetValue != selectedIndex.toFloat()
+            ) {
                 dampedDragAnimation.animateToValue(selectedIndex.toFloat())
             }
         }
 
-        val interactiveHighlight = remember(animationScope) {
-            InteractiveHighlight(
-                animationScope = animationScope,
-                position = { size, offset ->
-                    Offset(
-                        if (currentIsLtr) (dampedDragAnimation.value + 0.5f) * currentTabWidth + panelOffset
-                        else size.width - (dampedDragAnimation.value + 0.5f) * currentTabWidth + panelOffset,
-                        size.height / 2f
-                    )
-                }
-            )
-        }
+        val swipeLens =
+            if (pagerProgress != null && !dampedDragAnimation.isDragging) {
+                swipeLensProgress(pagerProgress)
+            } else {
+                0f
+            }
+        val effectiveProgress = maxOf(dampedDragAnimation.pressProgress, swipeLens)
 
         Row(
             Modifier
@@ -182,20 +201,21 @@ internal fun LiquidNavBar(
                         scaleX = scale
                         scaleY = scale
                     },
-                    onDrawSurface = { drawRect(containerColor) }
+                    onDrawSurface = { drawRect(containerColor) },
                 )
                 .then(interactiveHighlight.modifier)
                 .height(FloatingNavBarHeight)
                 .fillMaxWidth()
                 .padding(4f.dp),
             verticalAlignment = Alignment.CenterVertically,
-            content = content
+            content = content,
         )
 
         CompositionLocalProvider(
+            LocalLiquidNavPassive provides true,
             LocalLiquidNavTabScale provides {
-                lerp(1f, 1.2f, dampedDragAnimation.pressProgress)
-            }
+                lerp(1f, 1.15f, effectiveProgress)
+            },
         ) {
             Row(
                 Modifier
@@ -209,19 +229,20 @@ internal fun LiquidNavBar(
                         backdrop = backdrop,
                         shape = { Capsule() },
                         effects = {
-                            val progress = dampedDragAnimation.pressProgress
+                            val progress = effectiveProgress
                             vibrancy()
                             blur(8f.dp.toPx())
-                            lens(
-                                24f.dp.toPx() * progress,
-                                24f.dp.toPx() * progress
-                            )
+                            if (progress > 0f) {
+                                lens(
+                                    24f.dp.toPx() * progress,
+                                    24f.dp.toPx() * progress,
+                                )
+                            }
                         },
                         highlight = {
-                            val progress = dampedDragAnimation.pressProgress
-                            Highlight.Default.copy(alpha = progress)
+                            Highlight.Default.copy(alpha = effectiveProgress)
                         },
-                        onDrawSurface = { drawRect(containerColor) }
+                        onDrawSurface = { drawRect(containerColor) },
                     )
                     .then(interactiveHighlight.modifier)
                     .height(FloatingNavBarHeight - 8.dp)
@@ -229,7 +250,7 @@ internal fun LiquidNavBar(
                     .padding(horizontal = 4f.dp)
                     .graphicsLayer(colorFilter = ColorFilter.tint(accentColor)),
                 verticalAlignment = Alignment.CenterVertically,
-                content = content
+                content = content,
             )
         }
 
@@ -241,53 +262,52 @@ internal fun LiquidNavBar(
                         if (isLtr) dampedDragAnimation.value * tabWidth + panelOffset
                         else size.width - (dampedDragAnimation.value + 1f) * tabWidth + panelOffset
                 }
-                .then(interactiveHighlight.gestureModifier)
                 .then(dampedDragAnimation.modifier)
                 .drawBackdrop(
                     backdrop = rememberCombinedBackdrop(backdrop, tabsBackdrop),
                     shape = { Capsule() },
                     effects = {
-                        val progress = dampedDragAnimation.pressProgress
-                        lens(
-                            10f.dp.toPx() * progress,
-                            14f.dp.toPx() * progress,
-                            chromaticAberration = true
-                        )
+                        val progress = effectiveProgress
+                        if (progress > 0f) {
+                            lens(
+                                10f.dp.toPx() * progress,
+                                14f.dp.toPx() * progress,
+                                chromaticAberration = true,
+                            )
+                        }
                     },
                     highlight = {
-                        val progress = dampedDragAnimation.pressProgress
-                        Highlight.Default.copy(alpha = progress)
+                        Highlight.Default.copy(alpha = effectiveProgress)
                     },
                     shadow = {
-                        val progress = dampedDragAnimation.pressProgress
-                        Shadow(alpha = progress)
+                        Shadow(alpha = effectiveProgress)
                     },
                     innerShadow = {
-                        val progress = dampedDragAnimation.pressProgress
                         InnerShadow(
-                            radius = 8f.dp * progress,
-                            alpha = progress
+                            radius = 8f.dp * effectiveProgress,
+                            alpha = effectiveProgress,
                         )
                     },
                     layerBlock = {
-                        scaleX = dampedDragAnimation.scaleX
-                        scaleY = dampedDragAnimation.scaleY
+                        val swipeScale = lerp(1f, 1.08f, swipeLens)
+                        scaleX = maxOf(dampedDragAnimation.scaleX, swipeScale)
+                        scaleY = maxOf(dampedDragAnimation.scaleY, swipeScale)
                         val velocity = dampedDragAnimation.velocity / 10f
                         scaleX /= 1f - (velocity * 0.75f).fastCoerceIn(-0.2f, 0.2f)
                         scaleY *= 1f - (velocity * 0.25f).fastCoerceIn(-0.2f, 0.2f)
                     },
                     onDrawSurface = {
-                        val progress = dampedDragAnimation.pressProgress
+                        val progress = effectiveProgress
                         drawRect(
-                            if (isLightTheme) Color.Black.copy(0.1f)
-                            else Color.White.copy(0.1f),
-                            alpha = 1f - progress
+                            if (isLightTheme) Color.Black.copy(0.08f)
+                            else Color.White.copy(0.11f),
+                            alpha = 1f - progress,
                         )
                         drawRect(Color.Black.copy(alpha = 0.03f * progress))
-                    }
+                    },
                 )
                 .height(FloatingNavBarHeight - 8.dp)
-                .fillMaxWidth(1f / tabsCount)
+                .fillMaxWidth(1f / tabsCount),
         )
     }
 }
