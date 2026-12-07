@@ -26,7 +26,7 @@ import platform.posix.unlink
 import platform.posix.usleep
 
 /** Foreground supervisor: no privileged network helpers or persistent process IDs. */
-internal suspend fun runSocksNode(id: Int, coreOption: String?, level: LogLevel): Int {
+internal suspend fun runSocksNode(id: Int, coreOption: String?, level: LogLevel, mode: CliRouting): Int {
     val log = LogSession(id, level)
     var core: RunningCore? = null
     var lockFd = -1
@@ -37,10 +37,12 @@ internal suspend fun runSocksNode(id: Int, coreOption: String?, level: LogLevel)
         val record = storeLock { directory -> NodeStoreCodec.find(loadStore(directory), id) }
             ?: fail(ExitCode.NODE_MISSING, "Node ID does not exist")
         val prepared = prepareStoredNode(record, NodeParser(), log)
-        val config = nodeSocksConfig(prepared.record, prepared.outbound, level)
+        val routing = if (isImportedJson(prepared.record)) null else mode.generatedRouting()
+        val config = nodeSocksConfig(prepared.record, prepared.outbound, level, routing)
         log.secrets = log.secrets + secretValues(config)
         val path = canonicalCore(locateCore(callerIdentity(), coreOption))
         if (access(path, X_OK) != 0) fail(ExitCode.PERMISSION, "Core is not executable")
+        if (routing != null) requireRoutingAssets(path)
         fd = open(path, O_RDONLY or O_NOFOLLOW or O_CLOEXEC)
         if (fd < 0) fail(ExitCode.DEPENDENCY, "Cannot open core")
         if (xf_runtime_core(fd, getuid(), 1) == 0)
@@ -102,6 +104,7 @@ internal fun socksDoctor(coreOption: String?, asJson: Boolean): Int {
     val path = canonicalCore(locateCore(callerIdentity(), coreOption))
     val result = coreProcess(path, listOf("version"), null, 5000)
     val ready = result.exit == 0 && !result.timedOut && !result.interrupted
+    val assetsReady = missingRoutingAssets(path).isEmpty()
     val report = buildJsonObject {
         put("schemaVersion", 1)
         put("operation", "doctor")
@@ -112,9 +115,10 @@ internal fun socksDoctor(coreOption: String?, asJson: Boolean): Int {
         put("corePath", path)
         put("coreSha256", hashFile(path))
         put("readyForRun", ready)
+        put("routingAssetsReady", assetsReady)
         put("runtimeCertified", false)
     }
     if (asJson) println(json.encodeToString(JsonObject.serializer(), report))
-    else println("SOCKS5 127.0.0.1:$SOCKS_PORT coreAvailable=$ready (bind and remote connectivity verified during use)")
+    else println("SOCKS5 127.0.0.1:$SOCKS_PORT coreAvailable=$ready routingAssetsAvailable=$assetsReady (bind and remote connectivity verified during use)")
     return if (ready) 0 else ExitCode.DEPENDENCY.value
 }

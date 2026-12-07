@@ -29,8 +29,16 @@ internal fun inspectCliJson(text: String): JsonObject {
     return root
 }
 
-internal fun nodeSocksConfig(record: JsonObject, outbound: JsonObject, level: LogLevel): JsonObject {
-    if (record["protocol"] != JsonPrimitive("json-config")) return socksConfig(outbound, level)
+internal fun isImportedJson(record: JsonObject): Boolean =
+    record["protocol"] == JsonPrimitive("json-config")
+
+internal fun nodeSocksConfig(
+    record: JsonObject,
+    outbound: JsonObject,
+    level: LogLevel,
+    routing: JsonObject? = null,
+): JsonObject {
+    if (!isImportedJson(record)) return socksConfig(outbound, level, routing)
     val source = inspectCliJson(record.getValue("url").jsonPrimitive.content)
     val transport = socksConfig(outbound, level)
     val originalTag = source["inbounds"]?.jsonArray?.singleOrNull()?.jsonObject
@@ -48,7 +56,7 @@ internal fun nodeSocksConfig(record: JsonObject, outbound: JsonObject, level: Lo
 
 /** TUN owns DNS/routing; reject imported policies instead of silently discarding them. */
 internal fun nodeTunOutbound(record: JsonObject, outbound: JsonObject): JsonObject {
-    if (record["protocol"] != JsonPrimitive("json-config")) return outbound
+    if (!isImportedJson(record)) return outbound
     val source = inspectCliJson(record.getValue("url").jsonPrimitive.content)
     if (source.getValue("outbounds").jsonArray.size != 1 ||
         source.keys.any { it in setOf("routing", "dns", "policy") })

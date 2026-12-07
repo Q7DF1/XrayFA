@@ -6,7 +6,10 @@ and leaves system routes, DNS and firewall rules untouched.
 
 ## Quick start
 
-Place `xrayfa` and a compatible native `xray` core together, then:
+Place `xrayfa`, a compatible native `xray` core, and the App-compatible
+`geoip.dat` and `geosite.dat` rule files in the same directory. To install
+them together with the system installer, pass `--assets DIR` with the
+directory containing both files. Then:
 
 ```sh
 ./xrayfa add node.txt
@@ -29,17 +32,32 @@ curl --proxy socks5h://127.0.0.1:10808 --noproxy '' --max-time 30 https://www.go
 | --- | --- |
 | `add FILE` | Import a link or JSON file |
 | `ls` | List saved nodes |
-| `run [ID] [--tun]` | Start SOCKS5; optionally enable system TUN routing and DNS |
+| `run [ID] [--tun] [--routing route\|global]` | Start SOCKS5; optionally enable system TUN routing and DNS |
 | `stop` / `recover` | Stop a TUN session / restore retained TUN resources (root) |
 | `clear` | Back up and empty both current and legacy stores |
-| `doctor` | Probe the core dependency |
-| `check ID --output FILE` | Save and validate the exact SOCKS5 configuration |
+| `doctor` | Probe the core dependency and routing rule files |
+| `check ID --output FILE [--routing route\|global]` | Save and validate the exact SOCKS5 configuration |
 | `logs [--tail N] [--follow]` | Read redacted logs |
 
 `--core PATH` overrides core discovery: adjacent `xray`, `~/app/Xray/xray`, then
 `~/Xray/xray`. `--log-level debug|info|warning|error` applies to run/check.
 `add --link URI` and `add --link-file FILE` remain supported; prefer files to keep
 credentials out of shell history and process arguments. `--help` lists options.
+
+Generated configurations default to `--routing route`. They use the same
+ordered rules as the App preset: Google and Telegram are proxied, matching
+Mainland China domains and IPs connect directly, and matching ads are blocked.
+Unmatched traffic uses the proxy. TUN retains its DNS interception, IPv6 block,
+and UDP restrictions and uses sniffed domains for routing. An application
+using SOCKS5 can pass the hostname directly with `socks5h`. When these
+generated configurations need to resolve a domain, Xray sends the DNS query
+through the selected proxy over TCP.
+
+Use `--routing global` with `run` or `check` for the previous CLI behavior.
+This mode works without the two rule files. In route mode, the files must be
+beside the resolved Xray executable. The installer installs them when
+`--assets DIR` is supplied and leaves them in place during binary rollback.
+Imported JSON in SOCKS5 mode uses its own rules regardless of this option.
 
 Private data lives in `~/.local/share/xrayfa`, logs in `~/.local/state/xrayfa/logs`.
 `XRAYFA_HOME` chooses an isolation root. Directories are 0700, files 0600.

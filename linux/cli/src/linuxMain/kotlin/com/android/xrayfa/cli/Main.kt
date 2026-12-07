@@ -25,14 +25,16 @@ Usage:
   xrayfa ls
   xrayfa clear
   xrayfa doctor [--core PATH] [--json]
-  xrayfa run [ID] [--tun] [--core PATH] [--log-level debug|info|warning|error]
+  xrayfa run [ID] [--tun] [--routing route|global] [--core PATH] [--log-level debug|info|warning|error]
   sudo xrayfa stop
   sudo xrayfa recover
-  xrayfa check ID --output FILE [--core PATH] [--log-level debug|info|warning|error]
+  xrayfa check ID --output FILE [--routing route|global] [--core PATH] [--log-level debug|info|warning|error]
   xrayfa logs [--system] [--tail N] [--follow]
   xrayfa --version | --help
 run listens on 127.0.0.1:$SOCKS_PORT in the foreground. Ctrl+C stops it.
 --tun additionally takes over IPv4 routing and DNS; requires explicit sudo/root.
+Generated configs use App routing rules by default. Global keeps proxy-only routing.
+Route mode requires geoip.dat and geosite.dat beside the core.
 stop/recover stop or restore TUN sessions, including legacy sessions.
 System logs: /var/log/xrayfa/<UID>; recovery journal: /run/xrayfa/session.json
 Private data: ~/.local/share/xrayfa; logs: ~/.local/state/xrayfa/logs
@@ -81,7 +83,8 @@ fun main(args: Array<String>) {
                     }
                     "run" -> {
                         val idArgument = args.getOrNull(1)?.takeUnless { it.startsWith("--") }
-                        val opt = options(args.drop(if (idArgument == null) 1 else 2), setOf("--core", "--log-level", "--tun"), setOf("--tun"))
+                        val opt = options(args.drop(if (idArgument == null) 1 else 2), setOf("--core", "--log-level", "--tun", "--routing"), setOf("--tun"))
+                        val mode = CliRouting.parse(opt["--routing"])
                         val tun = "--tun" in opt
                         if (tun && geteuid() != 0u)
                             fail(ExitCode.PERMISSION, "TUN run requires root; invoke explicitly with sudo")
@@ -94,8 +97,8 @@ fun main(args: Array<String>) {
                             nodes.single().jsonObject.getValue("id").jsonPrimitive.int
                         }
                         val level = LogLevel.parse(opt["--log-level"] ?: "info")
-                        if (tun) runNode(id, opt["--core"], level)
-                        else runSocksNode(id, opt["--core"], level)
+                        if (tun) runNode(id, opt["--core"], level, mode)
+                        else runSocksNode(id, opt["--core"], level, mode)
                     }
                     "stop" -> {
                         if (args.size != 1) fail(ExitCode.USAGE, "Unexpected arguments")
@@ -176,10 +179,10 @@ fun main(args: Array<String>) {
                         val id =
                             args.getOrNull(1)?.toIntOrNull()?.takeIf { it > 0 }
                                 ?: fail(ExitCode.USAGE, "Positive node ID required")
-                        val opt = options(args.drop(2), setOf("--output", "--core", "--log-level"))
+                        val opt = options(args.drop(2), setOf("--output", "--core", "--log-level", "--routing"))
                         val output = opt["--output"] ?: fail(ExitCode.USAGE, "--output is required")
                         val level = LogLevel.parse(opt["--log-level"] ?: "info")
-                        checkNode(id, output, opt["--core"], level)
+                        checkNode(id, output, opt["--core"], level, CliRouting.parse(opt["--routing"]))
                     }
                     "logs" -> {
                         val opt =

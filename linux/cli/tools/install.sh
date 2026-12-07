@@ -3,9 +3,9 @@ set -eu
 
 usage() {
     cat <<'EOF'
-Usage: install.sh --cli PATH [--core PATH] [--prefix DIR] [--bin-dir DIR]
+Usage: install.sh --cli PATH [--core PATH] [--assets DIR] [--prefix DIR] [--bin-dir DIR]
        install.sh --rollback [--prefix DIR] [--bin-dir DIR]
-       install.sh --dry-run --cli PATH [--core PATH] [--prefix DIR] [--bin-dir DIR]
+       install.sh --dry-run --cli PATH [--core PATH] [--assets DIR] [--prefix DIR] [--bin-dir DIR]
 
 Installs a verified CLI/core pair without touching network state. Existing
 artifacts are retained as timestamped .previous backups before replacement.
@@ -18,6 +18,7 @@ refuse() { echo "install: $*" >&2; exit 8; }
 
 CLI_SRC=
 CORE_SRC=
+ASSETS_SRC=
 PREFIX=${XRAYFA_PREFIX:-/usr/local/lib/xrayfa}
 BIN_DIR=${XRAYFA_BIN_DIR:-/usr/local/bin}
 ROLLBACK=0
@@ -27,6 +28,7 @@ while [ "$#" -gt 0 ]; do
     case "$1" in
         --cli) [ "$#" -ge 2 ] || { usage >&2; exit 2; }; CLI_SRC=$2; shift 2 ;;
         --core) [ "$#" -ge 2 ] || { usage >&2; exit 2; }; CORE_SRC=$2; shift 2 ;;
+        --assets) [ "$#" -ge 2 ] || { usage >&2; exit 2; }; ASSETS_SRC=$2; shift 2 ;;
         --prefix) [ "$#" -ge 2 ] || { usage >&2; exit 2; }; PREFIX=$2; shift 2 ;;
         --bin-dir) [ "$#" -ge 2 ] || { usage >&2; exit 2; }; BIN_DIR=$2; shift 2 ;;
         --rollback) ROLLBACK=1; shift ;;
@@ -39,6 +41,7 @@ done
 [ "${PREFIX#/}" != "$PREFIX" ] || die "--prefix must be an absolute path"
 [ "${BIN_DIR#/}" != "$BIN_DIR" ] || die "--bin-dir must be an absolute path"
 [ "$ROLLBACK" -eq 0 ] || [ -z "$CLI_SRC" ] || die "--rollback cannot be combined with --cli"
+[ "$ROLLBACK" -eq 0 ] || [ -z "$ASSETS_SRC" ] || die "--rollback cannot be combined with --assets"
 [ "$ROLLBACK" -eq 1 ] || [ -n "$CLI_SRC" ] || { usage >&2; exit 2; }
 [ -x "$(command -v sha256sum 2>/dev/null || true)" ] || die "sha256sum is required"
 
@@ -144,6 +147,8 @@ manifest() {
 TXN_ACTIVE=0
 TXN_STAGE_CLI=
 TXN_STAGE_CORE=
+TXN_ASSET_STAGE=
+TXN_ASSETS_PUBLISHING=0
 TXN_OLD_CLI=0
 TXN_OLD_CORE=0
 TXN_OLD_MANIFEST=0
@@ -154,6 +159,12 @@ TXN_BACKUP_MANIFEST=
 transaction_cleanup() {
     [ -z "$TXN_STAGE_CLI" ] || rm -f "$TXN_STAGE_CLI"
     [ -z "$TXN_STAGE_CORE" ] || rm -f "$TXN_STAGE_CORE"
+    if [ -n "$TXN_ASSET_STAGE" ]; then
+        for asset in geoip.dat geosite.dat; do
+            rm -f "$TXN_ASSET_STAGE/$asset" "$TXN_ASSET_STAGE/$asset.previous"
+        done
+        rmdir "$TXN_ASSET_STAGE"
+    fi
 }
 
 transaction_restore() {
@@ -176,6 +187,13 @@ transaction_abort() {
         transaction_restore "$PREFIX/xray" "$TXN_BACKUP_CORE" "$TXN_OLD_CORE" 0755
     fi
     transaction_restore "$PREFIX/manifest.txt" "$TXN_BACKUP_MANIFEST" "$TXN_OLD_MANIFEST" 0644
+    if [ "$TXN_ASSETS_PUBLISHING" -eq 1 ]; then
+        for asset in geoip.dat geosite.dat; do
+            existed=0
+            [ ! -f "$TXN_ASSET_STAGE/$asset.previous" ] || existed=1
+            transaction_restore "$PREFIX/$asset" "$TXN_ASSET_STAGE/$asset.previous" "$existed" 0644
+        done
+    fi
     transaction_cleanup
     TXN_ACTIVE=0
     trap - EXIT HUP INT TERM
@@ -232,10 +250,20 @@ core_hash=
 [ -z "$CORE_SRC" ] || core_hash=$(hash_of "$CORE_SRC")
 
 validate_existing_targets
+if [ -n "$ASSETS_SRC" ]; then
+    for asset in geoip.dat geosite.dat; do
+        [ ! -L "$ASSETS_SRC/$asset" ] || die "symbolic links are not accepted as input: $ASSETS_SRC/$asset"
+        [ -f "$ASSETS_SRC/$asset" ] && [ -s "$ASSETS_SRC/$asset" ] && [ -r "$ASSETS_SRC/$asset" ] ||
+            die "missing or unreadable rule file: $ASSETS_SRC/$asset"
+        [ ! -L "$PREFIX/$asset" ] || refuse "$PREFIX/$asset is a symbolic link"
+        [ ! -e "$PREFIX/$asset" ] || [ -f "$PREFIX/$asset" ] || die "$PREFIX/$asset is not a regular file"
+    done
+fi
 
 if [ "$DRY_RUN" -eq 1 ]; then
     echo "would install CLI sha256=$cli_hash prefix=$PREFIX"
     [ -z "$core_hash" ] || echo "would install core sha256=$core_hash"
+    [ -z "$ASSETS_SRC" ] || echo "would install geoip.dat and geosite.dat from $ASSETS_SRC"
     exit 0
 fi
 
@@ -264,6 +292,19 @@ if [ -n "$CORE_SRC" ]; then
     TXN_STAGE_CORE=$(mktemp "$PREFIX/.xray-core-stage.XXXXXX") || die "cannot create core staging file"
     install -m 0755 "$CORE_SRC" "$TXN_STAGE_CORE" || die "cannot stage core"
 fi
+if [ -n "$ASSETS_SRC" ]; then
+    TXN_ASSET_STAGE=$(mktemp -d "$PREFIX/.xray-assets-stage.XXXXXX") || die "cannot stage rule files"
+    for asset in geoip.dat geosite.dat; do
+        install -m 0644 "$ASSETS_SRC/$asset" "$TXN_ASSET_STAGE/$asset" || die "cannot stage $asset"
+        if [ -f "$PREFIX/$asset" ]; then
+            cp -p "$PREFIX/$asset" "$TXN_ASSET_STAGE/$asset.previous"
+        fi
+    done
+    TXN_ASSETS_PUBLISHING=1
+    for asset in geoip.dat geosite.dat; do
+        mv -f "$TXN_ASSET_STAGE/$asset" "$PREFIX/$asset" || die "cannot publish $asset"
+    done
+fi
 mv -f "$TXN_STAGE_CLI" "$PREFIX/xrayfa" || die "cannot publish CLI"
 TXN_STAGE_CLI=
 if [ -n "$CORE_SRC" ]; then
@@ -274,5 +315,6 @@ link_target
 manifest "$cli_hash" "$core_hash"
 TXN_ACTIVE=0
 trap - EXIT HUP INT TERM
+transaction_cleanup
 echo "installed CLI sha256=$cli_hash path=$PREFIX/xrayfa"
 [ -z "$core_hash" ] || echo "installed core sha256=$core_hash path=$PREFIX/xray"

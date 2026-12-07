@@ -2,12 +2,26 @@
 
 package com.android.xrayfa.cli
 
-import com.android.xrayfa.cli.host.*
+import com.android.xrayfa.cli.host.xf_millis
 import com.android.xrayfa.common.utils.calculateBytesHash
-import kotlinx.serialization.json.*
-import platform.posix.*
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import platform.posix.F_OK
+import platform.posix.O_CLOEXEC
+import platform.posix.O_NOFOLLOW
+import platform.posix.O_TRUNC
+import platform.posix.O_WRONLY
+import platform.posix.X_OK
+import platform.posix.access
+import platform.posix.close
+import platform.posix.fputs
+import platform.posix.fsync
+import platform.posix.open
+import platform.posix.stderr
 
-internal suspend fun checkNode(id: Int, output: String, coreOption: String?, level: LogLevel): Int {
+internal suspend fun checkNode(id: Int, output: String, coreOption: String?, level: LogLevel, mode: CliRouting): Int {
     val log = LogSession(id, level)
     var exitCode = ExitCode.EXECUTION
     var primaryFailureAt: Long? = null
@@ -30,7 +44,8 @@ internal suspend fun checkNode(id: Int, output: String, coreOption: String?, lev
         val prepared = prepareStoredNode(node, parser, log)
         val outbound = prepared.outbound
         log.event("prepare", "Node loaded: ${summary(prepared.record)}", force = true)
-        val final = nodeSocksConfig(prepared.record, outbound, level)
+        val routing = if (isImportedJson(prepared.record)) null else mode.generatedRouting()
+        val final = nodeSocksConfig(prepared.record, outbound, level, routing)
         require(
             final
                 .getValue("inbounds")
@@ -56,6 +71,7 @@ internal suspend fun checkNode(id: Int, output: String, coreOption: String?, lev
         parser.adaptations.forEach { log.event("adapt", it, force = true) }
         corePath = canonicalCore(locateCore(callerIdentity(), coreOption))
         if (access(corePath, X_OK) != 0) fail(ExitCode.PERMISSION, "Core is not executable")
+        if (routing != null) requireRoutingAssets(corePath)
         coreHash = hashFile(corePath)
         log.event("prepare", "Core path=$corePath sha256=$coreHash", force = true)
         val version = coreProcess(corePath, listOf("version"), log, 5000)

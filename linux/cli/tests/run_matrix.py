@@ -46,7 +46,7 @@ for i,case in enumerate(manifest['cases']):
                 store=json.loads((directory/'profile/.local/share/xrayfa/nodes.json').read_text())
                 assert store['nodes'][0]['url']==case['input'],'Original input not preserved'
                 config=directory/'runtime.json'
-                check=invoke(['check','1','--output',str(config),'--core',str(a.core),'--log-level','debug'],env)
+                check=invoke(['check','1','--output',str(config),'--core',str(a.core),'--log-level','debug','--routing','global'],env)
                 (directory/'check.stdout.txt').write_text(check.stdout);(directory/'check.stderr.txt').write_text(check.stderr)
                 r['checkExitCode']=check.returncode
                 assert config.exists(),'No final JSON saved'

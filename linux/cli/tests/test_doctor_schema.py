@@ -29,10 +29,19 @@ def main() -> None:
         assert report["listen"] == "127.0.0.1"
         assert report["port"] == 10808
         assert report["readyForRun"] is True
+        assert report["routingAssetsReady"] is False
         assert report["runtimeCertified"] is False
         assert len(report["coreSha256"]) == 64
         assert report["corePath"] == str(core)
         assert result.returncode == 0
+        for asset in ("geoip.dat", "geosite.dat"):
+            (root / asset).write_text(f"{asset} fixture")
+        with_assets = subprocess.run(
+            [str(CLI), "doctor", "--json", "--core", str(core)],
+            env=env, text=True, capture_output=True, check=False,
+        )
+        assert with_assets.returncode == 0
+        assert json.loads(with_assets.stdout)["routingAssetsReady"] is True
     print("doctor schema test passed")
 
 
