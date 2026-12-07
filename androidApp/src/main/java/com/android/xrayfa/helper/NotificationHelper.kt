@@ -44,7 +44,7 @@ class NotificationHelper(
 
     private var visible = false
     private var unpinned = false
-    private var liveUpdate = false
+    private var liveUpdate = true
     private var connectedBefore = false
     private var lastNodeName: String? = null
 
