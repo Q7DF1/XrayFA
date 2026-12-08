@@ -2,8 +2,8 @@
   "android": "16",
   "sdk": 36,
   "system_image": "android-36.1/google_apis_playstore/x86_64",
-  "application": "1.7.3 Debug",
-  "date": "2026-11-01",
+  "application": "1.7.4 Debug",
+  "date": "2026-12-08",
   "theme": "Light",
   "locale": "en-US",
   "density": 420,
@@ -14,8 +14,8 @@
       "height": 2400,
       "format": "PNG",
       "mode": "RGB",
-      "sha256": "3883fdd40810c19980cc5273a1a6a15c5f7ce814ceb58a72883f48e225d699a5",
-      "capture_date": "2026-10-26"
+      "sha256": "ff38553520a052275c3f782a5a347f80f87f237d427cf8bc18d7211ef07b9975",
+      "capture_date": "2026-12-08"
     },
     {
       "file": "fastlane/metadata/android/en-US/images/phoneScreenshots/2.png",
@@ -23,8 +23,8 @@
       "height": 2400,
       "format": "PNG",
       "mode": "RGB",
-      "sha256": "4016910c0b262f399275c48b68218835bd564bc8676730c3b11e2f67e7cd758c",
-      "capture_date": "2026-11-01",
+      "sha256": "e052721c6106d029fdcb14c58fa363eaf46fa935cf3ae15716446cb3a73baef8",
+      "capture_date": "2026-12-08",
       "capture_note": "Production Home UI rendered on the emulator with deterministic example connection, traffic, node, and location data; no live proxy connection or user account data."
     },
     {
@@ -33,8 +33,8 @@
       "height": 2400,
       "format": "PNG",
       "mode": "RGB",
-      "sha256": "28026baa4d2f022ee56169b6022efa14a6050ace960023325cd0eaa475c465cb",
-      "capture_date": "2026-11-01"
+      "sha256": "ec0a4906e5c21509a19833783aae0652d58e878f1cdfa40ae18833017c4abd1b",
+      "capture_date": "2026-12-08"
     },
     {
       "file": "fastlane/metadata/android/en-US/images/phoneScreenshots/4.png",
