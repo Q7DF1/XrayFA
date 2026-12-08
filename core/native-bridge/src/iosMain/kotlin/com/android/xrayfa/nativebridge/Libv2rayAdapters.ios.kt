@@ -28,7 +28,7 @@ internal class Libv2rayCoreControllerAdapter(
     private val controller: Libv2rayCoreController,
 ) : XrayCoreController {
     override val isRunning: Boolean
-        get() = controller.isRunning()
+        get() = controller.getIsRunning()
 
     override fun startLoop(
         configJson: String,

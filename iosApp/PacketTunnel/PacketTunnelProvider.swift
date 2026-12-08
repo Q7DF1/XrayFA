@@ -88,7 +88,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         coreController = controller
 
         try controller.startLoop(configJson, tunFd: 0)
-        guard controller.isRunning else { throw TunnelError.xrayStartFailed }
+        guard controller.getIsRunning() else { throw TunnelError.xrayStartFailed }
 
         guard let tunFd = UtunFileDescriptor.from(packetFlow: packetFlow) else {
             throw TunnelError.noUtunFd
@@ -176,7 +176,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             AppGroupIpc.writeStatus("NE memory warning: \(MemoryMonitor.residentBytes() / 1024 / 1024) MB resident")
         }
 
-        guard let controller = coreController, controller.isRunning else {
+        guard let controller = coreController, controller.getIsRunning() else {
             writeTrafficSpeedsKbps(upload: 0, download: 0)
             return
         }
