@@ -1,0 +1,35 @@
+:root {
+  --vp-c-brand-1: #3b5582;
+  --vp-c-brand-2: #2e456d;
+  --vp-c-brand-3: #223557;
+  --vp-c-brand-soft: rgba(59, 85, 130, 0.1);
+
+  --xfa-surface: #f5f7fb;
+  --xfa-surface-2: #edf1f7;
+  --xfa-surface-border: rgba(30, 48, 80, 0.09);
+  --xfa-card-bg: #ffffff;
+  --xfa-card-shadow: 0 18px 44px rgba(22, 38, 66, 0.07), 0 2px 8px rgba(22, 38, 66, 0.04);
+  --xfa-screen-shadow: 0 26px 60px rgba(22, 38, 66, 0.12), 0 4px 14px rgba(22, 38, 66, 0.06);
+
+  --vp-button-brand-border: transparent;
+  --vp-button-brand-text: #ffffff;
+  --vp-button-brand-bg: #3b5582;
+  --vp-button-brand-hover-border: transparent;
+  --vp-button-brand-hover-text: #ffffff;
+  --vp-button-brand-hover-bg: #2e456d;
+  --vp-button-brand-active-bg: #223557;
+}
+
+.dark {
+  --vp-c-brand-1: #8ba8db;
+  --vp-c-brand-2: #a5bce6;
+  --vp-c-brand-3: #6e8ec7;
+  --vp-c-brand-soft: rgba(139, 168, 219, 0.14);
+
+  --xfa-surface: #141923;
+  --xfa-surface-2: #1b2230;
+  --xfa-surface-border: rgba(165, 188, 230, 0.14);
+  --xfa-card-bg: #181e2b;
+  --xfa-card-shadow: 0 20px 48px rgba(0, 0, 0, 0.36);
+  --xfa-screen-shadow: 0 28px 64px rgba(0, 0, 0, 0.52);
+}
