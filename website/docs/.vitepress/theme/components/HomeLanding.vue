@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { withBase } from 'vitepress'
 
 const props = defineProps<{
-  lang?: 'en' | 'zh'
+  lang?: 'en' | 'zh' | 'ru' | 'ko'
 }>()
 
 const protocols = ['VLESS', 'VMess', 'Shadowsocks', 'Trojan', 'Hysteria2', 'SOCKS', 'HTTP']
@@ -11,7 +11,153 @@ const transports = ['RAW (TCP)', 'XHTTP', 'WebSocket', 'gRPC', 'HTTPUpgrade', 'K
 
 const t = computed(() => {
   if (props.lang === 'zh') {
+    if (props.lang === 'ru') {
     return {
+      eyebrow: 'ДЛЯ ANDROID · НА БАЗЕ XRAY-CORE',
+      heroTitleLine1: 'Простой клиент',
+      heroTitleLine2: 'для Xray-core.',
+      heroDesc:
+        'Лёгкий прокси-клиент для Android с понятным интерфейсом, быстрой настройкой и поддержкой популярных протоколов и подписок.',
+      primaryCta: 'Скачать для Android',
+      secondaryCta: 'Открыть в F-Droid',
+      guideCta: 'Руководство',
+      guideLink: withBase('/ru/guide/getting-started'),
+      heroMeta: 'Android 9.0+ · Бесплатно и без рекламы · Тёмная тема и планшеты',
+      bentoEyebrow: 'ПРОСТОТА В ДЕТАЛЯХ',
+      bentoTitle: 'Понятно с первого запуска. Удобно каждый день.',
+      bentoSub: 'На каждом экране только нужные данные и действия — без лишних вложенных меню.',
+      cards: [
+        {
+          id: 'home',
+          tag: 'ОДНО НАЖАТИЕ',
+          title: 'Статус и скорость сразу перед глазами',
+          desc: 'Офлайн-карта маршрута, текущая скорость приёма и передачи, активный профиль и задержка — подключение и отключение в одно нажатие.',
+          img: withBase('/images/crops/home-clean.png'),
+          alt: 'Главный экран XrayFA'
+        },
+        {
+          id: 'config',
+          tag: 'ПРОФИЛИ',
+          title: 'Порядок даже с десятками конфигураций',
+          desc: 'Переключайтесь между ручными, всеми, избранными и группами. Отмечайте нужные профили, проверяйте задержку и делитесь ими за секунду.',
+          img: withBase('/images/crops/config-spotlight.png'),
+          alt: 'Экран конфигураций XrayFA'
+        },
+        {
+          id: 'subscription',
+          tag: 'ИМПОРТ И ПОДПИСКИ',
+          title: 'Любой способ добавления под рукой',
+          desc: 'Управляйте несколькими подписками и обновляйте их в один клик, либо импортируйте через буфер обмена, QR-код и полный Xray JSON.',
+          img: withBase('/images/crops/subscription-spotlight.png'),
+          alt: 'Экран подписок XrayFA'
+        },
+        {
+          id: 'settings',
+          tag: 'ВОЗМОЖНОСТИ ANDROID',
+          title: 'Полезные мелочи для повседневной работы',
+          desc: 'Масштабируемый виджет на рабочий стол, живое уведомление в строке состояния, автозапуск, правила по приложениям и общий доступ LAN SOCKS5.',
+          img: withBase('/images/crops/settings-spotlight.png'),
+          alt: 'Экран настроек XrayFA'
+        }
+      ],
+      protoEyebrow: 'ПРОСТО, НО НЕ УРЕЗАНО',
+      protoTitle: 'Полные возможности Xray-core внутри',
+      protoDesc:
+        'Минимум лишнего в интерфейсе при полной поддержке популярных протоколов, современных транспортов, маршрутизации и DNS.',
+      protoLabel: 'Прокси-протоколы',
+      transLabel: 'Сетевые транспорты',
+      stepsEyebrow: 'БЫСТРЫЙ СТАРТ',
+      stepsTitle: 'Готово меньше чем за минуту',
+      steps: [
+        { num: '01', title: 'Установите', desc: 'Скачайте универсальный APK из GitHub Releases или установите через F-Droid.' },
+        { num: '02', title: 'Добавьте конфиг', desc: 'Вставьте ссылку, отсканируйте QR-код, добавьте подписку или Xray JSON.' },
+        { num: '03', title: 'Подключитесь', desc: 'Выберите профиль и нажмите кнопку на главном экране.' }
+      ],
+      dlTitle: 'Скачать XrayFA',
+      dlDesc: 'Для Android — просто, бесплатно и без рекламы.',
+      dlGithubTitle: 'GitHub Releases',
+      dlGithubDesc: 'Свежие сборки сразу после релиза, отдельные ABI и универсальный APK',
+      dlFdroidTitle: 'F-Droid',
+      dlFdroidDesc: 'Независимые сборки и автоматические обновления через клиент F-Droid',
+      dlFootNote:
+        'Сборки из GitHub и F-Droid подписаны разными ключами: перед сменой источника сохраните конфигурации. Сейчас доступен Android; версия для iOS пока не выпущена.'
+    }
+  }
+
+  if (props.lang === 'ko') {
+    return {
+      eyebrow: 'ANDROID 전용 · XRAY-CORE 기반',
+      heroTitleLine1: '간단하고 편한',
+      heroTitleLine2: 'Xray-core 클라이언트',
+      heroDesc:
+        'Android를 위한 가볍고 직관적인 프록시 앱. 복잡한 메뉴 없이 빠르게 설정하고 주요 프로토콜과 구독을 깔끔하게 관리할 수 있습니다.',
+      primaryCta: 'Android 다운로드',
+      secondaryCta: 'F-Droid에서 받기',
+      guideCta: '사용 가이드',
+      guideLink: withBase('/ko/guide/getting-started'),
+      heroMeta: 'Android 9.0+ · 무료 · 광고 없음 · 다크 모드 및 태블릿 지원',
+      bentoEyebrow: '단순함에 집중한 설계',
+      bentoTitle: '처음 열어도 바로 이해되는 화면',
+      bentoSub: '꼭 필요한 정보와 동작만 남겼습니다. 깊은 설정 메뉴를 헤맬 필요가 없습니다.',
+      cards: [
+        {
+          id: 'home',
+          tag: '원탭 연결',
+          title: '연결 상태와 속도를 한눈에',
+          desc: '오프라인 연결 지도, 실시간 업로드·다운로드 속도, 현재 프로필과 지연 시간까지 한 화면에서 확인하고 한 번에 연결·해제합니다.',
+          img: withBase('/images/crops/home-clean.png'),
+          alt: 'XrayFA 홈 화면'
+        },
+        {
+          id: 'config',
+          tag: '프로필 관리',
+          title: '구성이 많아도 정돈된 목록',
+          desc: '수동, 전체, 즐겨찾기, 그룹 탭으로 빠르게 전환하고 자주 쓰는 프로필을 즐겨찾기에 고정하거나 바로 테스트·공유할 수 있습니다.',
+          img: withBase('/images/crops/config-spotlight.png'),
+          alt: 'XrayFA 구성 목록 화면'
+        },
+        {
+          id: 'subscription',
+          tag: '가져오기 및 구독',
+          title: '어떤 방식이든 간편한 가져오기',
+          desc: '여러 구독을 한곳에서 관리하고 한 번에 업데이트하세요. 클립보드, QR 코드, 전체 Xray JSON 가져오기도 지원합니다.',
+          img: withBase('/images/crops/subscription-spotlight.png'),
+          alt: 'XrayFA 구독 관리 화면'
+        },
+        {
+          id: 'settings',
+          tag: 'ANDROID 통합',
+          title: '매일의 번거로움을 줄여주는 편의 기능',
+          desc: '크기 조절 가능한 홈 화면 위젯, 상태 표시줄 실시간 알림, 부팅 자동 시작, 앱별 프록시 및 LAN SOCKS5 공유를 지원합니다.',
+          img: withBase('/images/crops/settings-spotlight.png'),
+          alt: 'XrayFA 설정 화면'
+        }
+      ],
+      protoEyebrow: '간단하지만 탄탄한 기본기',
+      protoTitle: 'Xray-core의 핵심 기능을 그대로',
+      protoDesc:
+        '화면은 단순하게 유지하면서도 주요 프록시 프로토콜, 최신 전송 방식, 사용자 지정 라우팅 및 DNS 설정을 폭넓게 지원합니다.',
+      protoLabel: '프록시 프로토콜',
+      transLabel: '네트워크 전송 방식',
+      stepsEyebrow: '빠른 시작',
+      stepsTitle: '1분이면 바로 시작할 수 있습니다',
+      steps: [
+        { num: '01', title: '설치하기', desc: 'GitHub Releases(범용 APK 권장) 또는 F-Droid에서 앱을 설치합니다.' },
+        { num: '02', title: '구성 가져오기', desc: '공유 링크 붙여넣기, QR 스캔, 구독 추가 또는 Xray JSON을 불러옵니다.' },
+        { num: '03', title: '연결하기', desc: '프로필을 고르고 홈 화면에서 한 번 탭하면 바로 연결됩니다.' }
+      ],
+      dlTitle: 'XrayFA 다운로드',
+      dlDesc: 'Android용 무료·무광고 프록시 클라이언트를 바로 사용해 보세요.',
+      dlGithubTitle: 'GitHub Releases',
+      dlGithubDesc: '최신 릴리스를 가장 먼저 확인, 아키텍처별 및 범용 APK 제공',
+      dlFdroidTitle: 'F-Droid',
+      dlFdroidDesc: '독립 빌드 배포 및 F-Droid 앱을 통한 자동 업데이트 지원',
+      dlFootNote:
+        'GitHub과 F-Droid 설치 파일은 서명이 다르므로 채널 변경 전 구성을 백업해 주세요. 현재 Android를 지원하며 iOS 버전은 아직 출시되지 않았습니다.'
+    }
+  }
+
+  return {
       eyebrow: 'FOR ANDROID · POWERED BY XRAY-CORE',
       heroTitleLine1: '简单好用的',
       heroTitleLine2: 'Xray-core 客户端',
@@ -78,6 +224,152 @@ const t = computed(() => {
       dlFdroidTitle: 'F-Droid',
       dlFdroidDesc: '独立构建分发，支持通过 F-Droid 客户端自动更新',
       dlFootNote: '两个渠道签名不同，切换渠道前请先备份配置。目前提供 Android 版本，iOS 尚未正式发布。'
+    }
+  }
+
+  if (props.lang === 'ru') {
+    return {
+      eyebrow: 'ДЛЯ ANDROID · НА БАЗЕ XRAY-CORE',
+      heroTitleLine1: 'Простой клиент',
+      heroTitleLine2: 'для Xray-core.',
+      heroDesc:
+        'Лёгкий прокси-клиент для Android с понятным интерфейсом, быстрой настройкой и поддержкой популярных протоколов и подписок.',
+      primaryCta: 'Скачать для Android',
+      secondaryCta: 'Открыть в F-Droid',
+      guideCta: 'Руководство',
+      guideLink: withBase('/ru/guide/getting-started'),
+      heroMeta: 'Android 9.0+ · Бесплатно и без рекламы · Тёмная тема и планшеты',
+      bentoEyebrow: 'ПРОСТОТА В ДЕТАЛЯХ',
+      bentoTitle: 'Понятно с первого запуска. Удобно каждый день.',
+      bentoSub: 'На каждом экране только нужные данные и действия — без лишних вложенных меню.',
+      cards: [
+        {
+          id: 'home',
+          tag: 'ОДНО НАЖАТИЕ',
+          title: 'Статус и скорость сразу перед глазами',
+          desc: 'Офлайн-карта маршрута, текущая скорость приёма и передачи, активный профиль и задержка — подключение и отключение в одно нажатие.',
+          img: withBase('/images/crops/home-clean.png'),
+          alt: 'Главный экран XrayFA'
+        },
+        {
+          id: 'config',
+          tag: 'ПРОФИЛИ',
+          title: 'Порядок даже с десятками конфигураций',
+          desc: 'Переключайтесь между ручными, всеми, избранными и группами. Отмечайте нужные профили, проверяйте задержку и делитесь ими за секунду.',
+          img: withBase('/images/crops/config-spotlight.png'),
+          alt: 'Экран конфигураций XrayFA'
+        },
+        {
+          id: 'subscription',
+          tag: 'ИМПОРТ И ПОДПИСКИ',
+          title: 'Любой способ добавления под рукой',
+          desc: 'Управляйте несколькими подписками и обновляйте их в один клик, либо импортируйте через буфер обмена, QR-код и полный Xray JSON.',
+          img: withBase('/images/crops/subscription-spotlight.png'),
+          alt: 'Экран подписок XrayFA'
+        },
+        {
+          id: 'settings',
+          tag: 'ВОЗМОЖНОСТИ ANDROID',
+          title: 'Полезные мелочи для повседневной работы',
+          desc: 'Масштабируемый виджет на рабочий стол, живое уведомление в строке состояния, автозапуск, правила по приложениям и общий доступ LAN SOCKS5.',
+          img: withBase('/images/crops/settings-spotlight.png'),
+          alt: 'Экран настроек XrayFA'
+        }
+      ],
+      protoEyebrow: 'ПРОСТО, НО НЕ УРЕЗАНО',
+      protoTitle: 'Полные возможности Xray-core внутри',
+      protoDesc:
+        'Минимум лишнего в интерфейсе при полной поддержке популярных протоколов, современных транспортов, маршрутизации и DNS.',
+      protoLabel: 'Прокси-протоколы',
+      transLabel: 'Сетевые транспорты',
+      stepsEyebrow: 'БЫСТРЫЙ СТАРТ',
+      stepsTitle: 'Готово меньше чем за минуту',
+      steps: [
+        { num: '01', title: 'Установите', desc: 'Скачайте универсальный APK из GitHub Releases или установите через F-Droid.' },
+        { num: '02', title: 'Добавьте конфиг', desc: 'Вставьте ссылку, отсканируйте QR-код, добавьте подписку или Xray JSON.' },
+        { num: '03', title: 'Подключитесь', desc: 'Выберите профиль и нажмите кнопку на главном экране.' }
+      ],
+      dlTitle: 'Скачать XrayFA',
+      dlDesc: 'Для Android — просто, бесплатно и без рекламы.',
+      dlGithubTitle: 'GitHub Releases',
+      dlGithubDesc: 'Свежие сборки сразу после релиза, отдельные ABI и универсальный APK',
+      dlFdroidTitle: 'F-Droid',
+      dlFdroidDesc: 'Независимые сборки и автоматические обновления через клиент F-Droid',
+      dlFootNote:
+        'Сборки из GitHub и F-Droid подписаны разными ключами: перед сменой источника сохраните конфигурации. Сейчас доступен Android; версия для iOS пока не выпущена.'
+    }
+  }
+
+  if (props.lang === 'ko') {
+    return {
+      eyebrow: 'ANDROID 전용 · XRAY-CORE 기반',
+      heroTitleLine1: '간단하고 편한',
+      heroTitleLine2: 'Xray-core 클라이언트',
+      heroDesc:
+        'Android를 위한 가볍고 직관적인 프록시 앱. 복잡한 메뉴 없이 빠르게 설정하고 주요 프로토콜과 구독을 깔끔하게 관리할 수 있습니다.',
+      primaryCta: 'Android 다운로드',
+      secondaryCta: 'F-Droid에서 받기',
+      guideCta: '사용 가이드',
+      guideLink: withBase('/ko/guide/getting-started'),
+      heroMeta: 'Android 9.0+ · 무료 · 광고 없음 · 다크 모드 및 태블릿 지원',
+      bentoEyebrow: '단순함에 집중한 설계',
+      bentoTitle: '처음 열어도 바로 이해되는 화면',
+      bentoSub: '꼭 필요한 정보와 동작만 남겼습니다. 깊은 설정 메뉴를 헤맬 필요가 없습니다.',
+      cards: [
+        {
+          id: 'home',
+          tag: '원탭 연결',
+          title: '연결 상태와 속도를 한눈에',
+          desc: '오프라인 연결 지도, 실시간 업로드·다운로드 속도, 현재 프로필과 지연 시간까지 한 화면에서 확인하고 한 번에 연결·해제합니다.',
+          img: withBase('/images/crops/home-clean.png'),
+          alt: 'XrayFA 홈 화면'
+        },
+        {
+          id: 'config',
+          tag: '프로필 관리',
+          title: '구성이 많아도 정돈된 목록',
+          desc: '수동, 전체, 즐겨찾기, 그룹 탭으로 빠르게 전환하고 자주 쓰는 프로필을 즐겨찾기에 고정하거나 바로 테스트·공유할 수 있습니다.',
+          img: withBase('/images/crops/config-spotlight.png'),
+          alt: 'XrayFA 구성 목록 화면'
+        },
+        {
+          id: 'subscription',
+          tag: '가져오기 및 구독',
+          title: '어떤 방식이든 간편한 가져오기',
+          desc: '여러 구독을 한곳에서 관리하고 한 번에 업데이트하세요. 클립보드, QR 코드, 전체 Xray JSON 가져오기도 지원합니다.',
+          img: withBase('/images/crops/subscription-spotlight.png'),
+          alt: 'XrayFA 구독 관리 화면'
+        },
+        {
+          id: 'settings',
+          tag: 'ANDROID 통합',
+          title: '매일의 번거로움을 줄여주는 편의 기능',
+          desc: '크기 조절 가능한 홈 화면 위젯, 상태 표시줄 실시간 알림, 부팅 자동 시작, 앱별 프록시 및 LAN SOCKS5 공유를 지원합니다.',
+          img: withBase('/images/crops/settings-spotlight.png'),
+          alt: 'XrayFA 설정 화면'
+        }
+      ],
+      protoEyebrow: '간단하지만 탄탄한 기본기',
+      protoTitle: 'Xray-core의 핵심 기능을 그대로',
+      protoDesc:
+        '화면은 단순하게 유지하면서도 주요 프록시 프로토콜, 최신 전송 방식, 사용자 지정 라우팅 및 DNS 설정을 폭넓게 지원합니다.',
+      protoLabel: '프록시 프로토콜',
+      transLabel: '네트워크 전송 방식',
+      stepsEyebrow: '빠른 시작',
+      stepsTitle: '1분이면 바로 시작할 수 있습니다',
+      steps: [
+        { num: '01', title: '설치하기', desc: 'GitHub Releases(범용 APK 권장) 또는 F-Droid에서 앱을 설치합니다.' },
+        { num: '02', title: '구성 가져오기', desc: '공유 링크 붙여넣기, QR 스캔, 구독 추가 또는 Xray JSON을 불러옵니다.' },
+        { num: '03', title: '연결하기', desc: '프로필을 고르고 홈 화면에서 한 번 탭하면 바로 연결됩니다.' }
+      ],
+      dlTitle: 'XrayFA 다운로드',
+      dlDesc: 'Android용 무료·무광고 프록시 클라이언트를 바로 사용해 보세요.',
+      dlGithubTitle: 'GitHub Releases',
+      dlGithubDesc: '최신 릴리스를 가장 먼저 확인, 아키텍처별 및 범용 APK 제공',
+      dlFdroidTitle: 'F-Droid',
+      dlFdroidDesc: '독립 빌드 배포 및 F-Droid 앱을 통한 자동 업데이트 지원',
+      dlFootNote:
+        'GitHub과 F-Droid 설치 파일은 서명이 다르므로 채널 변경 전 구성을 백업해 주세요. 현재 Android를 지원하며 iOS 버전은 아직 출시되지 않았습니다.'
     }
   }
 
