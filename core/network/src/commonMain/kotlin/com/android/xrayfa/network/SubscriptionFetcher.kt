@@ -17,7 +17,10 @@ class SubscriptionFetcher(
 ) {
     suspend fun fetch(url: String, extraHeaders: Map<String, String> = emptyMap()): SubscriptionFetchResult {
         val response = httpClient.get(url) {
-            extraHeaders.forEach { (key, value) -> header(key, value) }
+            extraHeaders.forEach { (key, value) ->
+                headers.remove(key)
+                header(key, value)
+            }
         }
         if (!response.status.isSuccess()) {
             throw SubscriptionFetchException("HTTP error: ${response.status.value}")

@@ -373,4 +373,7 @@
     <string name="subscription_website">Сайт</string>
     <string name="subscription_support">Поддержка</string>
     <string name="subscription_announcement">Объявление</string>
+    <string name="subscription_user_agent_title">User-Agent</string>
+    <string name="subscription_user_agent_default">По умолчанию (xrayFA)</string>
+    <string name="subscription_user_agent_placeholder">Оставьте пустым для значения по умолчанию (xrayFA)</string>
 </resources>

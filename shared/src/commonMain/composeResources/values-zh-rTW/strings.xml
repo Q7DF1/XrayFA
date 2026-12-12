@@ -390,4 +390,7 @@
     <string name="subscription_website">官網</string>
     <string name="subscription_support">支援</string>
     <string name="subscription_announcement">公告</string>
+    <string name="subscription_user_agent_title">User-Agent</string>
+    <string name="subscription_user_agent_default">預設 (xrayFA)</string>
+    <string name="subscription_user_agent_placeholder">留空則使用預設 (xrayFA)</string>
 </resources>

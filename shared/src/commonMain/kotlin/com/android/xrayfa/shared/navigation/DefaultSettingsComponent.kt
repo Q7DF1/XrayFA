@@ -178,6 +178,12 @@ class DefaultSettingsComponent(
         }
     }
 
+    override fun onSetSubscriptionUserAgent(userAgent: String) {
+        scope.launch {
+            settingsRepository.setSubscriptionUserAgent(userAgent)
+        }
+    }
+
     override fun onSetSocksPort(port: Int) {
         scope.launch {
             settingsRepository.setSocksPort(port)

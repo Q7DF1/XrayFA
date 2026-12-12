@@ -374,4 +374,7 @@
     <string name="subscription_website">웹사이트</string>
     <string name="subscription_support">지원</string>
     <string name="subscription_announcement">공지</string>
+    <string name="subscription_user_agent_title">User-Agent</string>
+    <string name="subscription_user_agent_default">기본값 (xrayFA)</string>
+    <string name="subscription_user_agent_placeholder">비워 두면 기본값 사용 (xrayFA)</string>
 </resources>

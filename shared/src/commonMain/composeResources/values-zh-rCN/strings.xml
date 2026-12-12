@@ -391,4 +391,7 @@
     <string name="subscription_website">官网</string>
     <string name="subscription_support">支持</string>
     <string name="subscription_announcement">公告</string>
+    <string name="subscription_user_agent_title">User-Agent</string>
+    <string name="subscription_user_agent_default">默认 (xrayFA)</string>
+    <string name="subscription_user_agent_placeholder">留空则使用默认 (xrayFA)</string>
 </resources>

@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private const val XHWID = "x-hwid"
+private const val USER_AGENT = "User-Agent"
 
 /** KMP [SubscriptionRepository] for Android and iOS. */
 class KmpSubscriptionRepository(
@@ -65,6 +66,10 @@ class KmpSubscriptionRepository(
         val requestHeaders = buildMap {
             if (currentSettings.sendHwid) {
                 put(XHWID, currentSettings.hwid)
+            }
+            val customUserAgent = currentSettings.subscriptionUserAgent.trim()
+            if (customUserAgent.isNotEmpty() && customUserAgent.none { it == '\r' || it == '\n' }) {
+                put(USER_AGENT, customUserAgent)
             }
             putAll(extraHeaders)
         }

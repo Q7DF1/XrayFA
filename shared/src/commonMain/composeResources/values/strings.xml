@@ -398,4 +398,7 @@
     <string name="subscription_website">Website</string>
     <string name="subscription_support">Support</string>
     <string name="subscription_announcement">Announcement</string>
+    <string name="subscription_user_agent_title">User-Agent</string>
+    <string name="subscription_user_agent_default">Default (xrayFA)</string>
+    <string name="subscription_user_agent_placeholder">Leave blank for default (xrayFA)</string>
 </resources>
