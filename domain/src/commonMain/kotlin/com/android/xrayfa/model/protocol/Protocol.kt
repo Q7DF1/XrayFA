@@ -1,5 +1,6 @@
 package com.android.xrayfa.model.protocol
 
+import com.android.xrayfa.model.SSR_PROTOCOL_PREFIX
 import com.android.xrayfa.model.protocol.Protocol.SHADOWSOCKS
 import com.android.xrayfa.model.protocol.Protocol.TROJAN
 import com.android.xrayfa.model.protocol.Protocol.VLESS
@@ -34,6 +35,7 @@ val protocolsPrefix = listOf(
     VLESS.protocolType,
     VMESS.protocolType,
     SHADOWSOCKS.protocolType,
+    SSR_PROTOCOL_PREFIX,
     TROJAN.protocolType,
     HYSTERIA2.protocolType,
     "hy2",

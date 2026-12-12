@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.android.xrayfa.model.Node
 import com.android.xrayfa.model.isJsonConfig
+import com.android.xrayfa.model.isUnsupportedProtocol
 import com.android.xrayfa.model.requiresXDriveSetup
 import com.android.xrayfa.model.isManagedXDrive
 import com.android.xrayfa.shared.resources.*
@@ -155,7 +156,11 @@ fun SharedConfigNodeRow(
                 ) {
                     Text(
                         text =
-                            if (node.requiresXDriveSetup) stringResource(Res.string.xdrive_pending) else if (node.isManagedXDrive) "vless · xdrive" else if (node.isJsonConfig) stringResource(Res.string.json_config_title) else protocolPrefixMap[node.protocolPrefix]?.protocolType
+                            if (node.requiresXDriveSetup) stringResource(Res.string.xdrive_pending)
+                            else if (node.isManagedXDrive) "vless · xdrive"
+                            else if (node.isJsonConfig) stringResource(Res.string.json_config_title)
+                            else if (node.isUnsupportedProtocol) "${node.protocolPrefix} · unsupported"
+                            else protocolPrefixMap[node.protocolPrefix]?.protocolType
                                 ?: labels.unknownProtocolLabel,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -239,6 +244,7 @@ fun SharedConfigNodeRow(
                     Spacer(Modifier.height(4.dp))
                     Text(
                         if (node.isJsonConfig) stringResource(Res.string.json_config_title)
+                        else if (node.isUnsupportedProtocol) "${node.protocolPrefix} · unsupported"
                         else protocolPrefixMap[node.protocolPrefix]?.protocolType ?: labels.unknownProtocolLabel,
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }

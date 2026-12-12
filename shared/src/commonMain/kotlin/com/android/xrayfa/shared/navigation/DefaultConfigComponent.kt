@@ -7,6 +7,7 @@ import com.android.xrayfa.common.core.configDelayTestAllEnabled
 import com.android.xrayfa.datastore.SettingsRepository
 import com.android.xrayfa.model.Node
 import com.android.xrayfa.model.isJsonConfig
+import com.android.xrayfa.model.isUnsupportedProtocol
 import com.android.xrayfa.config.JsonConfigException
 import com.android.xrayfa.shared.config.JsonConfigEditor
 import com.android.xrayfa.shared.vpn.prepareJsonVpn
@@ -251,7 +252,7 @@ class DefaultConfigComponent(
         if (!configDelayTestAllEnabled(_state.value.testingAll)) return
         // Set synchronously so rapid taps cannot start overlapping test batches.
         _state.update { it.copy(testingAll = true) }
-        val nodes = _state.value.nodes.filterNot { it.isJsonConfig }
+        val nodes = _state.value.nodes.filterNot { it.isJsonConfig || it.isUnsupportedProtocol }
         scope.launch {
             try {
                 val testUrl = settingsRepository.settingsFlow.first().delayTestUrl

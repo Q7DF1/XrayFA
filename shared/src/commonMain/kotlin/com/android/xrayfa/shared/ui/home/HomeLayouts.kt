@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import com.android.xrayfa.shared.ui.theme.AppRadius
 import com.android.xrayfa.common.core.homeDelayTestEnabled
 import com.android.xrayfa.model.isJsonConfig
+import com.android.xrayfa.model.isUnsupportedProtocol
 import com.android.xrayfa.model.isManagedXDrive
 import com.android.xrayfa.shared.navigation.HomeState
 import com.android.xrayfa.shared.resources.*
@@ -234,7 +235,7 @@ private fun HomeNodeBlock(
             countryEmoji = node.countryISO,
             delayMs = state.delayMs,
             testing = state.testing,
-            enableTest = !node.isJsonConfig && homeDelayTestEnabled(state.isConnected, state.testing),
+            enableTest = !node.isJsonConfig && !node.isUnsupportedProtocol && homeDelayTestEnabled(state.isConnected, state.testing),
             onTest = onTestDelay,
             framed = framed,
         )
