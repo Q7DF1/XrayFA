@@ -96,10 +96,8 @@ class SsrConfigParser(
         )
     }
 
-    private fun decodeBase64Url(value: String): String {
-        val normalized = value.trim().replace('-', '+').replace('_', '/')
-        return Base64Compat.decode(normalized).decodeToString()
-    }
+    private fun decodeBase64Url(value: String): String =
+        Base64Compat.decodeFlexible(value).decodeToString()
 
     private fun splitFromRight(input: String, splits: Int): List<String>? {
         val result = ArrayList<String>(splits + 1)

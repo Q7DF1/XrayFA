@@ -30,7 +30,7 @@ object ShareLinkCleaner {
 
     private fun cleanVmess(url: String): String {
         val encoded = url.removePrefix("vmess://")
-        val decoded = Base64Compat.decode(encoded).decodeToString()
+        val decoded = Base64Compat.decodeFlexible(encoded).decodeToString()
         val obj = AppJson.parseToJsonElement(decoded).jsonObject
         val cleaned: JsonObject = buildJsonObject {
             obj.forEach { (key, value) ->

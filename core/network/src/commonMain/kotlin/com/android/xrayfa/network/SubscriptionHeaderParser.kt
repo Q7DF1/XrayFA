@@ -22,7 +22,7 @@ object SubscriptionHeaderParser {
         if (!value.startsWith(PREFIX_BASE64)) return value
         return try {
             val encoded = value.removePrefix(PREFIX_BASE64)
-            Base64Compat.decode(encoded).decodeToString()
+            Base64Compat.decodeFlexible(encoded).decodeToString()
         } catch (_: Exception) {
             value
         }
