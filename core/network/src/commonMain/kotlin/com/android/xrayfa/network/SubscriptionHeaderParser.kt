@@ -43,7 +43,8 @@ object SubscriptionHeaderParser {
     }
 
     fun parseSubscriptionMeta(headers: Map<String, List<String>>): SubscriptionMeta {
-        fun header(name: String): String? = headers[name]?.firstOrNull()
+        val lowerHeaders = headers.entries.associate { (k, v) -> k.lowercase() to v }
+        fun header(name: String): String? = lowerHeaders[name.lowercase()]?.firstOrNull()
 
         val userInfoHeader = header(HEADER_SUBSCRIPTION_USERINFO)
         return SubscriptionMeta(
@@ -65,6 +66,6 @@ object SubscriptionHeaderParser {
             .filter { it.contains("=") }
             .associate {
                 val (key, value) = it.split("=", limit = 2)
-                key.trim() to value.trim()
+                key.trim().lowercase() to value.trim()
             }
 }

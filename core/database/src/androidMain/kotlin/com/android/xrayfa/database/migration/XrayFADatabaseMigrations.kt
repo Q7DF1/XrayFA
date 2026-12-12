@@ -50,6 +50,19 @@ val MIGRATION_5_6 = object : Migration(5, 6) {
     }
 }
 
+val MIGRATION_6_7 = object : Migration(6, 7) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE Subscription ADD COLUMN uploadBytes INTEGER")
+        db.execSQL("ALTER TABLE Subscription ADD COLUMN downloadBytes INTEGER")
+        db.execSQL("ALTER TABLE Subscription ADD COLUMN totalBytes INTEGER")
+        db.execSQL("ALTER TABLE Subscription ADD COLUMN expireEpochSeconds INTEGER")
+        db.execSQL("ALTER TABLE Subscription ADD COLUMN webPageUrl TEXT")
+        db.execSQL("ALTER TABLE Subscription ADD COLUMN supportUrl TEXT")
+        db.execSQL("ALTER TABLE Subscription ADD COLUMN announce TEXT")
+        db.execSQL("ALTER TABLE Subscription ADD COLUMN updateIntervalHours INTEGER")
+    }
+}
+
 val MIGRATION_4_5 = object : Migration(4, 5) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("CREATE INDEX IF NOT EXISTS index_Node_subscriptionId ON Node(subscriptionId)")

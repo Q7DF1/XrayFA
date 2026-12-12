@@ -10,7 +10,7 @@ import com.android.xrayfa.database.entity.SubscriptionEntity
 
 @Database(
     entities = [SubscriptionEntity::class, NodeEntity::class],
-    version = 6,
+    version = 7,
     exportSchema = true,
 )
 @ConstructedBy(XrayFADatabaseConstructor::class)

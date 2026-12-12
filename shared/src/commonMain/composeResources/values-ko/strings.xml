@@ -366,4 +366,12 @@
     <string name="share_qr_expand">탭하여 QR 코드 확대</string>
     <string name="share_qr_preview">공유 QR 코드</string>
     <string name="share_qr_close">QR 코드 미리보기 닫기</string>
+    <string name="subscription_traffic_unlimited">무제한</string>
+    <string name="subscription_used_prefix">사용</string>
+    <string name="subscription_expire_prefix">만료</string>
+    <string name="subscription_expired">만료됨</string>
+    <string name="subscription_no_expiry">무기한</string>
+    <string name="subscription_website">웹사이트</string>
+    <string name="subscription_support">지원</string>
+    <string name="subscription_announcement">공지</string>
 </resources>

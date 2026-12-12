@@ -109,10 +109,9 @@ class DefaultSubscriptionComponent(
                     if (mark.isNotEmpty() && isMarkDuplicate(mark, newId)) {
                         throw DuplicateSubscriptionMarkException()
                     }
-                    if (mark.isNotEmpty() && mark != sub.mark) {
-                        subscriptionRepository.updateSubscription(
-                            sub.copy(id = newId, mark = mark),
-                        )
+                    val updated = sub.copy(id = newId, mark = mark.ifEmpty { sub.mark }).withMeta(meta)
+                    if (updated != sub.copy(id = newId)) {
+                        subscriptionRepository.updateSubscription(updated)
                     }
                     closeSheet()
                     onSuccess(newId)
@@ -158,7 +157,11 @@ class DefaultSubscriptionComponent(
         if (!beginRequest()) return
         scope.launch {
             try {
-                subscriptionRepository.fetchAndSaveNodes(subscription.url, subscription.id)
+                val meta = subscriptionRepository.fetchAndSaveNodes(subscription.url, subscription.id)
+                val updated = subscription.withMeta(meta)
+                if (updated != subscription) {
+                    subscriptionRepository.updateSubscription(updated)
+                }
                 onSuccess(subscription.id)
             } catch (e: Exception) {
                 if (e is CancellationException) throw e

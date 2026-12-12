@@ -390,4 +390,12 @@
     <string name="home_connecting_action">Connecting…</string>
     <string name="home_disconnecting_action">Disconnecting…</string>
     <string name="home_connection_ready">Ready to connect</string>
+    <string name="subscription_traffic_unlimited">Unlimited</string>
+    <string name="subscription_used_prefix">Used</string>
+    <string name="subscription_expire_prefix">Expires</string>
+    <string name="subscription_expired">Expired</string>
+    <string name="subscription_no_expiry">No expiry</string>
+    <string name="subscription_website">Website</string>
+    <string name="subscription_support">Support</string>
+    <string name="subscription_announcement">Announcement</string>
 </resources>

@@ -144,6 +144,15 @@ fun rememberSubscriptionUiLabels(): SubscriptionUiLabels =
         shareSubscriptionUrl = stringResource(Res.string.share_subscription),
         subscriptionUrlCopied = stringResource(Res.string.copied),
         scanQr = stringResource(Res.string.scan_qr_title),
+        trafficUnlimited = stringResource(Res.string.subscription_traffic_unlimited),
+        usedPrefix = stringResource(Res.string.subscription_used_prefix),
+        expirePrefix = stringResource(Res.string.subscription_expire_prefix),
+        expired = stringResource(Res.string.subscription_expired),
+        noExpiry = stringResource(Res.string.subscription_no_expiry),
+        website = stringResource(Res.string.subscription_website),
+        support = stringResource(Res.string.subscription_support),
+        announcement = stringResource(Res.string.subscription_announcement),
+        close = stringResource(Res.string.edit_close),
     )
 
 @Composable

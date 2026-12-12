@@ -12,18 +12,24 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.QrCode
+import androidx.compose.material.icons.outlined.Campaign
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.SupportAgent
 import androidx.compose.material.icons.outlined.Title
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
@@ -54,8 +60,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -68,8 +77,12 @@ import com.android.xrayfa.shared.ui.chrome.SharedListScaffold
 import com.android.xrayfa.shared.ui.widgets.SharedModalBottomSheet
 import com.android.xrayfa.shared.ui.widgets.SharedOptionPickerField
 import com.android.xrayfa.shared.platform.ClipboardWriter
+import com.android.xrayfa.shared.platform.currentEpochSeconds
 import com.android.xrayfa.shared.resources.Res
 import com.android.xrayfa.shared.resources.*
+import com.android.xrayfa.shared.subscription.formatEpochDate
+import com.android.xrayfa.shared.subscription.formatTrafficBytes
+import com.android.xrayfa.shared.subscription.isSafeHttpUrl
 import com.android.xrayfa.shared.subscription.validateSubscriptionUrl
 import com.arkivanov.decompose.extensions.compose.subscribeAsState
 import org.jetbrains.compose.resources.stringResource
@@ -97,7 +110,9 @@ fun SharedSubscriptionScreen(
         else -> stringResource(Res.string.subscription_error_unknown)
     } else null
     val clipboardWriter = remember { KoinPlatform.getKoin().get<ClipboardWriter>() }
+    val uriHandler = LocalUriHandler.current
     var copiedMessage by remember { mutableStateOf<String?>(null) }
+    var announcementDialog by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     ProvideFloatingNavBackdrop {
         SharedListScaffold(
@@ -167,6 +182,7 @@ fun SharedSubscriptionScreen(
                                 items(items = state.subscriptions, key = { it.id }) { item ->
                                     SharedSubscriptionCard(
                                         subscription = item,
+                                        labels = labels,
                                         onRefresh = {
                                             component.refreshSubscription(item) { id ->
                                                 onSubscriptionApplied(id)
@@ -178,7 +194,14 @@ fun SharedSubscriptionScreen(
                                             clipboardWriter.writeText(item.url)
                                             copiedMessage = labels.subscriptionUrlCopied
                                         },
-                                        shareUrlLabel = labels.shareSubscriptionUrl,
+                                        onOpenUrl = { targetUrl ->
+                                            if (isSafeHttpUrl(targetUrl)) {
+                                                runCatching { uriHandler.openUri(targetUrl.trim()) }
+                                            }
+                                        },
+                                        onShowAnnouncement = { title, content ->
+                                            announcementDialog = title to content
+                                        },
                                     )
                                 }
                             }
@@ -246,6 +269,25 @@ fun SharedSubscriptionScreen(
         )
     }
 
+    announcementDialog?.let { (dialogTitle, dialogBody) ->
+        AlertDialog(
+            onDismissRequest = { announcementDialog = null },
+            title = { Text(dialogTitle) },
+            text = {
+                Text(
+                    text = dialogBody,
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { announcementDialog = null }) {
+                    Text(labels.close)
+                }
+            },
+        )
+    }
+
     state.deleteTarget?.let {
         AlertDialog(
             onDismissRequest = component::dismissDeleteDialog,
@@ -268,11 +310,13 @@ fun SharedSubscriptionScreen(
 @Composable
 private fun SharedSubscriptionCard(
     subscription: Subscription,
+    labels: SubscriptionUiLabels,
     onRefresh: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     onShareUrl: () -> Unit,
-    shareUrlLabel: String,
+    onOpenUrl: (String) -> Unit,
+    onShowAnnouncement: (title: String, body: String) -> Unit,
 ) {
     OutlinedCard(
         onClick = onRefresh,
@@ -287,63 +331,231 @@ private fun SharedSubscriptionCard(
                 brush = SolidColor(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
             ),
     ) {
-        ListItem(
-            headlineContent = {
-                Text(
-                    text = subscription.mark.ifEmpty { subscription.url },
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
+        Column(modifier = Modifier.fillMaxWidth()) {
+            ListItem(
+                headlineContent = {
+                    Text(
+                        text = subscription.mark.ifEmpty { subscription.url },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                },
+                supportingContent = {
+                    Text(
+                        text = subscription.url,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.outline,
+                    )
+                },
+                leadingContent = {
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
+                        shape = CircleShape,
+                        modifier = Modifier.size(36.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Outlined.Link,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                },
+                trailingContent = {
+                    Row {
+                        IconButton(onClick = onShareUrl) {
+                            Icon(
+                                Icons.Outlined.ContentCopy,
+                                contentDescription = labels.shareSubscriptionUrl,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        IconButton(onClick = onEdit) {
+                            Icon(Icons.Outlined.Edit, contentDescription = null, modifier = Modifier.size(20.dp))
+                        }
+                        IconButton(onClick = onDelete) {
+                            Icon(
+                                Icons.Outlined.Delete,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                                tint = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            )
+
+            if (subscription.hasMetadata) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    thickness = 0.6.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                 )
-            },
-            supportingContent = {
+                SubscriptionMetadataSection(
+                    subscription = subscription,
+                    labels = labels,
+                    onOpenUrl = onOpenUrl,
+                    onShowAnnouncement = onShowAnnouncement,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SubscriptionMetadataSection(
+    subscription: Subscription,
+    labels: SubscriptionUiLabels,
+    onOpenUrl: (String) -> Unit,
+    onShowAnnouncement: (title: String, body: String) -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (subscription.hasUserInfo) {
+            val total = subscription.totalBytes ?: 0L
+            val used = subscription.usedBytes
+            val expire = subscription.expireEpochSeconds
+            val now = remember { currentEpochSeconds() }
+            val isExpired = expire != null && expire > 0L && expire < now
+            val progress = if (total > 0L) (used.toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
+
+            val trafficText = if (total > 0L) {
+                "${formatTrafficBytes(used)} / ${formatTrafficBytes(total)}"
+            } else {
+                "${labels.usedPrefix} ${formatTrafficBytes(used)} · ${labels.trafficUnlimited}"
+            }
+            val expiryText = when {
+                expire == null || expire <= 0L -> labels.noExpiry
+                isExpired -> "${labels.expired} (${formatEpochDate(expire)})"
+                else -> "${labels.expirePrefix} ${formatEpochDate(expire)}"
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(
-                    text = subscription.url,
+                    text = trafficText,
                     style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.outline,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
-            },
-            leadingContent = {
-                Surface(
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
-                    shape = CircleShape,
-                    modifier = Modifier.size(36.dp),
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    text = expiryText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (isExpired) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+
+            if (progress != null) {
+                val barColor = when {
+                    isExpired || progress >= 0.95f -> MaterialTheme.colorScheme.error
+                    progress >= 0.80f -> Color(0xFFE65100)
+                    else -> MaterialTheme.colorScheme.primary
+                }
+                LinearProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)),
+                    color = barColor,
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                )
+            }
+        }
+
+        val announce = subscription.announce
+        if (!announce.isNullOrBlank()) {
+            Surface(
+                onClick = {
+                    onShowAnnouncement(
+                        subscription.mark.ifEmpty { labels.announcement },
+                        announce,
+                    )
+                },
+                shape = RoundedCornerShape(8.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Outlined.Link,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Outlined.Campaign,
+                        contentDescription = labels.announcement,
+                        modifier = Modifier.padding(top = 1.dp).size(16.dp),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        text = announce,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
-            },
-            trailingContent = {
-                Row {
-                    IconButton(onClick = onShareUrl) {
-                        Icon(
-                            Icons.Outlined.ContentCopy,
-                            contentDescription = shareUrlLabel,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                    IconButton(onClick = onEdit) {
-                        Icon(Icons.Outlined.Edit, contentDescription = null, modifier = Modifier.size(20.dp))
-                    }
-                    IconButton(onClick = onDelete) {
-                        Icon(
-                            Icons.Outlined.Delete,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp),
-                            tint = MaterialTheme.colorScheme.error,
-                        )
-                    }
+            }
+        }
+
+        val webPageUrl = subscription.webPageUrl?.takeIf(::isSafeHttpUrl)
+        val supportUrl = subscription.supportUrl?.takeIf(::isSafeHttpUrl)
+        if (webPageUrl != null || supportUrl != null) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (webPageUrl != null) {
+                    SubscriptionLinkChip(
+                        icon = Icons.Outlined.Language,
+                        label = labels.website,
+                        onClick = { onOpenUrl(webPageUrl) },
+                    )
                 }
-            },
-            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        )
+                if (supportUrl != null) {
+                    SubscriptionLinkChip(
+                        icon = Icons.Outlined.SupportAgent,
+                        label = labels.support,
+                        onClick = { onOpenUrl(supportUrl) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SubscriptionLinkChip(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(8.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(15.dp))
+            Text(text = label, style = MaterialTheme.typography.labelMedium)
+        }
     }
 }
 
@@ -378,14 +590,14 @@ private fun SharedSubscriptionEditSheet(
             Button(
                 onClick = {
                     if (canConfirm) {
-                        onConfirm(Subscription(
-                            id = subscription.id,
-                            mark = resolvedMark,
-                            url = url.trim(),
-                            preNodeId = preNodeId,
-                            nextNodeId = nextNodeId,
-                            isAutoUpdate = subscription.isAutoUpdate,
-                        ))
+                        onConfirm(
+                            subscription.copy(
+                                mark = resolvedMark,
+                                url = url.trim(),
+                                preNodeId = preNodeId,
+                                nextNodeId = nextNodeId,
+                            ),
+                        )
                     }
                 },
                 enabled = canConfirm,

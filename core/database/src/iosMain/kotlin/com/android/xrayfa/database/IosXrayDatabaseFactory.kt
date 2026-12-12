@@ -24,6 +24,19 @@ object IosXrayDatabaseFactory {
         }
     }
 
+    private val migration6To7 = object : Migration(6, 7) {
+        override fun migrate(connection: SQLiteConnection) {
+            connection.execSQL("ALTER TABLE Subscription ADD COLUMN uploadBytes INTEGER")
+            connection.execSQL("ALTER TABLE Subscription ADD COLUMN downloadBytes INTEGER")
+            connection.execSQL("ALTER TABLE Subscription ADD COLUMN totalBytes INTEGER")
+            connection.execSQL("ALTER TABLE Subscription ADD COLUMN expireEpochSeconds INTEGER")
+            connection.execSQL("ALTER TABLE Subscription ADD COLUMN webPageUrl TEXT")
+            connection.execSQL("ALTER TABLE Subscription ADD COLUMN supportUrl TEXT")
+            connection.execSQL("ALTER TABLE Subscription ADD COLUMN announce TEXT")
+            connection.execSQL("ALTER TABLE Subscription ADD COLUMN updateIntervalHours INTEGER")
+        }
+    }
+
     private val migration4To5 = object : Migration(4, 5) {
         override fun migrate(connection: SQLiteConnection) {
             connection.execSQL("CREATE INDEX IF NOT EXISTS index_Node_subscriptionId ON Node(subscriptionId)")
@@ -44,7 +57,7 @@ object IosXrayDatabaseFactory {
         return Room.databaseBuilder<XrayFADatabase>(
             name = databasePath(),
         )
-            .addMigrations(migration4To5, migration5To6)
+            .addMigrations(migration4To5, migration5To6, migration6To7)
             .setDriver(BundledSQLiteDriver())
             .build()
     }

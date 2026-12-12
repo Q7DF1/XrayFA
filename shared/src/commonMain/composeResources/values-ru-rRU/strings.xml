@@ -365,4 +365,12 @@
     <string name="share_qr_expand">Нажмите, чтобы увеличить QR-код</string>
     <string name="share_qr_preview">QR-код для отправки</string>
     <string name="share_qr_close">Закрыть QR-код</string>
+    <string name="subscription_traffic_unlimited">Безлимит</string>
+    <string name="subscription_used_prefix">Использовано</string>
+    <string name="subscription_expire_prefix">До</string>
+    <string name="subscription_expired">Истекла</string>
+    <string name="subscription_no_expiry">Бессрочно</string>
+    <string name="subscription_website">Сайт</string>
+    <string name="subscription_support">Поддержка</string>
+    <string name="subscription_announcement">Объявление</string>
 </resources>
