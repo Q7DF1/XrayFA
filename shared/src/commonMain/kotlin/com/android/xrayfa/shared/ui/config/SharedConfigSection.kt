@@ -35,6 +35,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.android.xrayfa.model.Node
 import com.android.xrayfa.model.isJsonConfig
+import com.android.xrayfa.model.isUnsupportedProtocol
 import com.android.xrayfa.model.canShareConfiguration
 import com.android.xrayfa.shared.navigation.ConfigComponent
 import com.android.xrayfa.shared.navigation.ConfigFilterIds
@@ -111,15 +112,15 @@ fun SharedConfigSection(
                             favorite = node.favorite,
                             delayMs = delayMs,
                             testing = delayMs == -1L && nodeDelayMap.containsKey(node.id),
-                            enableTest = enableNodeTest && !node.isJsonConfig,
+                            enableTest = enableNodeTest && !node.isJsonConfig && !node.isUnsupportedProtocol,
                             countryEmoji = node.countryISO,
                             onChoose = { onNodeSelected(node) },
                             onFavorite = {
                                 component.onToggleFavorite(node.id, !node.favorite)
                             },
-                            onTest = onTestNode?.takeUnless { node.isJsonConfig }?.let { { it(node) } },
+                            onTest = onTestNode?.takeUnless { node.isJsonConfig || node.isUnsupportedProtocol }?.let { { it(node) } },
                             onShare = onShareNode?.takeIf { node.canShareConfiguration }?.let { { it(node) } },
-                            onEdit = onEditNode?.let { { it(node) } },
+                            onEdit = onEditNode?.takeUnless { node.isUnsupportedProtocol }?.let { { it(node) } },
                             onDelete = onDeleteNode?.let { { it(node) } },
                         )
                         if (node != state.nodes.last()) {

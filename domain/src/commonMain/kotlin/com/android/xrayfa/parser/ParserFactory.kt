@@ -1,6 +1,7 @@
 package com.android.xrayfa.parser
 
 import com.android.xrayfa.model.OutboundObject
+import com.android.xrayfa.model.SSR_PROTOCOL_PREFIX
 import com.android.xrayfa.model.protocol.Protocol
 
 /**
@@ -14,6 +15,11 @@ class ParserFactory(
     val hysteria2ConfigParser: Hysteria2ConfigParser,
     val socksConfigParser: SocksConfigParser,
     val httpConfigParser: HttpConfigParser,
+    val ssrConfigParser: SsrConfigParser = SsrConfigParser(
+        shadowSocksConfigParser.settingsProvider,
+        shadowSocksConfigParser.geoIpProvider,
+        shadowSocksConfigParser.configEncoder,
+    ),
 ) {
 
     fun getParserOrNull(url: String): AbstractConfigParser<*, *>? {
@@ -25,6 +31,7 @@ class ParserFactory(
             Protocol.VMESS.protocolType -> vmessConfigParser
             Protocol.TROJAN.protocolType -> trojanConfigParser
             Protocol.SHADOWSOCKS.protocolType -> shadowSocksConfigParser
+            SSR_PROTOCOL_PREFIX -> ssrConfigParser
             Protocol.HYSTERIA2.protocolType, "hy2" -> hysteria2ConfigParser
             Protocol.SOCKS.protocolType -> socksConfigParser
             "socks5" -> socksConfigParser
