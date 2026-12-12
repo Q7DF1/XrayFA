@@ -1,5 +1,6 @@
 package com.android.xrayfa.shared.subscription
 
+import com.android.xrayfa.model.Subscription
 import kotlin.math.roundToLong
 
 private const val KB = 1024L
@@ -56,4 +57,29 @@ fun isSafeHttpUrl(url: String?): Boolean {
     val trimmed = url?.trim().orEmpty()
     if (trimmed.isEmpty()) return false
     return Regex("^https?://[^\\s/?#]+", RegexOption.IGNORE_CASE).containsMatchIn(trimmed)
+}
+
+data class SubscriptionUsageRingState(
+    val progress: Float,
+    val isExpired: Boolean,
+)
+
+/**
+ * Resolves circular usage progress for the active subscription button.
+ * Returns null when the subscription has no finite traffic quota.
+ */
+fun resolveSubscriptionUsageRing(
+    subscription: Subscription?,
+    nowEpochSeconds: Long,
+): SubscriptionUsageRingState? {
+    if (subscription == null) return null
+    val total = subscription.totalBytes ?: return null
+    if (total <= 0L) return null
+    val progress = (subscription.usedBytes.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+    val expire = subscription.expireEpochSeconds
+    val isExpired = expire != null && expire > 0L && expire < nowEpochSeconds
+    return SubscriptionUsageRingState(
+        progress = progress,
+        isExpired = isExpired,
+    )
 }

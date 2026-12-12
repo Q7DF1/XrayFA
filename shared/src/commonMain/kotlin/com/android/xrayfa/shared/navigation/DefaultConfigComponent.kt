@@ -80,10 +80,12 @@ class DefaultConfigComponent(
                 nodeIdsCache = allNodes.mapTo(hashSetOf()) { it.id }
                 completedDelays = completedDelays.filterKeys { it in nodeIdsCache }
                 favoritesCache = favorites
+                val selectedNodeSubscriptionId = allNodes.firstOrNull { it.selected }?.subscriptionId ?: 0
                 val filters = buildFilters(subscriptions)
                 _state.update { current ->
                     current.copy(
                         subscriptions = subscriptions,
+                        selectedNodeSubscriptionId = selectedNodeSubscriptionId,
                         filters = filters,
                         selectedFilterId = selectedFilterId,
                         searchQuery = searchQuery,

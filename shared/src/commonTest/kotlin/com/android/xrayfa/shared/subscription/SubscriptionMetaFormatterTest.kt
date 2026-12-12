@@ -1,8 +1,11 @@
 package com.android.xrayfa.shared.subscription
 
+import com.android.xrayfa.model.Subscription
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class SubscriptionMetaFormatterTest {
@@ -32,5 +35,54 @@ class SubscriptionMetaFormatterTest {
         assertFalse(isSafeHttpUrl("file:///etc/passwd"))
         assertFalse(isSafeHttpUrl("   "))
         assertFalse(isSafeHttpUrl(null))
+    }
+
+    @Test
+    fun resolveSubscriptionUsageRing_handlesQuotaUnlimitedAndExpiry() {
+        assertNull(resolveSubscriptionUsageRing(null, nowEpochSeconds = 1_700_000_000L))
+        assertNull(
+            resolveSubscriptionUsageRing(
+                Subscription(id = 1, mark = "no-meta", url = "https://example.com"),
+                nowEpochSeconds = 1_700_000_000L,
+            ),
+        )
+        assertNull(
+            resolveSubscriptionUsageRing(
+                Subscription(id = 1, mark = "unlimited", url = "https://example.com", uploadBytes = 50L, totalBytes = 0L),
+                nowEpochSeconds = 1_700_000_000L,
+            ),
+        )
+
+        val active = resolveSubscriptionUsageRing(
+            Subscription(
+                id = 2,
+                mark = "active",
+                url = "https://example.com",
+                uploadBytes = 250L,
+                downloadBytes = 250L,
+                totalBytes = 1000L,
+                expireEpochSeconds = 1_800_000_000L,
+            ),
+            nowEpochSeconds = 1_700_000_000L,
+        )
+        assertNotNull(active)
+        assertEquals(0.5f, active.progress)
+        assertFalse(active.isExpired)
+
+        val expired = resolveSubscriptionUsageRing(
+            Subscription(
+                id = 3,
+                mark = "expired",
+                url = "https://example.com",
+                uploadBytes = 1200L,
+                downloadBytes = 300L,
+                totalBytes = 1000L,
+                expireEpochSeconds = 1_600_000_000L,
+            ),
+            nowEpochSeconds = 1_700_000_000L,
+        )
+        assertNotNull(expired)
+        assertEquals(1f, expired.progress)
+        assertTrue(expired.isExpired)
     }
 }
