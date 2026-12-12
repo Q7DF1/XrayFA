@@ -4,6 +4,7 @@ import com.android.xrayfa.database.dao.NodeDao
 import com.android.xrayfa.datastore.SettingsRepository
 import com.android.xrayfa.database.dao.SubscriptionDao
 import com.android.xrayfa.dto.ParseLinkInput
+import com.android.xrayfa.dto.ParsedNode
 import com.android.xrayfa.dto.toDomain
 import com.android.xrayfa.dto.toEntity
 import com.android.xrayfa.model.Subscription
@@ -78,26 +79,12 @@ class KmpSubscriptionRepository(
 
         val newNodes = withContext(Dispatchers.Default) {
             subscriptionStep(SubscriptionFailure.Stage.PARSE) {
-                val urls = try {
-                    subscriptionParser.parseUrl(content)
-                } catch (e: Exception) {
-                    if (e is CancellationException) throw e
-                    throw SubscriptionParseFailure("decode_subscription", null, null, e)
-                }
-                urls.mapIndexed { index, rawUrl ->
-                    val input = ParseLinkInput(
-                        protocolPrefix = rawUrl.substringBefore("://"),
-                        content = rawUrl,
-                        selected = false,
-                        subscriptionId = subscriptionId,
-                    )
-                    try {
-                        parserFactory.getParser(input.content).preParse(input)
-                    } catch (e: Exception) {
-                        if (e is CancellationException) throw e
-                        throw SubscriptionParseFailure("parse_node", index + 1, input.protocolPrefix, e)
-                    }
-                }
+                parseSubscriptionNodes(
+                    content = content,
+                    subscriptionId = subscriptionId,
+                    subscriptionParser = subscriptionParser,
+                    parserFactory = parserFactory,
+                )
             }
         }
 
@@ -106,6 +93,68 @@ class KmpSubscriptionRepository(
         }
         return subscriptionMeta
     }
+}
+
+internal suspend fun parseSubscriptionNodes(
+    content: String,
+    subscriptionId: Int,
+    subscriptionParser: SubscriptionParser,
+    parserFactory: ParserFactory,
+): List<ParsedNode> {
+    val urls = try {
+        subscriptionParser.parseUrl(content)
+    } catch (e: Exception) {
+        if (e is CancellationException) throw e
+        throw SubscriptionParseFailure("decode_subscription", null, null, e)
+    }
+    var firstUnsupported: Pair<Int, String>? = null
+    val parsedNodes = buildList {
+        urls.forEachIndexed { index, rawUrl ->
+            val schemeEnd = rawUrl.indexOf("://")
+            val protocolPrefix = if (schemeEnd > 0) {
+                rawUrl.substring(0, schemeEnd).lowercase()
+            } else {
+                rawUrl.substringBefore("://")
+            }
+            val parser = parserFactory.getParserOrNull(rawUrl)
+            if (parser == null) {
+                if (schemeEnd > 0) {
+                    if (firstUnsupported == null) {
+                        firstUnsupported = (index + 1) to protocolPrefix
+                    }
+                    return@forEachIndexed
+                }
+                throw SubscriptionParseFailure(
+                    "parse_node",
+                    index + 1,
+                    protocolPrefix,
+                    IllegalArgumentException("Unsupported protocol: $protocolPrefix"),
+                )
+            }
+            val input = ParseLinkInput(
+                protocolPrefix = protocolPrefix,
+                content = rawUrl,
+                selected = false,
+                subscriptionId = subscriptionId,
+            )
+            try {
+                add(parser.preParse(input))
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                throw SubscriptionParseFailure("parse_node", index + 1, input.protocolPrefix, e)
+            }
+        }
+    }
+    if (parsedNodes.isEmpty() && firstUnsupported != null) {
+        val (nodeIndex, protocol) = firstUnsupported
+        throw SubscriptionParseFailure(
+            "parse_node",
+            nodeIndex,
+            protocol,
+            IllegalArgumentException("Unsupported protocol: $protocol"),
+        )
+    }
+    return parsedNodes
 }
 
 private suspend fun <T> subscriptionStep(stage: SubscriptionFailure.Stage, block: suspend () -> T): T =
