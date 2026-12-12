@@ -34,7 +34,7 @@ class ShadowSocksConfigParser(
             val lastAtIndex = mainPart.lastIndexOf("@")
             mainPart.substring(0, lastAtIndex) to mainPart.substring(lastAtIndex + 1)
         } else {
-            val decodedMain = Base64Compat.decode(mainPart).decodeToString()
+            val decodedMain = Base64Compat.decodeFlexible(mainPart).decodeToString()
             val atIndex = decodedMain.lastIndexOf("@")
             if (atIndex != -1) {
                 val userInfo = decodedMain.substring(0, atIndex)
@@ -45,7 +45,7 @@ class ShadowSocksConfigParser(
             }
         }
 
-        val decodedUserInfo = Base64Compat.decode(base64Part).decodeToString()
+        val decodedUserInfo = Base64Compat.decodeFlexible(base64Part).decodeToString()
         val userParts = decodedUserInfo.split(":", limit = 2)
         val method = userParts[0]
         val password = if (userParts.size > 1) userParts[1] else ""
