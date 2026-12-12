@@ -75,7 +75,10 @@ class KmpSubscriptionRepository(
         val subscriptionMeta = fetchResult.meta
 
         val content = fetchResult.body
-        if (content.isBlank()) return subscriptionMeta
+        if (content.isBlank()) {
+            persistSubscriptionMeta(subscriptionId, subscriptionMeta)
+            return subscriptionMeta
+        }
 
         val newNodes = withContext(Dispatchers.Default) {
             subscriptionStep(SubscriptionFailure.Stage.PARSE) {
@@ -90,8 +93,21 @@ class KmpSubscriptionRepository(
 
         subscriptionStep(SubscriptionFailure.Stage.SAVE) {
             nodeDao.replaceSubscriptionNodes(subscriptionId, newNodes.map { it.toEntity() })
+            persistSubscriptionMeta(subscriptionId, subscriptionMeta)
         }
         return subscriptionMeta
+    }
+
+    private suspend fun persistSubscriptionMeta(
+        subscriptionId: Int,
+        meta: SubscriptionMeta,
+    ) {
+        if (subscriptionId <= 0) return
+        val existing = subscriptionDao.selectSubscriptionById(subscriptionId).first()?.toDomain() ?: return
+        val updated = existing.withMeta(meta)
+        if (updated != existing) {
+            subscriptionDao.updateSubscription(updated.toEntity())
+        }
     }
 }
 

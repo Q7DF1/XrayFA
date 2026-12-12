@@ -19,23 +19,31 @@ object SubscriptionHeaderParser {
     private const val HEADER_X_SERVED_BY = "X-Served-By"
 
     fun decodeBase64Header(value: String): String {
-        if (!value.startsWith(PREFIX_BASE64)) return value
+        val trimmed = value.trim()
+        if (!trimmed.startsWith(PREFIX_BASE64, ignoreCase = true)) return trimmed
         return try {
-            val encoded = value.removePrefix(PREFIX_BASE64)
+            val encoded = trimmed.substring(PREFIX_BASE64.length).trim()
             Base64Compat.decodeFlexible(encoded).decodeToString()
         } catch (_: Exception) {
-            value
+            trimmed
         }
     }
 
     fun parseSubscriptionUserInfo(header: String): SubscriptionUserInfo? {
         return try {
             val map = parseKeyValue(header)
+            val upload = map["upload"]?.toLongOrNull()
+            val download = map["download"]?.toLongOrNull()
+            val total = map["total"]?.toLongOrNull()
+            val expire = map["expire"]?.toLongOrNull()
+            if (upload == null && download == null && total == null && expire == null) {
+                return null
+            }
             SubscriptionUserInfo(
-                upload = map["upload"]?.toLongOrNull() ?: 0L,
-                download = map["download"]?.toLongOrNull() ?: 0L,
-                total = map["total"]?.toLongOrNull() ?: 0L,
-                expire = map["expire"]?.toLongOrNull(),
+                upload = upload ?: 0L,
+                download = download ?: 0L,
+                total = total ?: 0L,
+                expire = expire,
             )
         } catch (_: Exception) {
             null

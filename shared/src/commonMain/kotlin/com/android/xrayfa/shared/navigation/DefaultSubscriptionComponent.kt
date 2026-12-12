@@ -137,7 +137,13 @@ class DefaultSubscriptionComponent(
                     if (isMarkDuplicate(subscription.mark, subscription.id)) {
                         throw DuplicateSubscriptionMarkException()
                     }
-                    subscriptionRepository.updateSubscription(subscription)
+                    val existing = subscriptionRepository.getSubscriptionById(subscription.id).first()
+                    val toSave = if (existing != null && existing.url != subscription.url) {
+                        subscription.clearMeta()
+                    } else {
+                        subscription
+                    }
+                    subscriptionRepository.updateSubscription(toSave)
                     closeSheet()
                     onSuccess(subscription.id)
                 } catch (e: Exception) {

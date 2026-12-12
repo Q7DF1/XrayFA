@@ -390,7 +390,14 @@ private fun SharedSubscriptionCard(
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
             )
 
-            if (subscription.hasMetadata) {
+            val safeWebPageUrl = subscription.webPageUrl?.takeIf(::isSafeHttpUrl)
+            val safeSupportUrl = subscription.supportUrl?.takeIf(::isSafeHttpUrl)
+            val showMetadata = subscription.hasUserInfo ||
+                !subscription.announce.isNullOrBlank() ||
+                safeWebPageUrl != null ||
+                safeSupportUrl != null
+
+            if (showMetadata) {
                 HorizontalDivider(
                     modifier = Modifier.padding(horizontal = 16.dp),
                     thickness = 0.6.dp,
@@ -398,6 +405,8 @@ private fun SharedSubscriptionCard(
                 )
                 SubscriptionMetadataSection(
                     subscription = subscription,
+                    safeWebPageUrl = safeWebPageUrl,
+                    safeSupportUrl = safeSupportUrl,
                     labels = labels,
                     onOpenUrl = onOpenUrl,
                     onShowAnnouncement = onShowAnnouncement,
@@ -410,6 +419,8 @@ private fun SharedSubscriptionCard(
 @Composable
 private fun SubscriptionMetadataSection(
     subscription: Subscription,
+    safeWebPageUrl: String?,
+    safeSupportUrl: String?,
     labels: SubscriptionUiLabels,
     onOpenUrl: (String) -> Unit,
     onShowAnnouncement: (title: String, body: String) -> Unit,
@@ -422,7 +433,7 @@ private fun SubscriptionMetadataSection(
             val total = subscription.totalBytes ?: 0L
             val used = subscription.usedBytes
             val expire = subscription.expireEpochSeconds
-            val now = remember { currentEpochSeconds() }
+            val now = remember(subscription) { currentEpochSeconds() }
             val isExpired = expire != null && expire > 0L && expire < now
             val progress = if (total > 0L) (used.toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
 
@@ -463,7 +474,7 @@ private fun SubscriptionMetadataSection(
             if (progress != null) {
                 val barColor = when {
                     isExpired || progress >= 0.95f -> MaterialTheme.colorScheme.error
-                    progress >= 0.80f -> Color(0xFFE65100)
+                    progress >= 0.80f -> MaterialTheme.colorScheme.tertiary
                     else -> MaterialTheme.colorScheme.primary
                 }
                 LinearProgressIndicator(
@@ -510,25 +521,23 @@ private fun SubscriptionMetadataSection(
             }
         }
 
-        val webPageUrl = subscription.webPageUrl?.takeIf(::isSafeHttpUrl)
-        val supportUrl = subscription.supportUrl?.takeIf(::isSafeHttpUrl)
-        if (webPageUrl != null || supportUrl != null) {
+        if (safeWebPageUrl != null || safeSupportUrl != null) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (webPageUrl != null) {
+                if (safeWebPageUrl != null) {
                     SubscriptionLinkChip(
                         icon = Icons.Outlined.Language,
                         label = labels.website,
-                        onClick = { onOpenUrl(webPageUrl) },
+                        onClick = { onOpenUrl(safeWebPageUrl) },
                     )
                 }
-                if (supportUrl != null) {
+                if (safeSupportUrl != null) {
                     SubscriptionLinkChip(
                         icon = Icons.Outlined.SupportAgent,
                         label = labels.support,
-                        onClick = { onOpenUrl(supportUrl) },
+                        onClick = { onOpenUrl(safeSupportUrl) },
                     )
                 }
             }

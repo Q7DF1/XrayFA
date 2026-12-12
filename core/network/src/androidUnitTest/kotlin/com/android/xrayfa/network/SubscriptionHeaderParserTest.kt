@@ -3,6 +3,7 @@ package com.android.xrayfa.network
 import com.android.xrayfa.common.utils.Base64Compat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class SubscriptionHeaderParserTest {
@@ -32,5 +33,18 @@ class SubscriptionHeaderParserTest {
         assertEquals(2048L, meta.userInfo?.download)
         assertEquals(1048576L, meta.userInfo?.total)
         assertEquals(1798761600L, meta.userInfo?.expire)
+    }
+
+    @Test
+    fun parseSubscriptionUserInfo_returnsNullWhenNoValidNumericFieldsExist() {
+        assertNull(SubscriptionHeaderParser.parseSubscriptionUserInfo(""))
+        assertNull(SubscriptionHeaderParser.parseSubscriptionUserInfo("foo=bar; baz=qux"))
+        assertNull(SubscriptionHeaderParser.parseSubscriptionUserInfo("upload=abc; total=xyz"))
+    }
+
+    @Test
+    fun decodeBase64Header_handlesMixedCasePrefixAndWhitespace() {
+        val encoded = Base64Compat.encodeUrlSafeNoPadding("测试公告".encodeToByteArray())
+        assertEquals("测试公告", SubscriptionHeaderParser.decodeBase64Header("  Base64: $encoded  "))
     }
 }

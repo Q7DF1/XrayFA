@@ -21,11 +21,6 @@ object IosXrayDatabaseFactory {
         override fun migrate(connection: SQLiteConnection) {
             connection.execSQL("ALTER TABLE Node ADD COLUMN muxSettings TEXT")
             connection.execSQL("ALTER TABLE Node ADD COLUMN preNodeId INTEGER")
-        }
-    }
-
-    private val migration6To7 = object : Migration(6, 7) {
-        override fun migrate(connection: SQLiteConnection) {
             connection.execSQL("ALTER TABLE Subscription ADD COLUMN uploadBytes INTEGER")
             connection.execSQL("ALTER TABLE Subscription ADD COLUMN downloadBytes INTEGER")
             connection.execSQL("ALTER TABLE Subscription ADD COLUMN totalBytes INTEGER")
@@ -57,7 +52,7 @@ object IosXrayDatabaseFactory {
         return Room.databaseBuilder<XrayFADatabase>(
             name = databasePath(),
         )
-            .addMigrations(migration4To5, migration5To6, migration6To7)
+            .addMigrations(migration4To5, migration5To6)
             .setDriver(BundledSQLiteDriver())
             .build()
     }

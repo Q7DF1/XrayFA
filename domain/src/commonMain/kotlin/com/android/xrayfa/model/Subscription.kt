@@ -42,4 +42,15 @@ data class Subscription(
         announce = meta.announce?.trim()?.takeIf { it.isNotEmpty() },
         updateIntervalHours = meta.profileUpdateIntervalHours,
     )
+
+    fun clearMeta(): Subscription = copy(
+        uploadBytes = null,
+        downloadBytes = null,
+        totalBytes = null,
+        expireEpochSeconds = null,
+        webPageUrl = null,
+        supportUrl = null,
+        announce = null,
+        updateIntervalHours = null,
+    )
 }
