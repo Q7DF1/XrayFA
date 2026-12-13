@@ -382,4 +382,15 @@
     <string name="home_connecting_action">正在連線…</string>
     <string name="home_disconnecting_action">正在中斷…</string>
     <string name="home_connection_ready">準備連線</string>
+    <string name="subscription_traffic_unlimited">不限流量</string>
+    <string name="subscription_used_prefix">已用</string>
+    <string name="subscription_expire_prefix">到期</string>
+    <string name="subscription_expired">已過期</string>
+    <string name="subscription_no_expiry">長期有效</string>
+    <string name="subscription_website">官網</string>
+    <string name="subscription_support">支援</string>
+    <string name="subscription_announcement">公告</string>
+    <string name="subscription_user_agent_title">User-Agent</string>
+    <string name="subscription_user_agent_default">預設 (xrayFA)</string>
+    <string name="subscription_user_agent_placeholder">留空則使用預設 (xrayFA)</string>
 </resources>

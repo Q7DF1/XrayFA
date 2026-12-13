@@ -2,11 +2,11 @@
   "formatVersion": 1,
   "database": {
     "version": 6,
-    "identityHash": "53a9e07ab28a894bc4cedda5f6c39126",
+    "identityHash": "eef20af818349075581a3c94469c3ed8",
     "entities": [
       {
         "tableName": "Subscription",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `mark` TEXT NOT NULL, `url` TEXT NOT NULL, `preNodeId` INTEGER NOT NULL, `nextNodeId` INTEGER NOT NULL, `isAutoUpdate` INTEGER NOT NULL)",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `mark` TEXT NOT NULL, `url` TEXT NOT NULL, `preNodeId` INTEGER NOT NULL, `nextNodeId` INTEGER NOT NULL, `isAutoUpdate` INTEGER NOT NULL, `uploadBytes` INTEGER, `downloadBytes` INTEGER, `totalBytes` INTEGER, `expireEpochSeconds` INTEGER, `webPageUrl` TEXT, `supportUrl` TEXT, `announce` TEXT, `updateIntervalHours` INTEGER)",
         "fields": [
           {
             "fieldPath": "id",
@@ -43,6 +43,46 @@
             "columnName": "isAutoUpdate",
             "affinity": "INTEGER",
             "notNull": true
+          },
+          {
+            "fieldPath": "uploadBytes",
+            "columnName": "uploadBytes",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "downloadBytes",
+            "columnName": "downloadBytes",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "totalBytes",
+            "columnName": "totalBytes",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "expireEpochSeconds",
+            "columnName": "expireEpochSeconds",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "webPageUrl",
+            "columnName": "webPageUrl",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "supportUrl",
+            "columnName": "supportUrl",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "announce",
+            "columnName": "announce",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "updateIntervalHours",
+            "columnName": "updateIntervalHours",
+            "affinity": "INTEGER"
           }
         ],
         "primaryKey": {
@@ -182,7 +222,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '53a9e07ab28a894bc4cedda5f6c39126')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'eef20af818349075581a3c94469c3ed8')"
     ]
   }
 }

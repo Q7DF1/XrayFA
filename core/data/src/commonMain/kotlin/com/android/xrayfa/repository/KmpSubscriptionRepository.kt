@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private const val XHWID = "x-hwid"
+private const val USER_AGENT = "User-Agent"
 
 /** KMP [SubscriptionRepository] for Android and iOS. */
 class KmpSubscriptionRepository(
@@ -66,6 +67,10 @@ class KmpSubscriptionRepository(
             if (currentSettings.sendHwid) {
                 put(XHWID, currentSettings.hwid)
             }
+            val customUserAgent = currentSettings.subscriptionUserAgent.trim()
+            if (customUserAgent.isNotEmpty() && customUserAgent.none { it == '\r' || it == '\n' }) {
+                put(USER_AGENT, customUserAgent)
+            }
             putAll(extraHeaders)
         }
 
@@ -75,7 +80,10 @@ class KmpSubscriptionRepository(
         val subscriptionMeta = fetchResult.meta
 
         val content = fetchResult.body
-        if (content.isBlank()) return subscriptionMeta
+        if (content.isBlank()) {
+            persistSubscriptionMeta(subscriptionId, subscriptionMeta)
+            return subscriptionMeta
+        }
 
         val newNodes = withContext(Dispatchers.Default) {
             subscriptionStep(SubscriptionFailure.Stage.PARSE) {
@@ -90,8 +98,21 @@ class KmpSubscriptionRepository(
 
         subscriptionStep(SubscriptionFailure.Stage.SAVE) {
             nodeDao.replaceSubscriptionNodes(subscriptionId, newNodes.map { it.toEntity() })
+            persistSubscriptionMeta(subscriptionId, subscriptionMeta)
         }
         return subscriptionMeta
+    }
+
+    private suspend fun persistSubscriptionMeta(
+        subscriptionId: Int,
+        meta: SubscriptionMeta,
+    ) {
+        if (subscriptionId <= 0) return
+        val existing = subscriptionDao.selectSubscriptionById(subscriptionId).first()?.toDomain() ?: return
+        val updated = existing.withMeta(meta)
+        if (updated != existing) {
+            subscriptionDao.updateSubscription(updated.toEntity())
+        }
     }
 }
 

@@ -21,4 +21,13 @@ data class SubscriptionUiLabels(
     val shareSubscriptionUrl: String = "Copy subscription URL",
     val subscriptionUrlCopied: String = "Subscription URL copied",
     val scanQr: String = "Scan QR code",
+    val trafficUnlimited: String = "Unlimited",
+    val usedPrefix: String = "Used",
+    val expirePrefix: String = "Expires",
+    val expired: String = "Expired",
+    val noExpiry: String = "No expiry",
+    val website: String = "Website",
+    val support: String = "Support",
+    val announcement: String = "Announcement",
+    val close: String = "Close",
 )

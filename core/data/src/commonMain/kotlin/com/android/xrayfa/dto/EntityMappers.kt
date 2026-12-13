@@ -48,6 +48,14 @@ fun SubscriptionEntity.toDomain(): Subscription = Subscription(
     preNodeId = preNodeId,
     nextNodeId = nextNodeId,
     isAutoUpdate = isAutoUpdate,
+    uploadBytes = uploadBytes,
+    downloadBytes = downloadBytes,
+    totalBytes = totalBytes,
+    expireEpochSeconds = expireEpochSeconds,
+    webPageUrl = webPageUrl,
+    supportUrl = supportUrl,
+    announce = announce,
+    updateIntervalHours = updateIntervalHours,
 )
 
 fun Subscription.toEntity(): SubscriptionEntity = SubscriptionEntity(
@@ -57,4 +65,12 @@ fun Subscription.toEntity(): SubscriptionEntity = SubscriptionEntity(
     preNodeId = preNodeId,
     nextNodeId = nextNodeId,
     isAutoUpdate = isAutoUpdate,
+    uploadBytes = uploadBytes,
+    downloadBytes = downloadBytes,
+    totalBytes = totalBytes,
+    expireEpochSeconds = expireEpochSeconds,
+    webPageUrl = webPageUrl,
+    supportUrl = supportUrl,
+    announce = announce,
+    updateIntervalHours = updateIntervalHours,
 )

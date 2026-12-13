@@ -21,6 +21,14 @@ object IosXrayDatabaseFactory {
         override fun migrate(connection: SQLiteConnection) {
             connection.execSQL("ALTER TABLE Node ADD COLUMN muxSettings TEXT")
             connection.execSQL("ALTER TABLE Node ADD COLUMN preNodeId INTEGER")
+            connection.execSQL("ALTER TABLE Subscription ADD COLUMN uploadBytes INTEGER")
+            connection.execSQL("ALTER TABLE Subscription ADD COLUMN downloadBytes INTEGER")
+            connection.execSQL("ALTER TABLE Subscription ADD COLUMN totalBytes INTEGER")
+            connection.execSQL("ALTER TABLE Subscription ADD COLUMN expireEpochSeconds INTEGER")
+            connection.execSQL("ALTER TABLE Subscription ADD COLUMN webPageUrl TEXT")
+            connection.execSQL("ALTER TABLE Subscription ADD COLUMN supportUrl TEXT")
+            connection.execSQL("ALTER TABLE Subscription ADD COLUMN announce TEXT")
+            connection.execSQL("ALTER TABLE Subscription ADD COLUMN updateIntervalHours INTEGER")
         }
     }
 

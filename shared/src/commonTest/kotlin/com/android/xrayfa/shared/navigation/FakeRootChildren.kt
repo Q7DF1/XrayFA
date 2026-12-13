@@ -65,6 +65,7 @@ class FakeSettingsComponent : SettingsComponent {
     override fun onSetLanSocksProxyEnable(enable: Boolean) = Unit
     override fun onSetLanHttpProxyEnable(enable: Boolean) = Unit
     override fun onSetSendHwid(enable: Boolean) = Unit
+    override fun onSetSubscriptionUserAgent(userAgent: String) = Unit
     override fun onSetSocksPort(port: Int) = Unit
     override fun onSetHttpPort(port: Int) = Unit
     override fun onSetSocksUsername(username: String) = Unit

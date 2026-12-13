@@ -12,6 +12,7 @@ data class ConfigFilterOption(
 data class ConfigState(
     val nodes: List<Node> = emptyList(),
     val subscriptions: List<Subscription> = emptyList(),
+    val selectedNodeSubscriptionId: Int = 0,
     val filters: List<ConfigFilterOption> = emptyList(),
     val selectedFilterId: Int = ConfigFilterIds.SUB_ALL,
     val deleteTarget: Node? = null,

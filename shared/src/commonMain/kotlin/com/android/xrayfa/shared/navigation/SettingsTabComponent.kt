@@ -53,6 +53,8 @@ interface SettingsComponent {
 
     fun onSetSendHwid(enable: Boolean)
 
+    fun onSetSubscriptionUserAgent(userAgent: String)
+
     fun onSetSocksPort(port: Int)
 
     fun onSetHttpPort(port: Int)

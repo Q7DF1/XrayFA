@@ -18,7 +18,9 @@ actual fun createSubscriptionHttpClient(userAgent: String): HttpClient {
         }
         defaultRequest {
             headers.append(HttpHeaders.Accept, "*/*")
-            headers.append(HttpHeaders.UserAgent, userAgent)
+            if (!headers.contains(HttpHeaders.UserAgent)) {
+                headers.append(HttpHeaders.UserAgent, userAgent)
+            }
         }
     }
 }

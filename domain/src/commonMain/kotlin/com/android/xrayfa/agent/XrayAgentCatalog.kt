@@ -72,7 +72,11 @@ class XrayAgentCatalog(
                 "Subscription $subscriptionId not found",
             )
         return try {
-            subscriptionRepository.fetchAndSaveNodes(subscription.url, subscription.id)
+            val meta = subscriptionRepository.fetchAndSaveNodes(subscription.url, subscription.id)
+            val updated = subscription.withMeta(meta)
+            if (updated != subscription) {
+                subscriptionRepository.updateSubscription(updated)
+            }
             AgentActionResult.Success()
         } catch (error: Exception) {
             AgentActionResult.Failure(

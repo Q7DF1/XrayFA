@@ -47,6 +47,14 @@ val MIGRATION_5_6 = object : Migration(5, 6) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE Node ADD COLUMN muxSettings TEXT")
         db.execSQL("ALTER TABLE Node ADD COLUMN preNodeId INTEGER")
+        db.execSQL("ALTER TABLE Subscription ADD COLUMN uploadBytes INTEGER")
+        db.execSQL("ALTER TABLE Subscription ADD COLUMN downloadBytes INTEGER")
+        db.execSQL("ALTER TABLE Subscription ADD COLUMN totalBytes INTEGER")
+        db.execSQL("ALTER TABLE Subscription ADD COLUMN expireEpochSeconds INTEGER")
+        db.execSQL("ALTER TABLE Subscription ADD COLUMN webPageUrl TEXT")
+        db.execSQL("ALTER TABLE Subscription ADD COLUMN supportUrl TEXT")
+        db.execSQL("ALTER TABLE Subscription ADD COLUMN announce TEXT")
+        db.execSQL("ALTER TABLE Subscription ADD COLUMN updateIntervalHours INTEGER")
     }
 }
 

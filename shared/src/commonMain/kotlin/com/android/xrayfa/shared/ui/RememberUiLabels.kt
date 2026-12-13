@@ -144,6 +144,15 @@ fun rememberSubscriptionUiLabels(): SubscriptionUiLabels =
         shareSubscriptionUrl = stringResource(Res.string.share_subscription),
         subscriptionUrlCopied = stringResource(Res.string.copied),
         scanQr = stringResource(Res.string.scan_qr_title),
+        trafficUnlimited = stringResource(Res.string.subscription_traffic_unlimited),
+        usedPrefix = stringResource(Res.string.subscription_used_prefix),
+        expirePrefix = stringResource(Res.string.subscription_expire_prefix),
+        expired = stringResource(Res.string.subscription_expired),
+        noExpiry = stringResource(Res.string.subscription_no_expiry),
+        website = stringResource(Res.string.subscription_website),
+        support = stringResource(Res.string.subscription_support),
+        announcement = stringResource(Res.string.subscription_announcement),
+        close = stringResource(Res.string.edit_close),
     )
 
 @Composable
@@ -224,6 +233,9 @@ fun rememberSettingsUiLabels(): SettingsUiLabels =
         subscriptionSectionTitle = stringResource(Res.string.subscription_part),
         sendHwidTitle = stringResource(Res.string.send_hwid),
         sendHwidDescription = stringResource(Res.string.send_hwid_desc),
+        subscriptionUserAgentTitle = stringResource(Res.string.subscription_user_agent_title),
+        subscriptionUserAgentDefault = stringResource(Res.string.subscription_user_agent_default),
+        subscriptionUserAgentPlaceholder = stringResource(Res.string.subscription_user_agent_placeholder),
         httpProxyPortTitle = stringResource(Res.string.http_proxy_port),
         socksPortTitle = stringResource(Res.string.socks_port),
         socksUsernameTitle = stringResource(Res.string.socks_username_title),
