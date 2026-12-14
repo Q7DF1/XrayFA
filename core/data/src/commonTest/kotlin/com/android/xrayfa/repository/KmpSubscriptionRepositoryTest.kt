@@ -113,6 +113,30 @@ class KmpSubscriptionRepositoryTest {
         assertEquals(1, error.nodeIndex)
     }
 
+    @Test
+    fun parseSubscriptionNodesWithSummary_stripsLegacyAllowInsecureAndCountsAffectedNodes() = runBlocking {
+        val raw = listOf(
+            "trojan://password@192.0.2.1:443?peer=example.com&allowInsecure=1#T1",
+            "ssr://MTk4LjUxLjEwMC4zOjQ0MzpvcmlnaW46YWVzLTI1Ni1jZmI6cGxhaW46Y0dGemMzZHZjbVF6",
+            "trojan://password@192.0.2.2:443?peer=example.com#T2",
+            "trojan://password@192.0.2.3:443?skip-cert-verify=true#T3",
+        ).joinToString("\n")
+        val encoded = Base64Compat.encode(raw.encodeToByteArray())
+
+        val result = parseSubscriptionNodesWithSummary(
+            content = encoded,
+            subscriptionId = 7,
+            subscriptionParser = subscriptionParser,
+            parserFactory = parserFactory,
+        )
+
+        assertEquals(4, result.nodes.size)
+        assertEquals(2, result.strippedAllowInsecureCount)
+        assertEquals("trojan://password@192.0.2.1:443?peer=example.com#T1", result.nodes[0].url)
+        assertEquals("trojan://password@192.0.2.2:443?peer=example.com#T2", result.nodes[2].url)
+        assertEquals("trojan://password@192.0.2.3:443#T3", result.nodes[3].url)
+    }
+
     private fun createParserFactory(): ParserFactory {
         val settings = object : ConfigParserSettingsProvider {
             override suspend fun getConfigParserSettings() = ConfigParserSettings(

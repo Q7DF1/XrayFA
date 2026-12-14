@@ -15,6 +15,7 @@ import com.android.xrayfa.model.jsonConfigIdentifier
 import com.android.xrayfa.model.jsonInboundTag
 import com.android.xrayfa.dto.HttpConfig
 import com.android.xrayfa.dto.Hysteria2Config
+import com.android.xrayfa.common.utils.ShareLinkCleaner
 import com.android.xrayfa.dto.ParseLinkInput
 import com.android.xrayfa.dto.ShadowSocksConfig
 import com.android.xrayfa.dto.SocksConfig
@@ -385,6 +386,8 @@ class NodeFormEditor(
             editedKeys.forEach(params::remove)
             NodeFormOptions.advancedKeys.forEach(params::remove)
             params.remove("mldsa65Verify")
+            params.keys.filter(ShareLinkCleaner::isLegacyInsecureTlsKey)
+                .forEach(params::remove)
             if (form.network in setOf("kcp", "mkcp") && form.importedProtocol == protocol) {
                 // Keep legacy inputs until validation can explain that FinalMask migration is needed.
                 form.importedParams["headerType"]?.let { params["headerType"] = it }
@@ -439,7 +442,13 @@ class NodeFormEditor(
             Protocol.VMESS -> {
                 val others =
                     buildJsonObject {
-                        if (form.importedProtocol == protocol) form.importedVmess?.forEach { (key, value) -> put(key, value) }
+                        if (form.importedProtocol == protocol) {
+                            form.importedVmess?.forEach { (key, value) ->
+                                if (!ShareLinkCleaner.isLegacyInsecureTlsKey(key)) {
+                                    put(key, value)
+                                }
+                            }
+                        }
                         put("v", "2")
                         put("ps", form.remarks)
                         put("add", form.address)

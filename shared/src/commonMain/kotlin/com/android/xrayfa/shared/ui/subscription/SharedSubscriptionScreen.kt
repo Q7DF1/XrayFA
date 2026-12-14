@@ -92,7 +92,7 @@ import org.koin.mp.KoinPlatform
 fun SharedSubscriptionScreen(
     component: SubscriptionComponent,
     onBack: () -> Unit,
-    onSubscriptionApplied: (Int) -> Unit,
+    onSubscriptionApplied: (Int, Int) -> Unit,
     modifier: Modifier = Modifier,
     labels: SubscriptionUiLabels = SubscriptionUiLabels(),
     onScanQr: (() -> Unit)? = null,
@@ -184,8 +184,8 @@ fun SharedSubscriptionScreen(
                                         subscription = item,
                                         labels = labels,
                                         onRefresh = {
-                                            component.refreshSubscription(item) { id ->
-                                                onSubscriptionApplied(id)
+                                            component.refreshSubscription(item) { id, strippedAllowInsecureCount ->
+                                                onSubscriptionApplied(id, strippedAllowInsecureCount)
                                             }
                                         },
                                         onEdit = { component.openEditSheet(item.id) },
@@ -262,8 +262,8 @@ fun SharedSubscriptionScreen(
             },
             onDismiss = component::closeSheet,
             onConfirm = { updated ->
-                component.addOrUpdateSubscription(updated) { id ->
-                    onSubscriptionApplied(id)
+                component.addOrUpdateSubscription(updated) { id, strippedAllowInsecureCount ->
+                    onSubscriptionApplied(id, strippedAllowInsecureCount)
                 }
             },
         )

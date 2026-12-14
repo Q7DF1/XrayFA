@@ -15,6 +15,7 @@ import com.android.xrayfa.parser.ParserFactory
 import com.android.xrayfa.repository.NodeRepository
 import com.android.xrayfa.repository.SubscriptionRepository
 import com.android.xrayfa.shared.config.ConfigLinkImporter
+import com.android.xrayfa.shared.config.LinkImportBatchResult
 import com.android.xrayfa.shared.config.NodeEditForm
 import com.android.xrayfa.shared.config.NodeEditor
 import com.android.xrayfa.shared.config.NodeFormEditor
@@ -161,21 +162,39 @@ class DefaultConfigComponent(
 
     override fun onImportFromLink(link: String) {
         scope.launch {
-            importShareLinks { configLinkImporter.addLink(link) }
+            importShareLinks {
+                LinkImportBatchResult(
+                    strippedAllowInsecureCount = if (configLinkImporter.addLink(link)) 1 else 0,
+                )
+            }
         }
     }
 
-    private suspend fun importShareLinks(import: suspend () -> Unit) {
+    override fun onDismissAllowInsecureNotice() {
+        _state.update { it.copy(allowInsecureStrippedCount = 0) }
+    }
+
+    private suspend fun importShareLinks(import: suspend () -> LinkImportBatchResult) {
         _state.update { it.copy(linkImportError = null) }
         try {
-            import()
+            val result = import()
+            if (result.strippedAllowInsecureCount > 0) {
+                _state.update {
+                    it.copy(allowInsecureStrippedCount = it.allowInsecureStrippedCount + result.strippedAllowInsecureCount)
+                }
+            }
+            result.error?.let { e ->
+                _state.update { it.copy(linkImportError = sanitizeLinkImportError(e)) }
+            }
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
-            // Some URI errors include the full link, including its credential.
-            val message = e.message?.takeUnless { it.contains("://") } ?: "Invalid share link"
-            _state.update { it.copy(linkImportError = message) }
+            _state.update { it.copy(linkImportError = sanitizeLinkImportError(e)) }
         }
     }
+
+    private fun sanitizeLinkImportError(error: Exception): String =
+        // Some URI errors include the full link, including its credential.
+        error.message?.takeUnless { it.contains("://") } ?: "Invalid share link"
 
     override fun onSaveNodeEdit(
         nodeId: Int,

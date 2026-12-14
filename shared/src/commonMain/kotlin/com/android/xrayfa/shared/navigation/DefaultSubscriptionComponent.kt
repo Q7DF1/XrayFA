@@ -95,7 +95,7 @@ class DefaultSubscriptionComponent(
 
     override fun addOrUpdateSubscription(
         subscription: Subscription,
-        onSuccess: (Int) -> Unit,
+        onSuccess: (Int, Int) -> Unit,
     ) {
         if (!beginRequest()) return
         if (subscription.id == 0) {
@@ -114,7 +114,7 @@ class DefaultSubscriptionComponent(
                         subscriptionRepository.updateSubscription(updated)
                     }
                     closeSheet()
-                    onSuccess(newId)
+                    onSuccess(newId, meta.strippedAllowInsecureCount)
                 } catch (e: Exception) {
                     if (newId > 0) {
                         withContext(NonCancellable) {
@@ -145,7 +145,7 @@ class DefaultSubscriptionComponent(
                     }
                     subscriptionRepository.updateSubscription(toSave)
                     closeSheet()
-                    onSuccess(subscription.id)
+                    onSuccess(subscription.id, 0)
                 } catch (e: Exception) {
                     if (e is CancellationException) throw e
                     showSubscribeError(e)
@@ -158,7 +158,7 @@ class DefaultSubscriptionComponent(
 
     override fun refreshSubscription(
         subscription: Subscription,
-        onSuccess: (Int) -> Unit,
+        onSuccess: (Int, Int) -> Unit,
     ) {
         if (!beginRequest()) return
         scope.launch {
@@ -168,7 +168,7 @@ class DefaultSubscriptionComponent(
                 if (updated != subscription) {
                     subscriptionRepository.updateSubscription(updated)
                 }
-                onSuccess(subscription.id)
+                onSuccess(subscription.id, meta.strippedAllowInsecureCount)
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 showSubscribeError(e)

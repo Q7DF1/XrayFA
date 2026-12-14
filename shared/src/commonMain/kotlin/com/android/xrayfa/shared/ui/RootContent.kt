@@ -37,8 +37,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -58,6 +60,9 @@ import com.android.xrayfa.shared.navigation.RootTab
 import com.android.xrayfa.shared.platform.currentEpochSeconds
 import com.android.xrayfa.shared.subscription.resolveSubscriptionUsageRing
 import com.android.xrayfa.shared.resources.Res
+import com.android.xrayfa.shared.resources.allow_insecure_stripped_ack
+import com.android.xrayfa.shared.resources.allow_insecure_stripped_message
+import com.android.xrayfa.shared.resources.allow_insecure_stripped_title
 import com.android.xrayfa.shared.resources.config
 import com.android.xrayfa.shared.resources.home
 import com.android.xrayfa.shared.resources.menu_subscription
@@ -154,6 +159,12 @@ fun RootContent(
                     .filterIsInstance<RootComponent.Child.Config>()
                     .firstOrNull()
                     ?.component
+            var rootAllowInsecureStrippedCount by rememberSaveable { mutableIntStateOf(0) }
+            AllowInsecureNoticeHost(
+                configComponent = configComponent,
+                rootStrippedCount = rootAllowInsecureStrippedCount,
+                onDismissRoot = { rootAllowInsecureStrippedCount = 0 },
+            )
             if (!platformHooks.usesDecomposePredictiveBack) {
                 platformHooks.SystemBackHandler(
                     enabled = !stackIdle,
@@ -212,8 +223,11 @@ fun RootContent(
                                 component = instance.component,
                                 onBack = component::navigateBack,
                                 labels = rememberSubscriptionUiLabels(),
-                                onSubscriptionApplied = { subscriptionId ->
+                                onSubscriptionApplied = { subscriptionId, strippedAllowInsecureCount ->
                                     configComponent?.onSelectFilter(subscriptionId)
+                                    if (strippedAllowInsecureCount > 0) {
+                                        rootAllowInsecureStrippedCount += strippedAllowInsecureCount
+                                    }
                                     component.navigateBack()
                                 },
                                 onScanQr = component::openQrScanner,
@@ -597,6 +611,45 @@ private fun SubscriptionNavTrailingContent(
         SubscriptionIcon(
             contentDescription = stringResource(Res.string.menu_subscription),
             modifier = Modifier.size(22.dp),
+        )
+    }
+}
+
+@Composable
+private fun AllowInsecureNoticeHost(
+    configComponent: ConfigComponent?,
+    rootStrippedCount: Int,
+    onDismissRoot: () -> Unit,
+) {
+    val configStrippedCount =
+        if (configComponent != null) {
+            configComponent.state.subscribeAsState().value.allowInsecureStrippedCount
+        } else {
+            0
+        }
+    val totalStrippedCount = rootStrippedCount + configStrippedCount
+    if (totalStrippedCount > 0) {
+        val dismiss = {
+            onDismissRoot()
+            configComponent?.onDismissAllowInsecureNotice()
+            Unit
+        }
+        AlertDialog(
+            onDismissRequest = dismiss,
+            title = { Text(stringResource(Res.string.allow_insecure_stripped_title)) },
+            text = {
+                Text(
+                    stringResource(
+                        Res.string.allow_insecure_stripped_message,
+                        totalStrippedCount,
+                    ),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = dismiss) {
+                    Text(stringResource(Res.string.allow_insecure_stripped_ack))
+                }
+            },
         )
     }
 }

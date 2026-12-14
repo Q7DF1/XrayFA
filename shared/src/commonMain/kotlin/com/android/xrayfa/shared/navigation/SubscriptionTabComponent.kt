@@ -25,12 +25,12 @@ interface SubscriptionComponent {
 
     fun addOrUpdateSubscription(
         subscription: Subscription,
-        onSuccess: (Int) -> Unit = {},
+        onSuccess: (Int, Int) -> Unit = { _, _ -> },
     )
 
     fun refreshSubscription(
         subscription: Subscription,
-        onSuccess: (Int) -> Unit = {},
+        onSuccess: (Int, Int) -> Unit = { _, _ -> },
     )
 }
 

@@ -1,5 +1,6 @@
 package com.android.xrayfa.repository
 
+import com.android.xrayfa.common.utils.ShareLinkCleaner
 import com.android.xrayfa.database.dao.NodeDao
 import com.android.xrayfa.datastore.SettingsRepository
 import com.android.xrayfa.database.dao.SubscriptionDao
@@ -85,9 +86,9 @@ class KmpSubscriptionRepository(
             return subscriptionMeta
         }
 
-        val newNodes = withContext(Dispatchers.Default) {
+        val parsedResult = withContext(Dispatchers.Default) {
             subscriptionStep(SubscriptionFailure.Stage.PARSE) {
-                parseSubscriptionNodes(
+                parseSubscriptionNodesWithSummary(
                     content = content,
                     subscriptionId = subscriptionId,
                     subscriptionParser = subscriptionParser,
@@ -97,10 +98,12 @@ class KmpSubscriptionRepository(
         }
 
         subscriptionStep(SubscriptionFailure.Stage.SAVE) {
-            nodeDao.replaceSubscriptionNodes(subscriptionId, newNodes.map { it.toEntity() })
+            nodeDao.replaceSubscriptionNodes(subscriptionId, parsedResult.nodes.map { it.toEntity() })
             persistSubscriptionMeta(subscriptionId, subscriptionMeta)
         }
-        return subscriptionMeta
+        return subscriptionMeta.copy(
+            strippedAllowInsecureCount = parsedResult.strippedAllowInsecureCount,
+        )
     }
 
     private suspend fun persistSubscriptionMeta(
@@ -116,12 +119,29 @@ class KmpSubscriptionRepository(
     }
 }
 
+internal data class ParsedSubscriptionNodes(
+    val nodes: List<ParsedNode>,
+    val strippedAllowInsecureCount: Int = 0,
+)
+
 internal suspend fun parseSubscriptionNodes(
     content: String,
     subscriptionId: Int,
     subscriptionParser: SubscriptionParser,
     parserFactory: ParserFactory,
-): List<ParsedNode> {
+): List<ParsedNode> = parseSubscriptionNodesWithSummary(
+    content = content,
+    subscriptionId = subscriptionId,
+    subscriptionParser = subscriptionParser,
+    parserFactory = parserFactory,
+).nodes
+
+internal suspend fun parseSubscriptionNodesWithSummary(
+    content: String,
+    subscriptionId: Int,
+    subscriptionParser: SubscriptionParser,
+    parserFactory: ParserFactory,
+): ParsedSubscriptionNodes {
     val urls = try {
         subscriptionParser.parseUrl(content)
     } catch (e: Exception) {
@@ -129,6 +149,7 @@ internal suspend fun parseSubscriptionNodes(
         throw SubscriptionParseFailure("decode_subscription", null, null, e)
     }
     var firstUnsupported: Pair<Int, String>? = null
+    var strippedAllowInsecureCount = 0
     val parsedNodes = buildList {
         urls.forEachIndexed { index, rawUrl ->
             val schemeEnd = rawUrl.indexOf("://")
@@ -152,14 +173,18 @@ internal suspend fun parseSubscriptionNodes(
                     IllegalArgumentException("Unsupported protocol: $protocolPrefix"),
                 )
             }
+            val sanitized = ShareLinkCleaner.stripLegacyAllowInsecure(rawUrl)
             val input = ParseLinkInput(
                 protocolPrefix = protocolPrefix,
-                content = rawUrl,
+                content = sanitized.url,
                 selected = false,
                 subscriptionId = subscriptionId,
             )
             try {
                 add(parser.preParse(input))
+                if (sanitized.strippedAllowInsecure) {
+                    strippedAllowInsecureCount++
+                }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 throw SubscriptionParseFailure("parse_node", index + 1, input.protocolPrefix, e)
@@ -175,7 +200,10 @@ internal suspend fun parseSubscriptionNodes(
             IllegalArgumentException("Unsupported protocol: $protocol"),
         )
     }
-    return parsedNodes
+    return ParsedSubscriptionNodes(
+        nodes = parsedNodes,
+        strippedAllowInsecureCount = strippedAllowInsecureCount,
+    )
 }
 
 private suspend fun <T> subscriptionStep(stage: SubscriptionFailure.Stage, block: suspend () -> T): T =

@@ -2,63 +2,124 @@ package com.android.xrayfa.common.utils
 
 import com.android.xrayfa.common.json.AppJson
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 
+data class SanitizedShareLink(
+    val url: String,
+    val strippedAllowInsecure: Boolean,
+)
+
 /**
- * Strips personal-preference query/json keys (currently `allowInsecure`) so a
- * shared node URL does not leak the sharer's TLS-skip setting.
- *
- * Android `LinkUtils.cleanUrlForSharing` is the historical JVM copy; keep both
- * in sync if the strip list grows.
+ * Strips legacy TLS-verification-skip parameters (`allowInsecure`, `insecure`,
+ * `skip-cert-verify`) from share links during import or sharing.
  */
 object ShareLinkCleaner {
-    fun cleanUrlForSharing(url: String): String {
+    private val LEGACY_INSECURE_TLS_KEYS = setOf("allowinsecure", "insecure", "skip-cert-verify")
+    private val TRUTHY_VALUES = setOf("1", "true")
+
+    fun isLegacyInsecureTlsKey(key: String): Boolean =
+        key.trim().lowercase() in LEGACY_INSECURE_TLS_KEYS
+
+    /**
+     * Strips deprecated TLS-verification-skip parameters (`allowInsecure`, `insecure`,
+     * `skip-cert-verify`, case-insensitive) when they are set to a truthy value (`1` or `true`).
+     * Xray-core rejects `allowInsecure: true`, so imported links drop these keys and
+     * always run with `allowInsecure = false`.
+     */
+    fun stripLegacyAllowInsecure(url: String): SanitizedShareLink =
+        rewriteShareLink(url) { key, value ->
+            isLegacyInsecureTlsKey(key) && value.trim().lowercase() in TRUTHY_VALUES
+        }
+
+    /**
+     * Strips personal-preference / legacy TLS-skip keys so a shared node URL
+     * does not leak TLS-verification-skip settings.
+     */
+    fun cleanUrlForSharing(url: String): String =
+        rewriteShareLink(url) { key, value ->
+            val normalizedKey = key.trim().lowercase()
+            normalizedKey == "allowinsecure" ||
+                (normalizedKey in LEGACY_INSECURE_TLS_KEYS && value.trim().lowercase() in TRUTHY_VALUES)
+        }.url
+
+    private fun rewriteShareLink(
+        rawUrl: String,
+        shouldStrip: (key: String, value: String) -> Boolean,
+    ): SanitizedShareLink {
+        val url = rawUrl.trim()
         return try {
-            when {
-                url.startsWith("vmess://") -> cleanVmess(url)
-                url.startsWith("vless://") ||
-                    url.startsWith("trojan://") ||
-                    url.startsWith("hysteria2://") ||
-                    url.startsWith("hy2://") -> cleanUriBased(url)
-                else -> url
+            val scheme = url.substringBefore("://", "").lowercase()
+            when (scheme) {
+                "vmess" -> rewriteVmess(url, shouldStrip)
+                "vless", "trojan", "hysteria2", "hy2" -> rewriteUri(url, shouldStrip)
+                else -> SanitizedShareLink(url, strippedAllowInsecure = false)
             }
         } catch (_: Exception) {
-            url
+            SanitizedShareLink(url, strippedAllowInsecure = false)
         }
     }
 
-    private fun cleanVmess(url: String): String {
-        val encoded = url.removePrefix("vmess://")
+    private fun rewriteVmess(
+        url: String,
+        shouldStrip: (key: String, value: String) -> Boolean,
+    ): SanitizedShareLink {
+        val schemePrefix = url.substringBefore("://") + "://"
+        val encoded = url.substring(schemePrefix.length)
         val decoded = Base64Compat.decodeFlexible(encoded).decodeToString()
         val obj = AppJson.parseToJsonElement(decoded).jsonObject
+        var stripped = false
         val cleaned: JsonObject = buildJsonObject {
             obj.forEach { (key, value) ->
-                if (key != "allowInsecure") put(key, value)
+                val primitiveValue = (value as? JsonPrimitive)?.content.orEmpty()
+                if (shouldStrip(key, primitiveValue)) {
+                    stripped = true
+                } else {
+                    put(key, value)
+                }
             }
         }
+        if (!stripped) return SanitizedShareLink(url, strippedAllowInsecure = false)
         val cleanedEncoded = Base64Compat.encode(cleaned.toString().encodeToByteArray())
-        return "vmess://$cleanedEncoded"
+        return SanitizedShareLink("$schemePrefix$cleanedEncoded", strippedAllowInsecure = true)
     }
 
-    private fun cleanUriBased(url: String): String {
-        val parts = url.split("#", limit = 2)
-        val mainPart = parts[0]
-        val fragment = if (parts.size > 1) "#${parts[1]}" else ""
+    private fun rewriteUri(
+        url: String,
+        shouldStrip: (key: String, value: String) -> Boolean,
+    ): SanitizedShareLink {
+        val hashIndex = url.indexOf('#')
+        val mainPart = if (hashIndex >= 0) url.substring(0, hashIndex) else url
+        val fragment = if (hashIndex >= 0) url.substring(hashIndex) else ""
 
-        val subParts = mainPart.split("?", limit = 2)
-        if (subParts.size < 2) return url
+        val queryIndex = mainPart.indexOf('?')
+        if (queryIndex < 0) return SanitizedShareLink(url, strippedAllowInsecure = false)
 
-        val base = subParts[0]
-        val query = subParts[1]
-        val cleanedQuery = query.split("&")
-            .filter { !it.startsWith("allowInsecure=") }
-            .joinToString("&")
-
-        return if (cleanedQuery.isEmpty()) {
+        val base = mainPart.substring(0, queryIndex)
+        val query = mainPart.substring(queryIndex + 1)
+        var stripped = false
+        val keptParams = buildList {
+            for (pair in query.split('&')) {
+                if (pair.isEmpty()) continue
+                val eqIndex = pair.indexOf('=')
+                val rawKey = if (eqIndex >= 0) pair.substring(0, eqIndex) else pair
+                val rawValue = if (eqIndex >= 0) pair.substring(eqIndex + 1) else ""
+                val decodedKey = runCatching { UrlCodec.decode(rawKey) }.getOrDefault(rawKey)
+                val decodedValue = runCatching { UrlCodec.decode(rawValue) }.getOrDefault(rawValue)
+                if (shouldStrip(decodedKey, decodedValue)) {
+                    stripped = true
+                } else {
+                    add(pair)
+                }
+            }
+        }
+        if (!stripped) return SanitizedShareLink(url, strippedAllowInsecure = false)
+        val cleanedUrl = if (keptParams.isEmpty()) {
             "$base$fragment"
         } else {
-            "$base?$cleanedQuery$fragment"
+            "$base?${keptParams.joinToString("&")}$fragment"
         }
+        return SanitizedShareLink(cleanedUrl, strippedAllowInsecure = true)
     }
 }

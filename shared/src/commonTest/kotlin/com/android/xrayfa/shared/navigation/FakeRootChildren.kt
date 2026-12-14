@@ -23,6 +23,7 @@ class FakeHomeComponent : HomeComponent {
 class FakeConfigComponent : ConfigComponent {
     override fun onSaveJsonConfig(id: Int, name: String, text: String, inboundTag: String?, onDone: (String?) -> Unit) = Unit
     override fun onDismissConfigError() = Unit
+    override fun onDismissAllowInsecureNotice() = Unit
     override val state: Value<ConfigState> = MutableValue(ConfigState())
     override fun nodeById(id: Int): Node? = null
     override fun onSelectFilter(filterId: Int) = Unit
@@ -93,8 +94,8 @@ class FakeSubscriptionComponent : SubscriptionComponent {
     override fun showDeleteDialog(subscription: Subscription) = Unit
     override fun dismissDeleteDialog() = Unit
     override fun confirmDelete() = Unit
-    override fun addOrUpdateSubscription(subscription: Subscription, onSuccess: (Int) -> Unit) = Unit
-    override fun refreshSubscription(subscription: Subscription, onSuccess: (Int) -> Unit) = Unit
+    override fun addOrUpdateSubscription(subscription: Subscription, onSuccess: (Int, Int) -> Unit) = Unit
+    override fun refreshSubscription(subscription: Subscription, onSuccess: (Int, Int) -> Unit) = Unit
 }
 
 fun testRootComponent(): DefaultRootComponent =

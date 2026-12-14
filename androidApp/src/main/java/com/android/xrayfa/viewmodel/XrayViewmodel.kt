@@ -11,6 +11,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.android.xrayfa.common.utils.ShareLinkCleaner
 import com.android.xrayfa.dto.ParseLinkInput
 import com.android.xrayfa.model.Node
 import com.android.xrayfa.model.configurationShareLink
@@ -357,15 +358,17 @@ class XrayViewmodel(
     fun addLink(link: String) {
         // pre parse
         viewModelScope.launch {
-            val protocolPrefix = link.substringBefore("://").lowercase()
+            val trimmed = link.trim()
+            val protocolPrefix = trimmed.substringBefore("://").lowercase()
             Log.i(TAG, "addLink: ${protocolPrefix}")
             if (protocolsPrefix.contains(protocolPrefix)) {
+                val sanitized = ShareLinkCleaner.stripLegacyAllowInsecure(trimmed)
                 val input = ParseLinkInput(
                     protocolPrefix = protocolPrefix,
-                    content = link,
+                    content = sanitized.url,
                     subscriptionId = SUB_MANUAL,
                 )
-                val node = parserFactory.getParser(link).preParse(input)
+                val node = parserFactory.getParser(sanitized.url).preParse(input)
                 viewModelScope.launch {
                     Log.i(TAG, "addLink: $input")
                     repository.addNode(node)
