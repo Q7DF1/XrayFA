@@ -48,6 +48,8 @@ class ConfigLinkImporterTest {
         override suspend fun updateSubscription(subscription: Subscription) = Unit
         override suspend fun fetchAndSaveNodes(url: String, subscriptionId: Int, extraHeaders: Map<String, String>) =
             error("Unexpected fetch")
+        override suspend fun createSubscriptionWithNodes(subscription: Subscription, extraHeaders: Map<String, String>) =
+            error("Unexpected create")
     }
 
     @Test

@@ -251,15 +251,21 @@ fun SharedSubscriptionScreen(
     }
 
     state.sheetSubscription?.let { sheetSubscription ->
+        val existingMarks = remember(state.subscriptions, sheetSubscription.id) {
+            state.subscriptions
+                .asSequence()
+                .filter { it.id != sheetSubscription.id }
+                .map { it.mark.trim() }
+                .filter { it.isNotEmpty() }
+                .toSet()
+        }
         SharedSubscriptionEditSheet(
             subscription = sheetSubscription,
             errorMessage = subscriptionErrorMessage,
             requesting = state.requesting,
             nodes = state.allNodes,
             labels = labels,
-            isMarkDuplicate = { mark ->
-                component.isMarkDuplicate(mark, sheetSubscription.id)
-            },
+            existingMarks = existingMarks,
             onDismiss = component::closeSheet,
             onConfirm = { updated ->
                 component.addOrUpdateSubscription(updated) { id, strippedAllowInsecureCount ->
@@ -575,7 +581,7 @@ private fun SharedSubscriptionEditSheet(
     requesting: Boolean,
     nodes: List<Node>,
     labels: SubscriptionUiLabels,
-    isMarkDuplicate: (String) -> Boolean,
+    existingMarks: Set<String>,
     onDismiss: () -> Unit,
     onConfirm: (Subscription) -> Unit,
 ) {
@@ -587,7 +593,7 @@ private fun SharedSubscriptionEditSheet(
     var urlTouched by remember(subscription) { mutableStateOf(false) }
     val resolvedMark = nickName.trim()
     val nameMissing = resolvedMark.isBlank()
-    val duplicateName = resolvedMark.isNotBlank() && isMarkDuplicate(resolvedMark)
+    val duplicateName = resolvedMark.isNotBlank() && resolvedMark in existingMarks
     val validUrl = validateSubscriptionUrl(url.trim())
     val canConfirm = !requesting && !nameMissing && !duplicateName && validUrl
 
