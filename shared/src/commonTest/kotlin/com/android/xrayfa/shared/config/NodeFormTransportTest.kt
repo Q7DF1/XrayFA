@@ -44,6 +44,7 @@ class NodeFormTransportTest {
         override suspend fun deleteSubscription(subscription: Subscription) = error("Unexpected mutation")
         override suspend fun updateSubscription(subscription: Subscription) = error("Unexpected mutation")
         override suspend fun fetchAndSaveNodes(url: String, subscriptionId: Int, extraHeaders: Map<String, String>) = error("Unexpected mutation")
+        override suspend fun createSubscriptionWithNodes(subscription: Subscription, extraHeaders: Map<String, String>) = error("Unexpected mutation")
     }
     private val editor = NodeFormEditor(factory, nodes, vpn, logger, subscriptionRepository)
     private val id = "00000000-0000-0000-0000-000000000001"

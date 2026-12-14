@@ -1,6 +1,7 @@
 package com.android.xrayfa.shared.config
 
 import com.android.xrayfa.common.utils.Logger
+import com.android.xrayfa.common.utils.ShareLinkCleaner
 import com.android.xrayfa.dto.ParseLinkInput
 import com.android.xrayfa.model.protocol.protocolsPrefix
 import com.android.xrayfa.model.isJsonConfig
@@ -45,11 +46,12 @@ class NodeEditor(
             return false
         }
 
+        val sanitized = ShareLinkCleaner.stripLegacyAllowInsecure(trimmedLink)
         val parsed =
-            parserFactory.getParser(trimmedLink).preParse(
+            parserFactory.getParser(sanitized.url).preParse(
                 ParseLinkInput(
                     protocolPrefix = protocolPrefix,
-                    content = trimmedLink,
+                    content = sanitized.url,
                     subscriptionId = existing.subscriptionId,
                 ),
             )
@@ -100,11 +102,12 @@ class NodeEditor(
             return false
         }
 
+        val sanitized = ShareLinkCleaner.stripLegacyAllowInsecure(trimmedLink)
         val parsed =
-            parserFactory.getParser(trimmedLink).preParse(
+            parserFactory.getParser(sanitized.url).preParse(
                 ParseLinkInput(
                     protocolPrefix = protocolPrefix,
-                    content = trimmedLink,
+                    content = sanitized.url,
                     subscriptionId = ConfigFilterIds.SUB_MANUAL,
                 ),
             )

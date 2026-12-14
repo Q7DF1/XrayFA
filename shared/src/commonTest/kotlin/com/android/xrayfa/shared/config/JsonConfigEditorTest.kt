@@ -95,4 +95,5 @@ private class MemorySubscriptions(private val subscription: Subscription) : Subs
     override suspend fun deleteSubscription(subscription: Subscription): Unit = error("Unexpected write")
     override suspend fun updateSubscription(subscription: Subscription): Unit = error("Unexpected write")
     override suspend fun fetchAndSaveNodes(url: String, subscriptionId: Int, extraHeaders: Map<String, String>): SubscriptionMeta = error("Unexpected fetch")
+    override suspend fun createSubscriptionWithNodes(subscription: Subscription, extraHeaders: Map<String, String>) = error("Unexpected create")
 }

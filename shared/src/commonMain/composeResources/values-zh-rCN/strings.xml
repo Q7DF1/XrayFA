@@ -394,4 +394,7 @@
     <string name="subscription_user_agent_title">User-Agent</string>
     <string name="subscription_user_agent_default">默认 (xrayFA)</string>
     <string name="subscription_user_agent_placeholder">留空则使用默认 (xrayFA)</string>
+    <string name="allow_insecure_stripped_title">已忽略不安全的 TLS 参数</string>
+    <string name="allow_insecure_stripped_message">导入的 %1$d 个节点包含 allowInsecure 参数。Xray-core 已不再支持跳过证书校验，已自动移除该参数并按标准 TLS 证书校验启动；如节点无法连接，请联系服务商更换有效证书。</string>
+    <string name="allow_insecure_stripped_ack">知道了</string>
 </resources>

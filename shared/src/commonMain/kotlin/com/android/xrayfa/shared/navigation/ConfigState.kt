@@ -23,4 +23,5 @@ data class ConfigState(
     val pendingDeleteAll: Boolean = false,
     val configError: String? = null,
     val linkImportError: String? = null,
+    val allowInsecureStrippedCount: Int = 0,
 )

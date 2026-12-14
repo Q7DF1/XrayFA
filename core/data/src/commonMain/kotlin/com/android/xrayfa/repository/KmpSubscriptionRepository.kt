@@ -1,5 +1,6 @@
 package com.android.xrayfa.repository
 
+import com.android.xrayfa.common.utils.ShareLinkCleaner
 import com.android.xrayfa.database.dao.NodeDao
 import com.android.xrayfa.datastore.SettingsRepository
 import com.android.xrayfa.database.dao.SubscriptionDao
@@ -14,6 +15,7 @@ import com.android.xrayfa.parser.ParserFactory
 import com.android.xrayfa.parser.SubscriptionParser
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -58,10 +60,63 @@ class KmpSubscriptionRepository(
         subscriptionId: Int,
         extraHeaders: Map<String, String>,
     ): SubscriptionMeta {
-        if (subscriptionId > 0) {
-            nodeRepository.deleteLinkBySubscriptionId(0)
+        val (subscriptionMeta, parsedResult) = fetchAndParseSubscription(
+            url = url,
+            subscriptionId = subscriptionId,
+            extraHeaders = extraHeaders,
+        )
+        if (parsedResult == null) {
+            subscriptionStep(SubscriptionFailure.Stage.SAVE) {
+                persistSubscriptionMeta(subscriptionId, subscriptionMeta)
+            }
+            return subscriptionMeta
         }
 
+        subscriptionStep(SubscriptionFailure.Stage.SAVE) {
+            if (subscriptionId > 0) {
+                nodeRepository.deleteLinkBySubscriptionId(0)
+            }
+            nodeDao.replaceSubscriptionNodes(subscriptionId, parsedResult.nodes.map { it.toEntity() })
+            persistSubscriptionMeta(subscriptionId, subscriptionMeta)
+        }
+        return subscriptionMeta.copy(
+            strippedAllowInsecureCount = parsedResult.strippedAllowInsecureCount,
+        )
+    }
+
+    override suspend fun createSubscriptionWithNodes(
+        subscription: Subscription,
+        extraHeaders: Map<String, String>,
+    ): Pair<Int, SubscriptionMeta> {
+        val initialMark = subscription.mark.trim()
+        if (initialMark.isNotEmpty() && hasDuplicateMark(subscriptionDao, initialMark)) {
+            throw DuplicateSubscriptionMarkException()
+        }
+        val (subscriptionMeta, parsedResult) = fetchAndParseSubscription(
+            url = subscription.url,
+            subscriptionId = 0,
+            extraHeaders = extraHeaders,
+        )
+        val resolvedMark = initialMark.ifEmpty { subscriptionMeta.profileTitle?.trim().orEmpty() }
+        val newId = saveNewSubscriptionWithNodes(
+            subscription = subscription,
+            resolvedMark = resolvedMark,
+            subscriptionMeta = subscriptionMeta,
+            parsedResult = parsedResult,
+            subscriptionDao = subscriptionDao,
+            nodeDao = nodeDao,
+            nodeRepository = nodeRepository,
+        )
+        return newId to subscriptionMeta.copy(
+            strippedAllowInsecureCount = parsedResult?.strippedAllowInsecureCount ?: 0,
+        )
+    }
+
+    private suspend fun fetchAndParseSubscription(
+        url: String,
+        subscriptionId: Int,
+        extraHeaders: Map<String, String>,
+    ): Pair<SubscriptionMeta, ParsedSubscriptionNodes?> {
         val currentSettings = settingsRepository.settingsFlow.first()
         val requestHeaders = buildMap {
             if (currentSettings.sendHwid) {
@@ -78,16 +133,14 @@ class KmpSubscriptionRepository(
             subscriptionFetcher.fetch(url, requestHeaders)
         }
         val subscriptionMeta = fetchResult.meta
-
         val content = fetchResult.body
         if (content.isBlank()) {
-            persistSubscriptionMeta(subscriptionId, subscriptionMeta)
-            return subscriptionMeta
+            return subscriptionMeta to null
         }
 
-        val newNodes = withContext(Dispatchers.Default) {
+        val parsedResult = withContext(Dispatchers.Default) {
             subscriptionStep(SubscriptionFailure.Stage.PARSE) {
-                parseSubscriptionNodes(
+                parseSubscriptionNodesWithSummary(
                     content = content,
                     subscriptionId = subscriptionId,
                     subscriptionParser = subscriptionParser,
@@ -95,12 +148,7 @@ class KmpSubscriptionRepository(
                 )
             }
         }
-
-        subscriptionStep(SubscriptionFailure.Stage.SAVE) {
-            nodeDao.replaceSubscriptionNodes(subscriptionId, newNodes.map { it.toEntity() })
-            persistSubscriptionMeta(subscriptionId, subscriptionMeta)
-        }
-        return subscriptionMeta
+        return subscriptionMeta to parsedResult
     }
 
     private suspend fun persistSubscriptionMeta(
@@ -116,12 +164,29 @@ class KmpSubscriptionRepository(
     }
 }
 
+internal data class ParsedSubscriptionNodes(
+    val nodes: List<ParsedNode>,
+    val strippedAllowInsecureCount: Int = 0,
+)
+
 internal suspend fun parseSubscriptionNodes(
     content: String,
     subscriptionId: Int,
     subscriptionParser: SubscriptionParser,
     parserFactory: ParserFactory,
-): List<ParsedNode> {
+): List<ParsedNode> = parseSubscriptionNodesWithSummary(
+    content = content,
+    subscriptionId = subscriptionId,
+    subscriptionParser = subscriptionParser,
+    parserFactory = parserFactory,
+).nodes
+
+internal suspend fun parseSubscriptionNodesWithSummary(
+    content: String,
+    subscriptionId: Int,
+    subscriptionParser: SubscriptionParser,
+    parserFactory: ParserFactory,
+): ParsedSubscriptionNodes {
     val urls = try {
         subscriptionParser.parseUrl(content)
     } catch (e: Exception) {
@@ -129,6 +194,7 @@ internal suspend fun parseSubscriptionNodes(
         throw SubscriptionParseFailure("decode_subscription", null, null, e)
     }
     var firstUnsupported: Pair<Int, String>? = null
+    var strippedAllowInsecureCount = 0
     val parsedNodes = buildList {
         urls.forEachIndexed { index, rawUrl ->
             val schemeEnd = rawUrl.indexOf("://")
@@ -152,14 +218,18 @@ internal suspend fun parseSubscriptionNodes(
                     IllegalArgumentException("Unsupported protocol: $protocolPrefix"),
                 )
             }
+            val sanitized = ShareLinkCleaner.stripLegacyAllowInsecure(rawUrl)
             val input = ParseLinkInput(
                 protocolPrefix = protocolPrefix,
-                content = rawUrl,
+                content = sanitized.url,
                 selected = false,
                 subscriptionId = subscriptionId,
             )
             try {
                 add(parser.preParse(input))
+                if (sanitized.strippedAllowInsecure) {
+                    strippedAllowInsecureCount++
+                }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 throw SubscriptionParseFailure("parse_node", index + 1, input.protocolPrefix, e)
@@ -175,7 +245,64 @@ internal suspend fun parseSubscriptionNodes(
             IllegalArgumentException("Unsupported protocol: $protocol"),
         )
     }
-    return parsedNodes
+    return ParsedSubscriptionNodes(
+        nodes = parsedNodes,
+        strippedAllowInsecureCount = strippedAllowInsecureCount,
+    )
+}
+
+internal suspend fun hasDuplicateMark(
+    subscriptionDao: SubscriptionDao,
+    mark: String,
+    excludeId: Int = 0,
+): Boolean {
+    val trimmed = mark.trim()
+    if (trimmed.isEmpty()) return false
+    return subscriptionDao.getALLSubscriptions().first().any { entity ->
+        entity.id != excludeId && entity.mark.trim() == trimmed
+    }
+}
+
+internal suspend fun saveNewSubscriptionWithNodes(
+    subscription: Subscription,
+    resolvedMark: String,
+    subscriptionMeta: SubscriptionMeta,
+    parsedResult: ParsedSubscriptionNodes?,
+    subscriptionDao: SubscriptionDao,
+    nodeDao: NodeDao,
+    nodeRepository: NodeRepository,
+): Int {
+    if (resolvedMark.isNotEmpty() && hasDuplicateMark(subscriptionDao, resolvedMark)) {
+        throw DuplicateSubscriptionMarkException()
+    }
+    val toInsert = subscription
+        .copy(id = 0, mark = resolvedMark)
+        .withMeta(subscriptionMeta)
+
+    return subscriptionStep(SubscriptionFailure.Stage.SAVE) {
+        val insertedId = subscriptionDao.addSubscription(toInsert.toEntity()).toInt()
+        try {
+            if (parsedResult != null) {
+                if (insertedId > 0) {
+                    nodeRepository.deleteLinkBySubscriptionId(0)
+                }
+                nodeDao.replaceSubscriptionNodes(
+                    insertedId,
+                    parsedResult.nodes.map { it.copy(subscriptionId = insertedId).toEntity() },
+                )
+            }
+            insertedId
+        } catch (e: Throwable) {
+            if (insertedId > 0) {
+                withContext(NonCancellable) {
+                    runCatching {
+                        subscriptionDao.deleteSubscription(toInsert.copy(id = insertedId).toEntity())
+                    }
+                }
+            }
+            throw e
+        }
+    }
 }
 
 private suspend fun <T> subscriptionStep(stage: SubscriptionFailure.Stage, block: suspend () -> T): T =
@@ -183,5 +310,6 @@ private suspend fun <T> subscriptionStep(stage: SubscriptionFailure.Stage, block
         block()
     } catch (e: Exception) {
         if (e is CancellationException) throw e
+        if (e is DuplicateSubscriptionMarkException) throw e
         throw SubscriptionFailure(stage, e)
     }

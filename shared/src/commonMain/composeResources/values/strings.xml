@@ -401,4 +401,7 @@
     <string name="subscription_user_agent_title">User-Agent</string>
     <string name="subscription_user_agent_default">Default (xrayFA)</string>
     <string name="subscription_user_agent_placeholder">Leave blank for default (xrayFA)</string>
+    <string name="allow_insecure_stripped_title">Ignored insecure TLS parameter</string>
+    <string name="allow_insecure_stripped_message">%1$d imported node(s) contained allowInsecure. Xray-core no longer supports skipping certificate verification, so this parameter was removed and standard TLS verification will be used. If a node fails to connect, contact your provider for a valid certificate.</string>
+    <string name="allow_insecure_stripped_ack">Got it</string>
 </resources>
