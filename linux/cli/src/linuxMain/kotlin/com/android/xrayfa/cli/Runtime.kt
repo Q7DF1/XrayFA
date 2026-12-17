@@ -2,10 +2,34 @@
 
 package com.android.xrayfa.cli
 
-import com.android.xrayfa.cli.host.*
-import kotlinx.cinterop.*
-import kotlinx.serialization.json.*
-import platform.posix.*
+import com.android.xrayfa.cli.host.xf_millis
+import com.android.xrayfa.cli.host.xf_profile_parent_usable
+import com.android.xrayfa.cli.host.xf_store_presence
+import com.android.xrayfa.cli.host.xf_uid_home
+import kotlinx.cinterop.ByteVar
+import kotlinx.cinterop.allocArray
+import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.set
+import kotlinx.cinterop.toKString
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import platform.posix.F_OK
+import platform.posix.R_OK
+import platform.posix.W_OK
+import platform.posix.X_OK
+import platform.posix.access
+import platform.posix.getenv
+import platform.posix.geteuid
+import platform.posix.getuid
+import platform.posix.readlink
 
 internal data class CallerIdentity(val uid: UInt, val home: String, val sudo: Boolean) {
     val paths
@@ -90,7 +114,8 @@ private fun executablePath(vararg candidates: String): String? =
     candidates.firstOrNull { access(it, X_OK) == 0 }
 
 /** Read-only capability report. Required failures are actionable and return non-zero. */
-internal fun doctor(coreOption: String?, asJson: Boolean): Int {
+internal fun doctor(coreOption: String?, asJson: Boolean, assetsOption: String? = null): Int {
+    val validatedAssets = validateExplicitAssets(assetsOption)
     val caller = callerIdentity()
     val checks = mutableListOf<JsonObject>()
     fun probe(name: String, path: String?, args: List<String>, required: Boolean): JsonObject {
@@ -124,11 +149,13 @@ internal fun doctor(coreOption: String?, asJson: Boolean): Int {
     }
     val cat = executablePath("/bin/cat", "/usr/bin/cat")
     val uname = executablePath("/bin/uname", "/usr/bin/uname")
-    val ip = executablePath("/sbin/ip", "/usr/sbin/ip")
+    val ip = executablePath("/usr/sbin/ip", "/bin/ip", "/sbin/ip")
     val nft = executablePath("/usr/sbin/nft", "/sbin/nft")
     var corePath: String? = null
     var coreHash: String? = null
     var coreVersion: String? = null
+    var assetsReady =
+        validatedAssets?.let { missingRoutingAssetsInDir(it, caller, privileged = true).isEmpty() } ?: false
     var coreCheck = buildJsonObject {
         put("name", "core")
         put("required", true)
@@ -140,6 +167,8 @@ internal fun doctor(coreOption: String?, asJson: Boolean): Int {
     try {
         corePath = canonicalCore(locateCore(caller, coreOption))
         coreHash = hashFile(corePath)
+        val assetDir = resolveAssetDirectory(corePath, validatedAssets, coreOption, caller, privileged = true)
+        assetsReady = missingRoutingAssetsInDir(assetDir, caller, privileged = true).isEmpty()
         val version = tool(corePath, listOf("version"))
         val ok = version.exit == 0 && !version.timedOut
         coreVersion = if (ok) version.output.trim() else "probe-failed"
@@ -153,7 +182,8 @@ internal fun doctor(coreOption: String?, asJson: Boolean): Int {
             put("output", version.output)
             put("timedOut", version.timedOut)
         }
-    } catch (_: CliError) {
+    } catch (e: CliError) {
+        if (e.exitCode == ExitCode.USAGE) throw e
         coreCheck = buildJsonObject {
             put("name", "core")
             put("required", true)
@@ -311,14 +341,16 @@ internal fun doctor(coreOption: String?, asJson: Boolean): Int {
             .toMutableList()
     if (!tun) blockers += BlockingReason("tun", ProbeStatus.MISSING)
     val ready = blockers.isEmpty()
+    val profile = try { caller.profile } catch (_: CliError) { null }
     val report = buildJsonObject {
         put("schemaVersion", 2)
         put("operation", "doctor")
+        put("mode", "tun")
         put("readOnly", true)
         put("uid", caller.uid.toLong())
         put("effectiveUid", geteuid().toLong())
         put("sudo", caller.sudo)
-        put("profile", caller.profile)
+        put("profile", profile?.let(::JsonPrimitive) ?: JsonNull)
         put("systemLogPath", caller.systemLogs)
         put("recoveryPath", CliPaths.JOURNAL)
         put("corePath", corePath?.let(::JsonPrimitive) ?: JsonNull)
@@ -326,6 +358,7 @@ internal fun doctor(coreOption: String?, asJson: Boolean): Int {
         put("coreVersion", coreVersion?.let(::JsonPrimitive) ?: JsonNull)
         put("tunDevice", tun)
         put("readyForRun", ready)
+        put("routingAssetsReady", assetsReady)
         put("runtimeCertified", false)
         put("bootId", bootId())
         put("networkNamespace", networkNamespace())
@@ -336,9 +369,9 @@ internal fun doctor(coreOption: String?, asJson: Boolean): Int {
     }
     if (asJson) println(json.encodeToString(JsonObject.serializer(), report))
     else {
-        println("XrayFA doctor (read-only)")
+        println("XrayFA doctor --tun (read-only)")
         println(
-            "readyForRun=$ready UID=${caller.uid} effectiveUID=${geteuid()} profile=${caller.profile}"
+            "readyForRun=$ready routingAssetsAvailable=$assetsReady UID=${caller.uid} effectiveUID=${geteuid()} profile=${profile ?: "conflict"}"
         )
         println("Core=${corePath ?: "unavailable"} sha256=${coreHash ?: "unavailable"}")
         if (blockers.isNotEmpty())

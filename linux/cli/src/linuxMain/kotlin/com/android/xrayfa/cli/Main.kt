@@ -21,24 +21,25 @@ internal const val VERSION = "0.2.0-runtime-dev"
 private val help =
     """XrayFA $VERSION — Linux SOCKS5/TUN client
 Usage:
-  xrayfa add FILE | --link URI | --link-file FILE
+  xrayfa add [--strip-insecure] FILE | --link URI | --link-file FILE
   xrayfa ls
+  xrayfa rm ID
   xrayfa clear
-  xrayfa doctor [--core PATH] [--json]
-  xrayfa run [ID] [--tun] [--routing route|global] [--core PATH] [--log-level debug|info|warning|error]
+  xrayfa doctor [--tun] [--core PATH] [--assets DIR] [--json]
+  xrayfa run [ID] [--tun] [--routing route|global] [--port PORT] [--http-port PORT] [--core PATH] [--assets DIR] [--log-level debug|info|warning|error]
   sudo xrayfa stop
   sudo xrayfa recover
-  xrayfa check ID --output FILE [--routing route|global] [--core PATH] [--log-level debug|info|warning|error]
+  xrayfa check ID --output FILE [--tun] [--routing route|global] [--port PORT] [--http-port PORT] [--core PATH] [--assets DIR] [--log-level debug|info|warning|error]
   xrayfa logs [--system] [--tail N] [--follow]
   xrayfa --version | --help
-run listens on 127.0.0.1:$SOCKS_PORT in the foreground. Ctrl+C stops it.
+run listens on 127.0.0.1:$SOCKS_PORT (or --port) in the foreground, with optional --http-port. Ctrl+C stops it.
 --tun additionally takes over IPv4 routing and DNS; requires explicit sudo/root.
-Generated configs use App routing rules by default. Global keeps proxy-only routing.
-Route mode requires geoip.dat and geosite.dat beside the core.
+Generated configs use App routing rules with private-network bypass, ad-first blocking, and split DNS by default.
+Global keeps proxy-only routing without geo files. Route mode requires non-symlink geoip.dat and geosite.dat.
 stop/recover stop or restore TUN sessions, including legacy sessions.
 System logs: /var/log/xrayfa/<UID>; recovery journal: /run/xrayfa/session.json
 Private data: ~/.local/share/xrayfa; logs: ~/.local/state/xrayfa/logs
-XRAYFA_HOME isolates add/ls/check/user logs. Runtime commands use the passwd caller identity.
+XRAYFA_HOME isolates add/ls/rm/check/user logs. Runtime commands use the passwd caller identity.
 """
 
 internal fun options(
@@ -83,8 +84,14 @@ fun main(args: Array<String>) {
                     }
                     "run" -> {
                         val idArgument = args.getOrNull(1)?.takeUnless { it.startsWith("--") }
-                        val opt = options(args.drop(if (idArgument == null) 1 else 2), setOf("--core", "--log-level", "--tun", "--routing"), setOf("--tun"))
+                        val opt = options(
+                            args.drop(if (idArgument == null) 1 else 2),
+                            setOf("--core", "--assets", "--log-level", "--tun", "--routing", "--port", "--http-port"),
+                            setOf("--tun"),
+                        )
                         val mode = CliRouting.parse(opt["--routing"])
+                        val (socksPort, httpPort) = resolveListenerPorts(opt["--port"], opt["--http-port"])
+                        val assets = validateExplicitAssets(opt["--assets"])
                         val tun = "--tun" in opt
                         if (tun && geteuid() != 0u)
                             fail(ExitCode.PERMISSION, "TUN run requires root; invoke explicitly with sudo")
@@ -97,8 +104,8 @@ fun main(args: Array<String>) {
                             nodes.single().jsonObject.getValue("id").jsonPrimitive.int
                         }
                         val level = LogLevel.parse(opt["--log-level"] ?: "info")
-                        if (tun) runNode(id, opt["--core"], level, mode)
-                        else runSocksNode(id, opt["--core"], level, mode)
+                        if (tun) runNode(id, opt["--core"], level, mode, socksPort, httpPort, assets)
+                        else runSocksNode(id, opt["--core"], level, mode, socksPort, httpPort, assets)
                     }
                     "stop" -> {
                         if (args.size != 1) fail(ExitCode.USAGE, "Unexpected arguments")
@@ -109,13 +116,36 @@ fun main(args: Array<String>) {
                         recoverSession()
                     }
                     "doctor" -> {
-                        val opt = options(args.drop(1), setOf("--core", "--json"), setOf("--json"))
-                        socksDoctor(opt["--core"], "--json" in opt)
+                        val opt = options(
+                            args.drop(1),
+                            setOf("--core", "--assets", "--json", "--tun"),
+                            setOf("--json", "--tun"),
+                        )
+                        val assets = validateExplicitAssets(opt["--assets"])
+                        if ("--tun" in opt) doctor(opt["--core"], "--json" in opt, assets)
+                        else socksDoctor(opt["--core"], "--json" in opt, assets)
                     }
                     "add" -> {
                         val input = args.drop(1)
-                        val opt = if (input.size == 1 && !input[0].startsWith("--")) mapOf("--file" to input[0])
-                            else options(input, setOf("--link", "--link-file", "--file"))
+                        val positionalFile =
+                            if (input.size == 1 && !input[0].startsWith("--")) input[0]
+                            else if (input.size == 2 && input[0] == "--strip-insecure" && !input[1].startsWith("--")) input[1]
+                            else if (input.size == 2 && input[1] == "--strip-insecure" && !input[0].startsWith("--")) input[0]
+                            else null
+                        val stripInsecure: Boolean
+                        val opt: Map<String, String>
+                        if (positionalFile != null) {
+                            stripInsecure = "--strip-insecure" in input
+                            opt = mapOf("--file" to positionalFile)
+                        } else {
+                            val parsed = options(
+                                input,
+                                setOf("--link", "--link-file", "--file", "--strip-insecure"),
+                                setOf("--strip-insecure"),
+                            )
+                            stripInsecure = "--strip-insecure" in parsed
+                            opt = parsed - "--strip-insecure"
+                        }
                         if (opt.size != 1)
                             fail(ExitCode.USAGE, "Exactly one link source is required")
                         val link =
@@ -130,9 +160,10 @@ fun main(args: Array<String>) {
                                                 "File must contain one share link or JSON configuration",
                                             )
                                     }
+                        val parser = NodeParser()
                         val node =
                             try {
-                                NodeParser().parse(link)
+                                parser.parse(link, stripInsecure = stripInsecure)
                             } catch (error: CliError) {
                                 throw error
                             } catch (error: com.android.xrayfa.config.JsonConfigException) {
@@ -158,8 +189,15 @@ fun main(args: Array<String>) {
                             )
                             n
                         }
+                        parser.adaptations.forEach { println("Note: $it") }
                         println("Added node ${summary(record)}")
                         0
+                    }
+                    "rm" -> {
+                        if (args.size != 2) fail(ExitCode.USAGE, "Usage: xrayfa rm ID")
+                        val id = args[1].toIntOrNull()?.takeIf { it > 0 }
+                            ?: fail(ExitCode.USAGE, "Positive node ID required")
+                        removeNode(id)
                     }
                     "clear" -> {
                         if (args.size != 1) fail(ExitCode.USAGE, "Unexpected arguments")
@@ -179,10 +217,26 @@ fun main(args: Array<String>) {
                         val id =
                             args.getOrNull(1)?.toIntOrNull()?.takeIf { it > 0 }
                                 ?: fail(ExitCode.USAGE, "Positive node ID required")
-                        val opt = options(args.drop(2), setOf("--output", "--core", "--log-level", "--routing"))
+                        val opt = options(
+                            args.drop(2),
+                            setOf("--output", "--core", "--assets", "--log-level", "--routing", "--tun", "--port", "--http-port"),
+                            setOf("--tun"),
+                        )
                         val output = opt["--output"] ?: fail(ExitCode.USAGE, "--output is required")
+                        val (socksPort, httpPort) = resolveListenerPorts(opt["--port"], opt["--http-port"])
+                        val assets = validateExplicitAssets(opt["--assets"])
                         val level = LogLevel.parse(opt["--log-level"] ?: "info")
-                        checkNode(id, output, opt["--core"], level, CliRouting.parse(opt["--routing"]))
+                        checkNode(
+                            id = id,
+                            output = output,
+                            coreOption = opt["--core"],
+                            level = level,
+                            mode = CliRouting.parse(opt["--routing"]),
+                            tun = "--tun" in opt,
+                            socksPort = socksPort,
+                            httpPort = httpPort,
+                            assetsOption = assets,
+                        )
                     }
                     "logs" -> {
                         val opt =

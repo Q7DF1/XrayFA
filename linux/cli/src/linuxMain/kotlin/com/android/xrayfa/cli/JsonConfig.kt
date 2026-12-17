@@ -2,9 +2,10 @@ package com.android.xrayfa.cli
 
 import com.android.xrayfa.config.JsonVpnConfig
 import com.android.xrayfa.config.XDriveForm
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -37,21 +38,36 @@ internal fun nodeSocksConfig(
     outbound: JsonObject,
     level: LogLevel,
     routing: JsonObject? = null,
+    socksPort: Int = SOCKS_PORT,
+    httpPort: Int? = null,
 ): JsonObject {
-    if (!isImportedJson(record)) return socksConfig(outbound, level, routing)
+    if (!isImportedJson(record)) return socksConfig(outbound, level, routing, socksPort, httpPort)
     val source = inspectCliJson(record.getValue("url").jsonPrimitive.content)
-    val transport = socksConfig(outbound, level)
-    val originalTag = source["inbounds"]?.jsonArray?.singleOrNull()?.jsonObject
-        ?.get("tag")?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
+    val transport = socksConfig(outbound, level, routing = null, socksPort = socksPort, httpPort = null)
+    val soleOriginal = source["inbounds"]?.jsonArray?.singleOrNull() as? JsonObject
+    val originalTag = (soleOriginal?.get("tag") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+    val originalSniffing = soleOriginal?.get("sniffing") as? JsonObject
     val referencedTags = source["routing"]?.jsonObject?.get("rules")?.jsonArray.orEmpty()
         .flatMap { it.jsonObject["inboundTag"]?.jsonArray.orEmpty() }
         .map { it.jsonPrimitive.content }.toSet()
-    // Preserve the sole original inbound's identity. An untagged/replaced set of
+    if (httpPort != null && referencedTags.isNotEmpty()) {
+        fail(
+            ExitCode.CONFIGURATION,
+            "--http-port cannot be combined with imported JSON that routes by inboundTag",
+        )
+    }
+    // Preserve the sole original inbound's identity and sniffing. An untagged/replaced set of
     // inbounds must not accidentally activate a previously unmatched rule.
     val tag = originalTag ?: generateSequence("socks") { "$it-1" }.first { it !in referencedTags }
-    val inbound = JsonObject(transport.getValue("inbounds").jsonArray.single().jsonObject +
-        ("tag" to JsonPrimitive(tag)))
-    return JsonObject(source + mapOf("inbounds" to JsonArray(listOf(inbound)), "log" to transport.getValue("log")))
+    val socks = socksInbound(port = socksPort, tag = tag, sniffing = originalSniffing)
+    val inbounds = buildList {
+        add(socks)
+        if (httpPort != null) {
+            val httpTag = generateSequence("http") { "$it-1" }.first { it != tag && it !in referencedTags }
+            add(httpInbound(port = httpPort, tag = httpTag, sniffing = originalSniffing))
+        }
+    }
+    return JsonObject(source + mapOf("inbounds" to JsonArray(inbounds), "log" to transport.getValue("log")))
 }
 
 /** TUN owns DNS/routing; reject imported policies instead of silently discarding them. */

@@ -2,11 +2,39 @@
 
 package com.android.xrayfa.cli
 
-import com.android.xrayfa.cli.host.*
-import kotlin.test.*
-import kotlinx.cinterop.*
-import kotlinx.serialization.json.*
-import platform.posix.*
+import com.android.xrayfa.cli.host.xf_owned
+import com.android.xrayfa.cli.host.xf_snapshot_open_path
+import com.android.xrayfa.cli.host.xf_store_presence
+import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.convert
+import kotlinx.cinterop.cstr
+import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.pointed
+import kotlinx.cinterop.toKString
+import kotlinx.cinterop.usePinned
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import platform.posix.F_OK
+import platform.posix.access
+import platform.posix.chmod
+import platform.posix.close
+import platform.posix.closedir
+import platform.posix.getuid
+import platform.posix.mkdtemp
+import platform.posix.opendir
+import platform.posix.read
+import platform.posix.readdir
+import platform.posix.rename
+import platform.posix.rmdir
+import platform.posix.symlink
+import platform.posix.unlink
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFails
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 /** Temporary files only: no CLI entry point, external process, core, or network operation. */
 class StoreFilesTest {
@@ -98,4 +126,22 @@ class StoreFilesTest {
         }
     }
 
+    @Test
+    fun removeNodeDeletesSingleEntryPreservesNextIdAndRejectsMissing() = temporary { root ->
+        val paths = CliPaths(root, root, root, null, null, getuid())
+        // Missing ID on an empty profile must return NODE_MISSING without creating nodes.json.
+        assertEquals(ExitCode.NODE_MISSING, assertFailsWith<CliError> { removeNode(1, paths) }.exitCode)
+        assertTrue(access("$root/nodes.json", F_OK) != 0)
+
+        val text =
+            """{"schemaVersion":1,"nextId":5,"nodes":[""" +
+                """{"id":1,"url":"socks://192.0.2.1:1080","protocol":"socks","address":"192.0.2.1","port":1080,"name":"n1"},""" +
+                """{"id":2,"url":"socks://192.0.2.2:1080","protocol":"socks","address":"192.0.2.2","port":1080,"name":"n2"}]}"""
+        newFile("$root/nodes.json", text)
+        assertEquals(0, removeNode(1, paths))
+        val after = loadStore(root)
+        assertEquals(5, after.getValue("nextId").jsonPrimitive.int)
+        assertEquals(listOf(2), after.getValue("nodes").jsonArray.map { it.jsonObject.getValue("id").jsonPrimitive.int })
+        assertEquals(ExitCode.NODE_MISSING, assertFailsWith<CliError> { removeNode(1, paths) }.exitCode)
+    }
 }

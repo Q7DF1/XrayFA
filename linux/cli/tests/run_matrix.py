@@ -8,6 +8,7 @@ p=argparse.ArgumentParser()
 p.add_argument('--manifest',type=Path,default=Path(__file__).with_name('manifest-full.json'))
 p.add_argument('--cli',type=Path,default=Path('linux/cli/build/bin/linuxX64/debugExecutable/xrayfa.kexe'))
 p.add_argument('--core',type=Path,default=Path('/usr/local/bin/xray'))
+p.add_argument('--routing',choices=('global','route'),default='global')
 p.add_argument('--out',type=Path,required=True)
 a=p.parse_args();os.umask(0o077)
 a.cli=a.cli.resolve();a.core=a.core.resolve();a.out=a.out.resolve();a.out.mkdir(parents=True,exist_ok=False)
@@ -46,7 +47,7 @@ for i,case in enumerate(manifest['cases']):
                 store=json.loads((directory/'profile/.local/share/xrayfa/nodes.json').read_text())
                 assert store['nodes'][0]['url']==case['input'],'Original input not preserved'
                 config=directory/'runtime.json'
-                check=invoke(['check','1','--output',str(config),'--core',str(a.core),'--log-level','debug','--routing','global'],env)
+                check=invoke(['check','1','--output',str(config),'--core',str(a.core),'--log-level','debug','--routing',a.routing],env)
                 (directory/'check.stdout.txt').write_text(check.stdout);(directory/'check.stderr.txt').write_text(check.stderr)
                 r['checkExitCode']=check.returncode
                 assert config.exists(),'No final JSON saved'
@@ -98,7 +99,9 @@ for i,case in enumerate(manifest['cases']):
                     assert check.returncode==6 and not report['success'] and report['coreExitCode'] not in (0,None),f'Core rejection not propagated: {check.returncode}'
                 else:
                     assert check.returncode==0 and report['success'] and report['coreExitCode']==0,f'check failed: {check.returncode}, core {report["coreExitCode"]}'
-                if case['expected']=='accept':assert 'Configuration OK' in check.stderr,'Core success diagnostic not visible'
+                if case['expected']=='accept':
+                    assert 'Configuration OK' in check.stderr,'Core success diagnostic not visible'
+                    assert '[Warning] infra/conf:' not in check.stderr,'Deprecated infra/conf warning emitted by core'
                 log=invoke(['logs','--tail','100'],env)
                 (directory/'logs.stdout.txt').write_text(log.stdout)
                 assert log.returncode==0 and 'END' in log.stdout,'Persisted log missing'

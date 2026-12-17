@@ -30,34 +30,46 @@ curl --proxy socks5h://127.0.0.1:10808 --noproxy '' --max-time 30 https://www.go
 
 | Command | Purpose |
 | --- | --- |
-| `add FILE` | Import a link or JSON file |
+| `add [--strip-insecure] FILE` | Import a link or JSON file (opt-in `--strip-insecure` strips legacy `allowInsecure`) |
 | `ls` | List saved nodes |
-| `run [ID] [--tun] [--routing route\|global]` | Start SOCKS5; optionally enable system TUN routing and DNS |
-| `stop` / `recover` | Stop a TUN session / restore retained TUN resources (root) |
+| `rm ID` | Delete one saved node by ID (preserves `nextId`) |
 | `clear` | Back up and empty both current and legacy stores |
-| `doctor` | Probe the core dependency and routing rule files |
-| `check ID --output FILE [--routing route\|global]` | Save and validate the exact SOCKS5 configuration |
+| `run [ID] [--tun] [--routing route\|global] [--port PORT] [--http-port PORT]` | Start loopback SOCKS5 (and optional HTTP proxy); optionally enable system TUN routing and DNS |
+| `stop` / `recover` | Stop a TUN session / restore retained TUN resources (root) |
+| `doctor [--tun] [--assets DIR] [--json]` | Probe the core dependency, routing rule files, and (with `--tun`) host TUN capabilities |
+| `check ID --output FILE [--tun] [--routing route\|global] [--port PORT] [--http-port PORT]` | Save and validate the exact SOCKS5 or TUN configuration |
 | `logs [--tail N] [--follow]` | Read redacted logs |
 
 `--core PATH` overrides core discovery: adjacent `xray`, `~/app/Xray/xray`, then
-`~/Xray/xray`. `--log-level debug|info|warning|error` applies to run/check.
+`~/Xray/xray`. `--assets DIR` selects the directory containing non-symlink
+`geoip.dat` and `geosite.dat` (defaulting to the core's directory; when neither
+`--core` nor `XRAYFA_HOME` is set, unprivileged runs also check
+`XRAY_LOCATION_ASSET`, and both modes fall back to `/usr/local/share/xray` and
+`/usr/share/xray`). `--log-level debug|info|warning|error` applies to
+`run`/`check`.
 `add --link URI` and `add --link-file FILE` remain supported; prefer files to keep
 credentials out of shell history and process arguments. `--help` lists options.
 
-Generated configurations default to `--routing route`. They use the same
-ordered rules as the App preset: Google and Telegram are proxied, matching
-Mainland China domains and IPs connect directly, and matching ads are blocked.
-Unmatched traffic uses the proxy. TUN retains its DNS interception, IPv6 block,
-and UDP restrictions and uses sniffed domains for routing. An application
-using SOCKS5 can pass the hostname directly with `socks5h`. When these
-generated configurations need to resolve a domain, Xray sends the DNS query
-through the selected proxy over TCP.
+Generated configurations default to `--routing route`. They normalize the App
+preset rules for Linux: private IPs and domains (`geoip:private`, `geosite:private`)
+connect directly, matching ads (`geosite:category-ads-all`) are blocked before
+proxy/CN rules, Google and Telegram are proxied, and matching Mainland China
+domains and IPs connect directly. Unmatched traffic uses the proxy. Loopback
+`socks` (and optional `http`) inbounds enable route-only sniffing (`http`, `tls`,
+`quic`) in route mode so `socks5://` clients also match domain rules; imported
+JSON configs preserve their original inbound `sniffing` settings. Direct outbounds
+use `streamSettings.sockopt.domainStrategy` (no deprecated `freedom.domainStrategy`).
+Route mode uses split DNS: non-CN domains query `tcp://1.1.1.1` through the proxy
+only (`skipFallback: true` on CN/local servers prevents leaks), CN domains resolve
+directly via `223.5.5.5` with `expectedIPs: ["geoip:cn"]` and fallback to `1.1.1.1`,
+and unprivileged SOCKS5 resolves `geosite:private` via `localhost` (`finalQuery: true`,
+disabled in TUN mode to avoid DNS loops).
 
-Use `--routing global` with `run` or `check` for the previous CLI behavior.
-This mode works without the two rule files. In route mode, the files must be
-beside the resolved Xray executable. The installer installs them when
-`--assets DIR` is supplied and leaves them in place during binary rollback.
-Imported JSON in SOCKS5 mode uses its own rules regardless of this option.
+Use `--routing global` with `run` or `check` for proxy-only routing without the
+two rule files. Imported JSON in SOCKS5 mode uses its own rules regardless of
+`--routing` (`--http-port` is rejected when imported JSON routes by `inboundTag`).
+The installer installs `geoip.dat` and `geosite.dat` when `--assets DIR` is
+supplied and leaves them in place during binary rollback.
 
 Private data lives in `~/.local/share/xrayfa`, logs in `~/.local/state/xrayfa/logs`.
 `XRAYFA_HOME` chooses an isolation root. Directories are 0700, files 0600.
@@ -88,10 +100,10 @@ sudo ./xrayfa run 1 --tun
 TUN mode also listens on `127.0.0.1:10808`. It requires a compatible core with
 the `tun` inbound, `/dev/net/tun`, CAP_NET_ADMIN, iproute2, nftables, and a supported
 systemd-resolved or static resolv.conf setup. It takes over IPv4 routing and DNS
-and blocks external IPv6 during the session. Other VPN interfaces and nonstandard
-policy routing are rejected before network changes. `doctor` and `check` currently
-describe/validate SOCKS5; TUN performs its own preflight and final configuration
-validation at startup.
+and blocks external IPv6 during the session. Other VPN interfaces and nonstandard policy routing are rejected before network
+changes. Use `doctor --tun` to probe TUN host readiness and `check --tun` to
+save and validate the generated TUN JSON offline without root; `run --tun` also
+performs its own preflight and final configuration validation at startup.
 TUN JSON input must contain one outbound and no custom `routing`, `dns` or
 `policy` section. Unsupported imported policies/chains are rejected before
 network changes, rather than silently discarded. Outbound transport settings,

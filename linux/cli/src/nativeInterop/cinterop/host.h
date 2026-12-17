@@ -210,3 +210,36 @@ static inline int xf_socks_port_available(int port) {
     close(fd);
     return ok;
 }
+
+/* Validate a routing asset file without following directory or file symlinks.
+ * When privileged (root/TUN), both directory and file must be root- or caller-owned
+ * and not writable by group/other. */
+static inline int xf_asset_file_ok(
+    const char *directory,
+    const char *name,
+    int privileged,
+    unsigned int caller_uid,
+    int via_sudo
+) {
+    int dirfd = open(directory, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (dirfd < 0) return 0;
+    struct stat ds;
+    if (fstat(dirfd, &ds) != 0 || !S_ISDIR(ds.st_mode)) {
+        close(dirfd);
+        return 0;
+    }
+    if (privileged && ((ds.st_mode & 0022) || !(ds.st_uid == 0 || (via_sudo && ds.st_uid == caller_uid)))) {
+        close(dirfd);
+        return 0;
+    }
+    int fd = openat(dirfd, name, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
+    close(dirfd);
+    if (fd < 0) return 0;
+    struct stat fs;
+    int ok = fstat(fd, &fs) == 0 && S_ISREG(fs.st_mode) && fs.st_size > 0;
+    if (ok && privileged && ((fs.st_mode & 0022) || !(fs.st_uid == 0 || (via_sudo && fs.st_uid == caller_uid)))) {
+        ok = 0;
+    }
+    close(fd);
+    return ok;
+}

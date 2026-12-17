@@ -2,9 +2,32 @@
 
 package com.android.xrayfa.cli
 
-import com.android.xrayfa.cli.host.*
-import kotlinx.cinterop.*
-import platform.posix.*
+import com.android.xrayfa.cli.host.xf_errno
+import com.android.xrayfa.cli.host.xf_millis
+import com.android.xrayfa.cli.host.xf_spawn_gated
+import com.android.xrayfa.cli.host.xf_wait
+import kotlinx.cinterop.ByteVar
+import kotlinx.cinterop.CPointer
+import kotlinx.cinterop.CPointerVar
+import kotlinx.cinterop.IntVar
+import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.alloc
+import kotlinx.cinterop.allocArray
+import kotlinx.cinterop.convert
+import kotlinx.cinterop.cstr
+import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.ptr
+import kotlinx.cinterop.set
+import kotlinx.cinterop.usePinned
+import kotlinx.cinterop.value
+import platform.posix.EAGAIN
+import platform.posix.EINTR
+import platform.posix.SIGKILL
+import platform.posix.SIGTERM
+import platform.posix.close
+import platform.posix.kill
+import platform.posix.read
+import platform.posix.usleep
 
 /** Single waitpid owner. Call tick while supervising; validation timeout is separate. */
 internal class RunningCore
@@ -129,7 +152,14 @@ private constructor(
     }
 
     companion object {
-        fun gated(fd: Int, path: String, args: List<String>, log: LogSession, dieWithParent: Boolean = false): RunningCore =
+        fun gated(
+            fd: Int,
+            path: String,
+            args: List<String>,
+            log: LogSession,
+            dieWithParent: Boolean = false,
+            assetDirectory: String = path.substringBeforeLast('/'),
+        ): RunningCore =
             memScoped {
                 fun strings(items: List<String>): CPointer<CPointerVar<ByteVar>> {
                     val array = allocArray<CPointerVar<ByteVar>>(items.size + 1)
@@ -147,7 +177,7 @@ private constructor(
                             "PATH=/usr/sbin:/usr/bin:/sbin:/bin",
                             "LANG=C",
                             "LC_ALL=C",
-                            "XRAY_LOCATION_ASSET=${path.substringBeforeLast('/')}",
+                            "XRAY_LOCATION_ASSET=$assetDirectory",
                         )
                     )
                 val pid = xf_spawn_gated(fd, argv, env, out.ptr, err.ptr, gate.ptr, if (dieWithParent) 1 else 0)

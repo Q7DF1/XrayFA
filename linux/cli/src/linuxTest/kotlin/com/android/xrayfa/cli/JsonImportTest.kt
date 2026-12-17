@@ -1,13 +1,23 @@
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+
 package com.android.xrayfa.cli
 
+import com.android.xrayfa.common.utils.Base64Compat
 import com.android.xrayfa.config.XDriveForm
+import kotlinx.cinterop.cstr
+import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.toKString
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
+import platform.posix.mkdtemp
+import platform.posix.rmdir
+import platform.posix.unlink
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
@@ -135,5 +145,97 @@ class JsonImportTest {
             """{"outbounds":[{"protocol":"vless","streamSettings":{"network":"xdrive","xdriveSettings":{}}}]}""",
             """{"outbounds":[{"protocol":"freedom"}],"log":{"error":"/tmp/operator.log"}}""",
         )) assertFails { inspectCliJson(input) }
+    }
+
+    @Test
+    fun importedJsonPreservesSniffingAndGuardsHttpPortWithInboundTag() = runBlocking {
+        val parser = NodeParser()
+        val withSniffing = """{"inbounds":[{"tag":"in0","protocol":"socks","port":9000,"sniffing":{"enabled":true,"routeOnly":true,"destOverride":["http","tls"]}}],"outbounds":[{"protocol":"freedom","tag":"direct"}]}"""
+        val record = nodeRecord(parser.parse(withSniffing), 1)
+        val outbound = parser.outbound(withSniffing)
+        val config = nodeSocksConfig(record, outbound, LogLevel.INFO, socksPort = 10820, httpPort = 10821)
+        val inbounds = config.getValue("inbounds").jsonArray.map { it.jsonObject }
+        assertEquals(2, inbounds.size)
+        assertEquals(JsonPrimitive(10820), inbounds[0]["port"])
+        assertEquals(JsonPrimitive(true), inbounds[0].getValue("sniffing").jsonObject["enabled"])
+        assertEquals(JsonPrimitive(10821), inbounds[1]["port"])
+        assertEquals(JsonPrimitive(true), inbounds[1].getValue("sniffing").jsonObject["enabled"])
+
+        val withInboundRule = """{"inbounds":[{"tag":"client","protocol":"socks","port":9000}],"outbounds":[{"protocol":"freedom","tag":"direct"}],"routing":{"rules":[{"type":"field","inboundTag":["client"],"outboundTag":"direct"}]}}"""
+        val err = assertFailsWith<CliError> {
+            nodeSocksConfig(
+                nodeRecord(parser.parse(withInboundRule), 2),
+                parser.outbound(withInboundRule),
+                LogLevel.INFO,
+                httpPort = 10821,
+            )
+        }
+        assertEquals(ExitCode.CONFIGURATION, err.exitCode)
+    }
+
+    @Test
+    fun bootstrapOutboundSkipsFreedomWithoutSettingsKey() = memScoped {
+        val template = "/tmp/xrayfa-json-test-XXXXXX".cstr.getPointer(this)
+        val root = mkdtemp(template)?.toKString() ?: error("mkdtemp failed")
+        val freedom = json.parseToJsonElement("""{"protocol":"freedom","mux":{"enabled":true,"concurrency":8}}""").jsonObject
+        val log = LogSession(1, LogLevel.ERROR, directory = root)
+        try {
+            assertEquals(freedom, bootstrapOutbound(freedom, log))
+        } finally {
+            log.close()
+            unlink("$root/xrayfa.log")
+            unlink("$root/xrayfa.log.lock")
+            rmdir(root)
+        }
+    }
+
+    @Test
+    fun parserSupportsHysteria2MportUrlSafeVmessSsrUppercaseSchemeAndOptInStripInsecure() = runBlocking {
+        val parser = NodeParser()
+        val sampleAuth = "synthetic-token-1"
+        val hy2 = "hysteria2://$sampleAuth@example.com:443?sni=example.com&mport=20000-20010#hy2hop"
+        val hy2Out = parser.outbound(hy2)
+        assertEquals(JsonPrimitive("hysteria"), hy2Out["protocol"])
+        val udpMasks = hy2Out.getValue("streamSettings").jsonObject
+            .getValue("finalMask").jsonObject.getValue("udp").jsonArray
+        assertTrue(udpMasks.any { it.jsonObject["type"] == JsonPrimitive("udphop") })
+
+        // URL-safe Base64 containing both '-' and '_' without padding in vmess://
+        val rawVmessJson =
+            """{"v":"2","ps":"test>>>???","add":"example.com","port":"443","id":"00000000-0000-4000-8000-000000000001","aid":"0","net":"ws","type":"none","host":"example.com","path":"/ws","tls":"tls"}"""
+        val urlSafePayload =
+            Base64Compat.encode(rawVmessJson.encodeToByteArray())
+                .replace('+', '-')
+                .replace('/', '_')
+                .trimEnd('=')
+        assertTrue('-' in urlSafePayload && '_' in urlSafePayload)
+        val vmessNode = parser.parse("vmess://$urlSafePayload")
+        assertEquals("example.com", vmessNode.address)
+
+        // Uppercase schemes must normalize protocolPrefix to lowercase so nodes.json stays valid.
+        val upperVless = "VLESS://00000000-0000-4000-8000-000000000001@example.com:443?security=tls&sni=example.com#upper"
+        val upperRecord = nodeRecord(parser.parse(upperVless), 1)
+        assertEquals(JsonPrimitive("vless"), upperRecord["protocol"])
+        NodeStoreCodec.validate(
+            buildJsonObject {
+                put("schemaVersion", 1)
+                put("nextId", 2)
+                put("nodes", JsonArray(listOf(upperRecord)))
+            },
+        )
+        ValidatedNode.from(upperRecord, parser.outbound(upperVless))
+
+        // ssr:// produces clean static CONFIGURATION error without echoing payload.
+        val ssrSecret = "secret-ssr-fragment"
+        val ssrErr = assertFailsWith<CliError> { parser.parse("ssr://$ssrSecret") }
+        assertEquals(ExitCode.CONFIGURATION, ssrErr.exitCode)
+        assertTrue(ssrErr.message.contains("ssr"))
+        assertFalse(ssrErr.message.contains(ssrSecret))
+
+        // allowInsecure=1 stays rejected by default, accepted only with explicit stripInsecure=true.
+        val insecureTrojan = "trojan://$sampleAuth@example.com:443?security=tls&sni=example.com&allowInsecure=1#t"
+        assertEquals(ExitCode.CONFIGURATION, assertFailsWith<CliError> { parser.parse(insecureTrojan) }.exitCode)
+        val stripped = parser.parse(insecureTrojan, stripInsecure = true)
+        assertFalse(stripped.url.contains("allowInsecure"))
     }
 }
