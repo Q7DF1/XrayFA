@@ -153,6 +153,8 @@ fun rememberSubscriptionUiLabels(): SubscriptionUiLabels =
         support = stringResource(Res.string.subscription_support),
         announcement = stringResource(Res.string.subscription_announcement),
         close = stringResource(Res.string.edit_close),
+        updating = stringResource(Res.string.subscription_updating),
+        tapToRetry = stringResource(Res.string.subscription_tap_to_retry),
     )
 
 @Composable

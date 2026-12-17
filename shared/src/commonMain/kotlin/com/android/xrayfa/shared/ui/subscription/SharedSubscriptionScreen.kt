@@ -1,6 +1,5 @@
 package com.android.xrayfa.shared.ui.subscription
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +26,7 @@ import androidx.compose.material.icons.outlined.Campaign
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.SupportAgent
@@ -40,6 +40,7 @@ import com.android.xrayfa.shared.ui.widgets.SharedGlassFloatingActionButton
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
@@ -71,7 +72,6 @@ import androidx.compose.ui.unit.dp
 import com.android.xrayfa.model.Node
 import com.android.xrayfa.model.isJsonConfig
 import com.android.xrayfa.model.Subscription
-import com.android.xrayfa.shared.navigation.EmptySubscription
 import com.android.xrayfa.shared.navigation.SubscriptionComponent
 import com.android.xrayfa.shared.ui.chrome.SharedListScaffold
 import com.android.xrayfa.shared.ui.widgets.SharedModalBottomSheet
@@ -80,6 +80,7 @@ import com.android.xrayfa.shared.platform.ClipboardWriter
 import com.android.xrayfa.shared.platform.currentEpochSeconds
 import com.android.xrayfa.shared.resources.Res
 import com.android.xrayfa.shared.resources.*
+import com.android.xrayfa.shared.subscription.SubscriptionErrorKind
 import com.android.xrayfa.shared.subscription.formatEpochDate
 import com.android.xrayfa.shared.subscription.formatTrafficBytes
 import com.android.xrayfa.shared.subscription.isSafeHttpUrl
@@ -89,26 +90,33 @@ import org.jetbrains.compose.resources.stringResource
 import org.koin.mp.KoinPlatform
 
 @Composable
+internal fun subscriptionErrorReasonText(
+    kind: SubscriptionErrorKind,
+    httpStatus: Int?,
+): String = when (kind) {
+    SubscriptionErrorKind.HTTP -> httpStatus?.let { "HTTP $it" } ?: stringResource(Res.string.subscription_error_network)
+    SubscriptionErrorKind.TIMEOUT -> stringResource(Res.string.subscription_error_timeout)
+    SubscriptionErrorKind.DNS -> stringResource(Res.string.subscription_error_dns)
+    SubscriptionErrorKind.TLS -> stringResource(Res.string.subscription_error_tls)
+    SubscriptionErrorKind.NETWORK -> stringResource(Res.string.subscription_error_network)
+    SubscriptionErrorKind.PARSE -> stringResource(Res.string.subscription_error_parse)
+    SubscriptionErrorKind.SAVE -> stringResource(Res.string.subscription_error_save)
+    SubscriptionErrorKind.DUPLICATE -> stringResource(Res.string.subscription_error_duplicate)
+    SubscriptionErrorKind.UNKNOWN -> stringResource(Res.string.subscription_error_unknown)
+}
+
+@Composable
 fun SharedSubscriptionScreen(
     component: SubscriptionComponent,
     onBack: () -> Unit,
-    onSubscriptionApplied: (Int, Int) -> Unit,
     modifier: Modifier = Modifier,
     labels: SubscriptionUiLabels = SubscriptionUiLabels(),
     onScanQr: (() -> Unit)? = null,
 ) {
     val state by component.state.subscribeAsState()
-    val subscriptionErrorMessage = if (state.subscribeError) labels.subscribeFailed + ": " + when (state.subscribeErrorCode) {
-        "HTTP" -> "HTTP ${state.subscribeHttpStatus}"
-        "TIMEOUT" -> stringResource(Res.string.subscription_error_timeout)
-        "DNS" -> stringResource(Res.string.subscription_error_dns)
-        "TLS" -> stringResource(Res.string.subscription_error_tls)
-        "NETWORK" -> stringResource(Res.string.subscription_error_network)
-        "PARSE" -> stringResource(Res.string.subscription_error_parse)
-        "SAVE" -> stringResource(Res.string.subscription_error_save)
-        "DUPLICATE" -> stringResource(Res.string.subscription_error_duplicate)
-        else -> stringResource(Res.string.subscription_error_unknown)
-    } else null
+    val sheetErrorMessage = state.sheetErrorKind?.let { errorKind ->
+        "${labels.subscribeFailed}: ${subscriptionErrorReasonText(errorKind, null)}"
+    }
     val clipboardWriter = remember { KoinPlatform.getKoin().get<ClipboardWriter>() }
     val uriHandler = LocalUriHandler.current
     var copiedMessage by remember { mutableStateOf<String?>(null) }
@@ -151,10 +159,6 @@ fun SharedSubscriptionScreen(
                             .fillMaxSize(),
                 ) {
                     Column(modifier = Modifier.fillMaxSize()) {
-                        if (state.requesting) {
-                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                        }
-
                         if (state.subscriptions.isEmpty()) {
                             Box(
                                 modifier = Modifier.fillMaxSize(),
@@ -176,18 +180,21 @@ fun SharedSubscriptionScreen(
                         } else {
                             LazyColumn(
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(16.dp),
+                                contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 88.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 items(items = state.subscriptions, key = { it.id }) { item ->
+                                    val isRefreshing = item.id in state.refreshingIds
+                                    val syncError = state.errorsById[item.id]
+                                    val cardErrorMessage = syncError?.let { err ->
+                                        "${labels.subscribeFailed}: ${subscriptionErrorReasonText(err.kind, err.httpStatus)}"
+                                    }
                                     SharedSubscriptionCard(
                                         subscription = item,
+                                        isRefreshing = isRefreshing,
+                                        errorMessage = cardErrorMessage,
                                         labels = labels,
-                                        onRefresh = {
-                                            component.refreshSubscription(item) { id, strippedAllowInsecureCount ->
-                                                onSubscriptionApplied(id, strippedAllowInsecureCount)
-                                            }
-                                        },
+                                        onRefresh = { component.refreshSubscription(item) },
                                         onEdit = { component.openEditSheet(item.id) },
                                         onDelete = { component.showDeleteDialog(item) },
                                         onShareUrl = {
@@ -205,23 +212,6 @@ fun SharedSubscriptionScreen(
                                     )
                                 }
                             }
-                        }
-                    }
-
-                    if (state.subscribeError) {
-                        Surface(
-                            modifier =
-                                Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .padding(16.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.errorContainer,
-                        ) {
-                            Text(
-                                text = subscriptionErrorMessage.orEmpty(),
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                            )
                         }
                     }
 
@@ -261,16 +251,14 @@ fun SharedSubscriptionScreen(
         }
         SharedSubscriptionEditSheet(
             subscription = sheetSubscription,
-            errorMessage = subscriptionErrorMessage,
-            requesting = state.requesting,
+            errorMessage = sheetErrorMessage,
+            saving = state.savingSheet,
             nodes = state.allNodes,
             labels = labels,
             existingMarks = existingMarks,
             onDismiss = component::closeSheet,
             onConfirm = { updated ->
-                component.addOrUpdateSubscription(updated) { id, strippedAllowInsecureCount ->
-                    onSubscriptionApplied(id, strippedAllowInsecureCount)
-                }
+                component.addOrUpdateSubscription(updated)
             },
         )
     }
@@ -316,6 +304,8 @@ fun SharedSubscriptionScreen(
 @Composable
 private fun SharedSubscriptionCard(
     subscription: Subscription,
+    isRefreshing: Boolean,
+    errorMessage: String?,
     labels: SubscriptionUiLabels,
     onRefresh: () -> Unit,
     onEdit: () -> Unit,
@@ -324,8 +314,9 @@ private fun SharedSubscriptionCard(
     onOpenUrl: (String) -> Unit,
     onShowAnnouncement: (title: String, body: String) -> Unit,
 ) {
+    val hasError = !isRefreshing && errorMessage != null
     OutlinedCard(
-        onClick = onRefresh,
+        onClick = { if (!isRefreshing) onRefresh() },
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
         colors =
@@ -334,7 +325,13 @@ private fun SharedSubscriptionCard(
             ),
         border =
             CardDefaults.outlinedCardBorder(enabled = true).copy(
-                brush = SolidColor(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                brush = SolidColor(
+                    if (hasError) {
+                        MaterialTheme.colorScheme.error.copy(alpha = 0.5f)
+                    } else {
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    },
+                ),
             ),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -348,26 +345,49 @@ private fun SharedSubscriptionCard(
                 },
                 supportingContent = {
                     Text(
-                        text = subscription.url,
+                        text = if (isRefreshing) labels.updating else subscription.url,
                         style = MaterialTheme.typography.bodySmall,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        color = MaterialTheme.colorScheme.outline,
+                        color = if (isRefreshing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
                     )
                 },
                 leadingContent = {
                     Surface(
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
+                        color = if (hasError) {
+                            MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f)
+                        } else {
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
+                        },
                         shape = CircleShape,
                         modifier = Modifier.size(36.dp),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Outlined.Link,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
+                            when {
+                                isRefreshing -> {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                                hasError -> {
+                                    Icon(
+                                        imageVector = Icons.Outlined.ErrorOutline,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                        tint = MaterialTheme.colorScheme.error,
+                                    )
+                                }
+                                else -> {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Link,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                        tint = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            }
                         }
                     }
                 },
@@ -381,12 +401,12 @@ private fun SharedSubscriptionCard(
                             )
                         }
                         IconButton(onClick = onEdit) {
-                            Icon(Icons.Outlined.Edit, contentDescription = null, modifier = Modifier.size(20.dp))
+                            Icon(Icons.Outlined.Edit, contentDescription = labels.edit, modifier = Modifier.size(20.dp))
                         }
                         IconButton(onClick = onDelete) {
                             Icon(
                                 Icons.Outlined.Delete,
-                                contentDescription = null,
+                                contentDescription = labels.delete,
                                 modifier = Modifier.size(20.dp),
                                 tint = MaterialTheme.colorScheme.error,
                             )
@@ -395,6 +415,39 @@ private fun SharedSubscriptionCard(
                 },
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
             )
+
+            if (hasError) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = errorMessage.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = labels.tapToRetry,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.error,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
 
             val safeWebPageUrl = subscription.webPageUrl?.takeIf(::isSafeHttpUrl)
             val safeSupportUrl = subscription.supportUrl?.takeIf(::isSafeHttpUrl)
@@ -578,7 +631,7 @@ private fun SubscriptionLinkChip(
 private fun SharedSubscriptionEditSheet(
     subscription: Subscription,
     errorMessage: String?,
-    requesting: Boolean,
+    saving: Boolean,
     nodes: List<Node>,
     labels: SubscriptionUiLabels,
     existingMarks: Set<String>,
@@ -595,13 +648,13 @@ private fun SharedSubscriptionEditSheet(
     val nameMissing = resolvedMark.isBlank()
     val duplicateName = resolvedMark.isNotBlank() && resolvedMark in existingMarks
     val validUrl = validateSubscriptionUrl(url.trim())
-    val canConfirm = !requesting && !nameMissing && !duplicateName && validUrl
+    val canConfirm = !saving && !nameMissing && !duplicateName && validUrl
 
     SharedModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!saving) onDismiss() },
         title = if (subscription.id <= 0) labels.addSubscription else labels.editSubscription,
         footer = {
-            TextButton(onClick = onDismiss) { Text(labels.cancel) }
+            TextButton(onClick = onDismiss, enabled = !saving) { Text(labels.cancel) }
             Button(
                 onClick = {
                     if (canConfirm) {

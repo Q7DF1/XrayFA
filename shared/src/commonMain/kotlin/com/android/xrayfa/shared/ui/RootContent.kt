@@ -9,7 +9,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,15 +22,21 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.ErrorOutline
 import com.android.xrayfa.shared.ui.config.SelectedNodeViewport
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -37,10 +45,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -49,6 +55,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.android.xrayfa.model.Node
 import com.android.xrayfa.shared.config.NodeFormEditor
@@ -58,6 +65,8 @@ import com.android.xrayfa.shared.navigation.RootComponent
 import com.android.xrayfa.shared.navigation.RootStackConfig
 import com.android.xrayfa.shared.navigation.RootTab
 import com.android.xrayfa.shared.platform.currentEpochSeconds
+import com.android.xrayfa.shared.subscription.SubscriptionSyncManager
+import com.android.xrayfa.shared.subscription.SubscriptionSyncNotice
 import com.android.xrayfa.shared.subscription.resolveSubscriptionUsageRing
 import com.android.xrayfa.shared.resources.Res
 import com.android.xrayfa.shared.resources.allow_insecure_stripped_ack
@@ -70,6 +79,9 @@ import com.android.xrayfa.shared.resources.russia_routing_recommendation_accept
 import com.android.xrayfa.shared.resources.russia_routing_recommendation_decline
 import com.android.xrayfa.shared.resources.russia_routing_recommendation_message
 import com.android.xrayfa.shared.resources.russia_routing_recommendation_title
+import com.android.xrayfa.shared.resources.subscription_failed_notice
+import com.android.xrayfa.shared.resources.subscription_title
+import com.android.xrayfa.shared.resources.subscription_updated_notice
 import com.android.xrayfa.shared.ui.config.ConfigTabChromeState
 import com.android.xrayfa.shared.ui.config.ConfigUiLabels
 import com.android.xrayfa.shared.ui.config.OverlayScrollPending
@@ -81,6 +93,7 @@ import com.android.xrayfa.shared.ui.config.JsonConfigEditScreen
 import com.android.xrayfa.shared.ui.config.SharedSearchScreen
 import com.android.xrayfa.shared.ui.config.rememberConfigTabChromeState
 import com.android.xrayfa.shared.ui.nav.FloatingNavBackdropSource
+import com.android.xrayfa.shared.ui.nav.FloatingNavBarHeight
 import com.android.xrayfa.shared.ui.nav.FloatingNavBottomFade
 import com.android.xrayfa.shared.ui.nav.FloatingNavBottomMargin
 import com.android.xrayfa.shared.ui.nav.FloatingNavItem
@@ -92,6 +105,7 @@ import com.android.xrayfa.shared.ui.settings.SharedConnectMapScreen
 import com.android.xrayfa.shared.ui.settings.SharedRouteSettingsScreen
 import com.android.xrayfa.shared.ui.subscription.SharedSubscriptionScreen
 import com.android.xrayfa.shared.ui.subscription.SubscriptionIcon
+import com.android.xrayfa.shared.ui.subscription.subscriptionErrorReasonText
 import com.android.xrayfa.shared.ui.transitions.LocalSharedTransitionScope
 import com.android.xrayfa.shared.ui.transitions.LocalStackAnimationScope
 import com.android.xrayfa.shared.ui.transitions.SettingsDetailTransitions
@@ -110,6 +124,7 @@ import com.arkivanov.decompose.extensions.compose.pages.ChildPages
 import com.arkivanov.decompose.extensions.compose.pages.PagesScrollAnimation
 import com.arkivanov.decompose.extensions.compose.stack.animation.predictiveback.materialPredictiveBackAnimatable
 import com.arkivanov.decompose.extensions.compose.subscribeAsState
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import org.koin.mp.KoinPlatform
@@ -146,33 +161,29 @@ fun RootContent(
     }
     val configLabels = rememberConfigUiLabels()
     val configChromeState = rememberConfigTabChromeState()
+    val pages by component.pages.subscribeAsState()
+    val configComponent = remember(pages.items) {
+        pages.items.firstNotNullOfOrNull { (it.instance as? RootComponent.Child.Config)?.component }
+    }
+    val subscriptionSyncManager = remember {
+        runCatching { KoinPlatform.getKoin().get<SubscriptionSyncManager>() }.getOrNull()
+    }
+    val onSubscriptionsScreen = stack.active.configuration is RootStackConfig.Subscriptions
 
-    SharedTransitionLayout(modifier = modifier.fillMaxSize()) {
-        CompositionLocalProvider(LocalSharedTransitionScope provides this) {
-            val platformHooks = LocalPlatformRootHooks.current
-            val settingsLabels = rememberSettingsUiLabels()
-            val routeSettingsLabels = rememberRouteSettingsUiLabels()
-            val pages by component.pages.subscribeAsState()
-            val configComponent =
-                pages.items
-                    .map { it.instance }
-                    .filterIsInstance<RootComponent.Child.Config>()
-                    .firstOrNull()
-                    ?.component
-            var rootAllowInsecureStrippedCount by rememberSaveable { mutableIntStateOf(0) }
-            AllowInsecureNoticeHost(
-                configComponent = configComponent,
-                rootStrippedCount = rootAllowInsecureStrippedCount,
-                onDismissRoot = { rootAllowInsecureStrippedCount = 0 },
-            )
-            if (!platformHooks.usesDecomposePredictiveBack) {
-                platformHooks.SystemBackHandler(
-                    enabled = !stackIdle,
-                    onBack = component::navigateBack,
-                )
-            }
+    Box(modifier = modifier.fillMaxSize()) {
+        SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
+            CompositionLocalProvider(LocalSharedTransitionScope provides this) {
+                val platformHooks = LocalPlatformRootHooks.current
+                val settingsLabels = rememberSettingsUiLabels()
+                val routeSettingsLabels = rememberRouteSettingsUiLabels()
+                if (!platformHooks.usesDecomposePredictiveBack) {
+                    platformHooks.SystemBackHandler(
+                        enabled = !stackIdle,
+                        onBack = component::navigateBack,
+                    )
+                }
 
-            ChildStack(
+                ChildStack(
                 stack = component.stack,
                 modifier = Modifier.fillMaxSize(),
                 animation =
@@ -223,13 +234,6 @@ fun RootContent(
                                 component = instance.component,
                                 onBack = component::navigateBack,
                                 labels = rememberSubscriptionUiLabels(),
-                                onSubscriptionApplied = { subscriptionId, strippedAllowInsecureCount ->
-                                    configComponent?.onSelectFilter(subscriptionId)
-                                    if (strippedAllowInsecureCount > 0) {
-                                        rootAllowInsecureStrippedCount += strippedAllowInsecureCount
-                                    }
-                                    component.navigateBack()
-                                },
                                 onScanQr = component::openQrScanner,
                                 modifier =
                                     Modifier.sharedContainer(
@@ -380,7 +384,15 @@ fun RootContent(
                     }
                 }
             }
+            }
         }
+        SubscriptionSyncOverlayHost(
+            configComponent = configComponent,
+            syncManager = subscriptionSyncManager,
+            stackIdle = stackIdle,
+            onSubscriptionsScreen = onSubscriptionsScreen,
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
     }
 }
 
@@ -612,6 +624,110 @@ private fun SubscriptionNavTrailingContent(
             contentDescription = stringResource(Res.string.menu_subscription),
             modifier = Modifier.size(22.dp),
         )
+    }
+}
+
+@Composable
+private fun SubscriptionSyncOverlayHost(
+    configComponent: ConfigComponent?,
+    syncManager: SubscriptionSyncManager?,
+    stackIdle: Boolean,
+    onSubscriptionsScreen: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val syncState = syncManager?.state?.collectAsState()?.value
+    val rootStrippedCount = syncState?.pendingAllowInsecureStrippedCount ?: 0
+    AllowInsecureNoticeHost(
+        configComponent = configComponent,
+        rootStrippedCount = rootStrippedCount,
+        onDismissRoot = { syncManager?.dismissAllowInsecureNotice(rootStrippedCount) },
+    )
+    val notice = syncState?.latestNotice
+    var displayedNotice by remember { mutableStateOf<SubscriptionSyncNotice?>(null) }
+    if (notice != null) {
+        displayedNotice = notice
+    }
+    LaunchedEffect(notice?.id) {
+        val current = notice ?: return@LaunchedEffect
+        delay(if (current.isSuccess) 3_000L else 5_000L)
+        syncManager.dismissNotice(current.id)
+    }
+    val bottomClearance = when {
+        stackIdle -> FloatingNavBarHeight + FloatingNavBottomMargin + 16.dp
+        onSubscriptionsScreen -> 88.dp
+        else -> 20.dp
+    }
+    AnimatedVisibility(
+        visible = notice != null,
+        enter = fadeIn(),
+        exit = fadeOut(),
+        modifier = modifier
+            .windowInsetsPadding(WindowInsets.navigationBars)
+            .padding(
+                start = 16.dp,
+                end = 16.dp,
+                bottom = bottomClearance,
+            ),
+    ) {
+        displayedNotice?.let { current ->
+            SubscriptionSyncNoticeBanner(
+                notice = current,
+                onDismiss = { syncManager?.dismissNotice(current.id) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun SubscriptionSyncNoticeBanner(
+    notice: SubscriptionSyncNotice,
+    onDismiss: () -> Unit,
+) {
+    val resolvedLabel = notice.label.ifBlank { stringResource(Res.string.subscription_title) }
+    val error = notice.error
+    val message = if (error == null) {
+        stringResource(Res.string.subscription_updated_notice, resolvedLabel)
+    } else {
+        val reason = subscriptionErrorReasonText(
+            kind = error.kind,
+            httpStatus = error.httpStatus,
+        )
+        stringResource(Res.string.subscription_failed_notice, resolvedLabel, reason)
+    }
+    val containerColor = if (notice.isSuccess) {
+        MaterialTheme.colorScheme.inverseSurface
+    } else {
+        MaterialTheme.colorScheme.errorContainer
+    }
+    val contentColor = if (notice.isSuccess) {
+        MaterialTheme.colorScheme.inverseOnSurface
+    } else {
+        MaterialTheme.colorScheme.onErrorContainer
+    }
+    Surface(
+        onClick = onDismiss,
+        shape = RoundedCornerShape(12.dp),
+        color = containerColor,
+        contentColor = contentColor,
+        shadowElevation = 4.dp,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                imageVector = if (notice.isSuccess) Icons.Outlined.CheckCircle else Icons.Outlined.ErrorOutline,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 

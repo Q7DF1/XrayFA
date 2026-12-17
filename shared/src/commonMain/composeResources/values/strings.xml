@@ -330,6 +330,10 @@
     <string name="subscription_error_save">Could not save subscription nodes</string>
     <string name="subscription_error_duplicate">Subscription name already exists</string>
     <string name="subscription_error_unknown">Unexpected error</string>
+    <string name="subscription_updating">Updating…</string>
+    <string name="subscription_updated_notice">%1$s updated</string>
+    <string name="subscription_failed_notice">%1$s failed: %2$s</string>
+    <string name="subscription_tap_to_retry">Tap to retry</string>
     <string name="bypass_russia">Bypass Russia</string>
     <string name="bypass_russia_desc">Russian domains and IP addresses connect directly.</string>
     <string name="russia_routing_recommendation_title">Enable direct connections to Russia?</string>

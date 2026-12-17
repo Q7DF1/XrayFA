@@ -317,6 +317,10 @@
     <string name="subscription_error_save">无法保存订阅节点</string>
     <string name="subscription_error_duplicate">订阅名称已存在</string>
     <string name="subscription_error_unknown">未知错误</string>
+    <string name="subscription_updating">更新中…</string>
+    <string name="subscription_updated_notice">「%1$s」订阅已更新</string>
+    <string name="subscription_failed_notice">「%1$s」订阅失败：%2$s</string>
+    <string name="subscription_tap_to_retry">点击重试</string>
     <string name="bypass_russia">俄罗斯直连</string>
     <string name="bypass_russia_desc">俄罗斯域名和 IP 地址直连。</string>
     <string name="russia_routing_recommendation_title">启用俄罗斯直连？</string>

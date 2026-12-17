@@ -391,11 +391,9 @@ private class FakeSubscriptionRepository(
     ): com.android.xrayfa.model.SubscriptionMeta {
         fetchError?.let { throw it }
         fetchCalls += url to subscriptionId
+        subscriptions.value = subscriptions.value.map { current ->
+            if (current.id == subscriptionId) current.withMeta(fetchMeta) else current
+        }
         return fetchMeta
     }
-
-    override suspend fun createSubscriptionWithNodes(
-        subscription: Subscription,
-        extraHeaders: Map<String, String>,
-    ): Pair<Int, com.android.xrayfa.model.SubscriptionMeta> = error("Not implemented")
 }

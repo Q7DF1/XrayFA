@@ -6,11 +6,6 @@ import com.arkivanov.decompose.value.Value
 interface SubscriptionComponent {
     val state: Value<SubscriptionState>
 
-    fun isMarkDuplicate(
-        mark: String,
-        excludeSubscriptionId: Int = 0,
-    ): Boolean
-
     fun openAddSheet()
 
     fun openEditSheet(subscriptionId: Int)
@@ -23,15 +18,9 @@ interface SubscriptionComponent {
 
     fun confirmDelete()
 
-    fun addOrUpdateSubscription(
-        subscription: Subscription,
-        onSuccess: (Int, Int) -> Unit = { _, _ -> },
-    )
+    fun addOrUpdateSubscription(subscription: Subscription)
 
-    fun refreshSubscription(
-        subscription: Subscription,
-        onSuccess: (Int, Int) -> Unit = { _, _ -> },
-    )
+    fun refreshSubscription(subscription: Subscription)
 }
 
 /** Typealias for tab naming consistency with other Decompose components. */

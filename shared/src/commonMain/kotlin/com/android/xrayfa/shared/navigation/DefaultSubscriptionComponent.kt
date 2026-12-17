@@ -2,9 +2,11 @@ package com.android.xrayfa.shared.navigation
 
 import com.android.xrayfa.common.utils.Logger
 import com.android.xrayfa.model.Subscription
-import com.android.xrayfa.repository.DuplicateSubscriptionMarkException
 import com.android.xrayfa.repository.NodeRepository
 import com.android.xrayfa.repository.SubscriptionRepository
+import com.android.xrayfa.shared.subscription.SaveSubscriptionResult
+import com.android.xrayfa.shared.subscription.SubscriptionErrorKind
+import com.android.xrayfa.shared.subscription.SubscriptionSyncManager
 import com.arkivanov.decompose.ComponentContext
 import com.arkivanov.decompose.value.MutableValue
 import com.arkivanov.decompose.value.Value
@@ -14,72 +16,78 @@ import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 class DefaultSubscriptionComponent(
     componentContext: ComponentContext,
     private val subscriptionRepository: SubscriptionRepository,
     private val nodeRepository: NodeRepository,
+    private val subscriptionSyncManager: SubscriptionSyncManager,
     private val logger: Logger,
     mainContext: CoroutineContext = Dispatchers.Main.immediate,
 ) : SubscriptionComponent,
     ComponentContext by componentContext {
     private val scope = coroutineScope(mainContext)
-    private var errorJob: Job? = null
-    private var requestJob: Job? = null
+    private var openSheetJob: Job? = null
+    private var deleting = false
 
-    private val _state = MutableValue(SubscriptionState())
+    private val _state = MutableValue(
+        SubscriptionState(
+            refreshingIds = subscriptionSyncManager.state.value.refreshingIds,
+            errorsById = subscriptionSyncManager.state.value.errorsById,
+        ),
+    )
     override val state: Value<SubscriptionState> = _state
 
     init {
         scope.launch {
+            val cardSyncState = subscriptionSyncManager.state
+                .map { it.refreshingIds to it.errorsById }
+                .distinctUntilChanged()
             combine(
                 subscriptionRepository.allSubscriptions,
                 nodeRepository.allNodes,
-            ) { subscriptions, nodes ->
-                Pair(subscriptions, nodes)
-            }.collect { (subscriptions, nodes) ->
+                cardSyncState,
+            ) { subscriptions, nodes, (refreshingIds, errorsById) ->
+                Triple(subscriptions, nodes, refreshingIds to errorsById)
+            }.collect { (subscriptions, nodes, syncPair) ->
                 _state.update { current ->
                     current.copy(
                         subscriptions = subscriptions,
                         allNodes = nodes,
+                        refreshingIds = syncPair.first,
+                        errorsById = syncPair.second,
                     )
                 }
             }
         }
     }
 
-    override fun isMarkDuplicate(
-        mark: String,
-        excludeSubscriptionId: Int,
-    ): Boolean {
-        val trimmed = mark.trim()
-        if (trimmed.isEmpty()) return false
-        return _state.value.subscriptions.any { subscription ->
-            subscription.id != excludeSubscriptionId && subscription.mark.trim() == trimmed
-        }
-    }
-
     override fun openAddSheet() {
-        _state.update { it.copy(sheetSubscription = EmptySubscription) }
+        openSheetJob?.cancel()
+        openSheetJob = null
+        _state.update { it.copy(sheetSubscription = EmptySubscription, sheetErrorKind = null) }
     }
 
     override fun openEditSheet(subscriptionId: Int) {
-        scope.launch {
+        openSheetJob?.cancel()
+        openSheetJob = scope.launch {
             val subscription =
                 subscriptionRepository.getSubscriptionById(subscriptionId).first()
                     ?: return@launch
-            _state.update { it.copy(sheetSubscription = subscription) }
+            _state.update { it.copy(sheetSubscription = subscription, sheetErrorKind = null) }
         }
     }
 
     override fun closeSheet() {
-        requestJob?.cancel()
-        requestJob = null
-        _state.update { it.copy(sheetSubscription = null, requesting = false) }
+        if (_state.value.savingSheet) return
+        openSheetJob?.cancel()
+        openSheetJob = null
+        _state.update { it.copy(sheetSubscription = null, sheetErrorKind = null) }
     }
 
     override fun showDeleteDialog(subscription: Subscription) {
@@ -87,117 +95,54 @@ class DefaultSubscriptionComponent(
     }
 
     override fun dismissDeleteDialog() {
+        if (deleting) return
         _state.update { it.copy(deleteTarget = null) }
     }
 
     override fun confirmDelete() {
         val target = _state.value.deleteTarget ?: return
-        scope.launch {
-            subscriptionRepository.deleteSubscription(target)
-            dismissDeleteDialog()
-        }
-    }
-
-    override fun addOrUpdateSubscription(
-        subscription: Subscription,
-        onSuccess: (Int, Int) -> Unit,
-    ) {
-        if (!beginRequest()) return
-        if (subscription.id == 0) {
-            requestJob = scope.launch {
-                try {
-                    val (newId, meta) = subscriptionRepository.createSubscriptionWithNodes(
-                        subscription = subscription.copy(id = 0),
-                    )
-                    _state.update { it.copy(sheetSubscription = null) }
-                    onSuccess(newId, meta.strippedAllowInsecureCount)
-                } catch (e: Exception) {
-                    if (e is CancellationException) throw e
-                    showSubscribeError(e)
-                } finally {
-                    requestJob = null
-                    _state.update { it.copy(requesting = false) }
-                }
-            }
-        } else {
-            requestJob = scope.launch {
-                try {
-                    if (isMarkDuplicate(subscription.mark, subscription.id)) {
-                        throw DuplicateSubscriptionMarkException()
-                    }
-                    val existing = subscriptionRepository.getSubscriptionById(subscription.id).first()
-                    val toSave = if (existing != null && existing.url != subscription.url) {
-                        subscription.clearMeta()
-                    } else {
-                        subscription
-                    }
-                    subscriptionRepository.updateSubscription(toSave)
-                    _state.update { it.copy(sheetSubscription = null) }
-                    onSuccess(subscription.id, 0)
-                } catch (e: Exception) {
-                    if (e is CancellationException) throw e
-                    showSubscribeError(e)
-                } finally {
-                    requestJob = null
-                    _state.update { it.copy(requesting = false) }
-                }
-            }
-        }
-    }
-
-    override fun refreshSubscription(
-        subscription: Subscription,
-        onSuccess: (Int, Int) -> Unit,
-    ) {
-        if (!beginRequest()) return
+        if (deleting) return
+        deleting = true
         scope.launch {
             try {
-                val meta = subscriptionRepository.fetchAndSaveNodes(subscription.url, subscription.id)
-                val updated = subscription.withMeta(meta)
-                if (updated != subscription) {
-                    subscriptionRepository.updateSubscription(updated)
-                }
-                onSuccess(subscription.id, meta.strippedAllowInsecureCount)
+                subscriptionSyncManager.deleteSubscription(target)
+                _state.update { it.copy(deleteTarget = null) }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                showSubscribeError(e)
+                logger.e("Subscription", "Delete subscription failed: ${e::class.simpleName}")
+                _state.update { it.copy(deleteTarget = null) }
             } finally {
-                _state.update { it.copy(requesting = false) }
+                deleting = false
             }
         }
     }
 
-    private fun beginRequest(): Boolean {
-        if (_state.value.requesting) return false
-        errorJob?.cancel()
-        _state.update { it.copy(requesting = true, subscribeError = false, subscribeErrorCode = null, subscribeHttpStatus = null) }
-        return true
+    override fun addOrUpdateSubscription(subscription: Subscription) {
+        if (_state.value.savingSheet) return
+        openSheetJob?.cancel()
+        openSheetJob = null
+        _state.update { it.copy(savingSheet = true, sheetErrorKind = null) }
+        scope.launch {
+            try {
+                when (subscriptionSyncManager.saveSubscription(subscription)) {
+                    SaveSubscriptionResult.Saved -> {
+                        _state.update { it.copy(sheetSubscription = null, sheetErrorKind = null) }
+                    }
+                    SaveSubscriptionResult.DuplicateMark -> {
+                        _state.update { it.copy(sheetErrorKind = SubscriptionErrorKind.DUPLICATE) }
+                    }
+                    SaveSubscriptionResult.Failed -> {
+                        _state.update { it.copy(sheetErrorKind = SubscriptionErrorKind.SAVE) }
+                    }
+                }
+            } finally {
+                _state.update { it.copy(savingSheet = false) }
+            }
+        }
     }
 
-    private fun logSubscriptionFailure(
-        error: Exception,
-        operation: String,
-        details: SubscriptionErrorDetails = subscriptionErrorDetails(error),
-    ) {
-        logger.e(
-            "Subscription",
-            "$operation: reason=${details.kind}, http=${details.httpStatus}, types=${details.exceptionTypes}, " +
-                "${details.parseContext}, validation=${details.validationReason}, locations=${details.codeLocations}",
-        )
-    }
-
-    private fun showSubscribeError(error: Exception) {
-        val details = if (error is DuplicateSubscriptionMarkException) {
-            SubscriptionErrorDetails(SubscriptionErrorKind.DUPLICATE)
-        } else subscriptionErrorDetails(error)
-        logSubscriptionFailure(error, "Subscription failed", details)
-        errorJob?.cancel()
-        _state.update {
-            it.copy(subscribeError = true, subscribeErrorCode = details.kind.name, subscribeHttpStatus = details.httpStatus)
-        }
-        errorJob = scope.launch {
-            delay(8_000L)
-            _state.update { it.copy(subscribeError = false) }
-        }
+    override fun refreshSubscription(subscription: Subscription) {
+        subscriptionSyncManager.refresh(subscription)
     }
 }
