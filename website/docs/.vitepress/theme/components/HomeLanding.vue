@@ -46,7 +46,7 @@ const t = computed(() => {
           id: 'subscription',
           tag: '订阅与导入',
           title: '流量、公告与后台更新，一目了然',
-          desc: '卡片内直观展示流量进度、到期时间、公告与官网/支持入口，支持无阻塞后台刷新，以及剪贴板、扫码和完整 Xray JSON 导入。',
+          desc: '多订阅后台异步更新，直观展示流量进度、到期时间与公告；同时支持剪贴板、扫码及完整 Xray JSON 导入。',
           img: withBase('/images/crops/subscription-spotlight.png'),
           alt: 'XrayFA 订阅管理界面'
         },
@@ -116,8 +116,8 @@ const t = computed(() => {
         {
           id: 'subscription',
           tag: 'ИМПОРТ И ПОДПИСКИ',
-          title: 'Трафик, срок и фоновое обновление на виду',
-          desc: 'Просматривайте остаток трафика, дату окончания, объявления и ссылки поддержки прямо в карточках, обновляйте подписки в фоне без блокировки интерфейса или импортируйте ссылки, QR-коды и Xray JSON.',
+          title: 'Трафик, сроки и фоновая синхронизация',
+          desc: 'Следите за трафиком, сроком действия и объявлениями при фоновом обновлении подписок, либо импортируйте ссылки, QR-коды и Xray JSON.',
           img: withBase('/images/crops/subscription-spotlight.png'),
           alt: 'Экран подписок XrayFA'
         },
@@ -189,8 +189,8 @@ const t = computed(() => {
         {
           id: 'subscription',
           tag: '가져오기 및 구독',
-          title: '트래픽, 만료일, 백그라운드 업데이트까지 한눈에',
-          desc: '구독 카드에서 데이터 사용량, 만료일, 공지사항과 웹사이트·지원 링크를 바로 확인하고 백그라운드에서 끊김 없이 갱신하세요. 클립보드, QR 코드, 전체 Xray JSON도 지원합니다.',
+          title: '트래픽, 공지와 백그라운드 동기화',
+          desc: '트래픽 사용량, 만료일, 공지사항을 한눈에 확인하고 백그라운드에서 끊김 없이 갱신하세요. 클립보드, QR, Xray JSON도 지원합니다.',
           img: withBase('/images/crops/subscription-spotlight.png'),
           alt: 'XrayFA 구독 관리 화면'
         },
@@ -261,8 +261,8 @@ const t = computed(() => {
       {
         id: 'subscription',
         tag: 'IMPORT & SUBSCRIPTIONS',
-        title: 'Usage, notices & background sync at a glance',
-        desc: 'View traffic quotas, expiry dates, announcements, and website/support links right on each card, with non-blocking background refreshes plus clipboard, QR, and full Xray JSON import.',
+        title: 'Usage, notices & background sync',
+        desc: 'Track traffic, expiry, and provider notices with non-blocking background updates, plus clipboard, QR, and Xray JSON import.',
         img: withBase('/images/crops/subscription-spotlight.png'),
         alt: 'XrayFA Subscription screen'
       },
