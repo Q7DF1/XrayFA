@@ -20,7 +20,7 @@ Packages from GitHub Releases and F-Droid use different signing keys. Switching 
 ## Quick Start in 4 Steps
 
 1. **Install XrayFA** from GitHub Releases or F-Droid.
-2. **Import your profiles or subscription** from Config or Subscription via clipboard, QR code, subscription URL, or full Xray JSON.
+2. **Import your profiles or subscription** from Config or Subscription via clipboard, QR code, subscription URL, or full Xray JSON. New subscriptions sync automatically in the background with usage and expiry details.
 3. **Select a profile** from the configuration list.
 4. **Start the connection** on the Home screen and grant the Android system network tunnel permission prompt on first use.
 

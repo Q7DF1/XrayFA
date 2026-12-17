@@ -3,7 +3,7 @@
   "sdk": 36,
   "system_image": "android-36.1/google_apis_playstore/x86_64",
   "application": "1.7.4 Debug",
-  "date": "2026-12-08",
+  "date": "2026-12-17",
   "theme": "Light",
   "locale": "en-US",
   "density": 420,
@@ -42,8 +42,9 @@
       "height": 2400,
       "format": "PNG",
       "mode": "RGB",
-      "sha256": "fde6251893d3c47507269a65422d78ded3629cef4b1c8f12d2af44eef0dc083a",
-      "capture_date": "2026-10-26"
+      "sha256": "b11c025c64a526735efaed83627a62a475fa0cba7b159dfb72c6251acf3bdc87",
+      "capture_date": "2026-12-17",
+      "capture_note": "Production Subscription UI rendered on the emulator with deterministic example subscriptions and metadata (traffic usage, expiry, announcement, website/support links)."
     }
   ],
   "aspect_ratio": "9:20",

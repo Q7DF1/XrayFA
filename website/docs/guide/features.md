@@ -4,7 +4,7 @@ XrayFA pairs the power of **Xray-core** with a clean, native-feeling **Compose M
 
 ## Core Capabilities
 
-- **Profiles & Subscriptions**: Import standard share links, manage multiple subscriptions with one-tap updates, and organize profiles by favorites or groups.
+- **Profiles & Subscriptions**: Manage multiple subscriptions with background updates, traffic and expiry tracking, provider notices, and custom User-Agent, organized by groups and favorites.
 - **Flexible Import Formats**: Clipboard import, QR code scanning, and complete custom Xray JSON configurations.
 - **Connection & Traffic Overview**: Home screen with offline connection map, live upload/download throughput, latency checks, and connection status.
 - **Routing & DNS Control**: Customize routing rules, DNS servers, and network options to fit your environment.
