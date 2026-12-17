@@ -1,10 +1,10 @@
-package com.android.xrayfa.shared.navigation
+package com.android.xrayfa.shared.subscription
 
 import com.android.xrayfa.network.SubscriptionFetchException
 import com.android.xrayfa.repository.SubscriptionFailure
 import com.android.xrayfa.repository.SubscriptionParseFailure
 
-internal enum class SubscriptionErrorKind { HTTP, TIMEOUT, DNS, TLS, NETWORK, PARSE, SAVE, DUPLICATE, UNKNOWN }
+enum class SubscriptionErrorKind { HTTP, TIMEOUT, DNS, TLS, NETWORK, PARSE, SAVE, DUPLICATE, UNKNOWN }
 
 internal data class SubscriptionErrorDetails(
     val kind: SubscriptionErrorKind,

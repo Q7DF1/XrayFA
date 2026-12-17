@@ -150,68 +150,94 @@ class KmpSubscriptionRepositoryTest {
     }
 
     @Test
-    fun saveNewSubscriptionWithNodes_rejectsDuplicateMarkAndRollsBackOnNodeSaveFailure() = runBlocking {
+    fun saveFetchedSubscriptionNodes_skipsWriteWhenDeletedOrUrlChangedAndPreservesUserFields() = runBlocking {
         val subDao = InMemorySubDao()
-        val failingNodeDao = FailingNodeDao(failOnReplace = true)
+        val nodeDao = FailingNodeDao(failOnReplace = false)
         val parsed = parseSubscriptionNodesWithSummary(
-            content = Base64Compat.encode("trojan://pw@hk.example.com:443?security=tls&allowInsecure=1#HK".encodeToByteArray()),
-            subscriptionId = 0,
+            content = Base64Compat.encode("trojan://pw@hk.example.com:443?security=tls#HK".encodeToByteArray()),
+            subscriptionId = 1,
             subscriptionParser = subscriptionParser,
             parserFactory = parserFactory,
         )
-        val emptyMeta = SubscriptionMeta(
+        val meta = SubscriptionMeta(
             userInfo = null,
-            profileTitle = null,
-            profileWebPageUrl = null,
+            profileTitle = "Provider",
+            profileWebPageUrl = "https://panel.example.com",
             supportUrl = null,
-            announce = null,
-            profileUpdateIntervalHours = null,
+            announce = "Notice",
+            profileUpdateIntervalHours = 12,
             routing = null,
             routingEnable = null,
             servedBy = null,
         )
 
-        // 1. If replaceSubscriptionNodes throws after addSubscription, inserted subscription is rolled back.
-        assertFailsWith<SubscriptionFailure> {
-            saveNewSubscriptionWithNodes(
-                subscription = Subscription(id = 0, mark = "DemoSub", url = "https://example.com/sub"),
-                resolvedMark = "DemoSub",
-                subscriptionMeta = emptyMeta,
-                parsedResult = parsed,
-                subscriptionDao = subDao,
-                nodeDao = failingNodeDao,
-                nodeRepository = NoopNodeRepo(),
-            )
-        }
-        assertTrue(subDao.rows.value.isEmpty())
-
-        // 2. Successful save persists subscription + nodes with assigned id.
-        val okNodeDao = FailingNodeDao(failOnReplace = false)
-        val newId = saveNewSubscriptionWithNodes(
-            subscription = Subscription(id = 0, mark = "DemoSub", url = "https://example.com/sub"),
-            resolvedMark = "DemoSub",
-            subscriptionMeta = emptyMeta,
+        // 1. Deleted subscription -> returns false and writes no orphan nodes.
+        val appliedDeleted = saveFetchedSubscriptionNodes(
+            url = "https://example.com/old",
+            subscriptionId = 1,
+            subscriptionMeta = meta,
             parsedResult = parsed,
             subscriptionDao = subDao,
-            nodeDao = okNodeDao,
+            nodeDao = nodeDao,
             nodeRepository = NoopNodeRepo(),
         )
-        assertEquals(1, subDao.rows.value.size)
-        assertEquals(newId, okNodeDao.saved.single().subscriptionId)
+        assertEquals(false, appliedDeleted)
+        assertTrue(nodeDao.saved.isEmpty())
 
-        // 3. Duplicate mark against DB throws DuplicateSubscriptionMarkException without inserting.
-        assertFailsWith<DuplicateSubscriptionMarkException> {
-            saveNewSubscriptionWithNodes(
-                subscription = Subscription(id = 0, mark = " DemoSub ", url = "https://example.com/other"),
-                resolvedMark = "DemoSub",
-                subscriptionMeta = emptyMeta,
-                parsedResult = parsed,
-                subscriptionDao = subDao,
-                nodeDao = okNodeDao,
-                nodeRepository = NoopNodeRepo(),
-            )
-        }
-        assertEquals(1, subDao.rows.value.size)
+        // 2. Subscription exists but URL changed -> returns false without overwriting.
+        val id = subDao.addSubscription(
+            SubscriptionEntity(
+                id = 0,
+                mark = "UserEditedMark",
+                url = "https://example.com/new",
+                preNodeId = 9,
+            ),
+        ).toInt()
+        val appliedStaleUrl = saveFetchedSubscriptionNodes(
+            url = "https://example.com/old",
+            subscriptionId = id,
+            subscriptionMeta = meta,
+            parsedResult = parsed,
+            subscriptionDao = subDao,
+            nodeDao = nodeDao,
+            nodeRepository = NoopNodeRepo(),
+        )
+        assertEquals(false, appliedStaleUrl)
+        assertTrue(nodeDao.saved.isEmpty())
+        assertEquals(null, subDao.rows.value.single().announce)
+
+        // 3. Matching URL -> writes nodes and updates metadata only, preserving mark/preNodeId.
+        val appliedOk = saveFetchedSubscriptionNodes(
+            url = "https://example.com/new",
+            subscriptionId = id,
+            subscriptionMeta = meta,
+            parsedResult = parsed,
+            subscriptionDao = subDao,
+            nodeDao = nodeDao,
+            nodeRepository = NoopNodeRepo(),
+        )
+        assertEquals(true, appliedOk)
+        assertEquals(1, nodeDao.saved.size)
+        val row = subDao.rows.value.single()
+        assertEquals("UserEditedMark", row.mark)
+        assertEquals(9, row.preNodeId)
+        assertEquals("Notice", row.announce)
+        assertEquals("https://panel.example.com", row.webPageUrl)
+
+        // 4. Blank body (parsedResult == null) with matching URL updates meta without touching nodes.
+        val updatedMeta = meta.copy(announce = "Updated Notice")
+        val appliedBlank = saveFetchedSubscriptionNodes(
+            url = "https://example.com/new",
+            subscriptionId = id,
+            subscriptionMeta = updatedMeta,
+            parsedResult = null,
+            subscriptionDao = subDao,
+            nodeDao = nodeDao,
+            nodeRepository = NoopNodeRepo(),
+        )
+        assertEquals(true, appliedBlank)
+        assertEquals(1, nodeDao.saved.size)
+        assertEquals("Updated Notice", subDao.rows.value.single().announce)
     }
 
     private class InMemorySubDao : SubscriptionDao {
@@ -231,6 +257,38 @@ class KmpSubscriptionRepositoryTest {
         }
         override fun selectSubscriptionById(id: Int): Flow<SubscriptionEntity?> =
             rows.map { list -> list.find { it.id == id } }
+        override suspend fun updateSubscriptionMetaIfUrlMatches(
+            id: Int,
+            expectedUrl: String,
+            uploadBytes: Long?,
+            downloadBytes: Long?,
+            totalBytes: Long?,
+            expireEpochSeconds: Long?,
+            webPageUrl: String?,
+            supportUrl: String?,
+            announce: String?,
+            updateIntervalHours: Int?,
+        ): Int {
+            var updated = 0
+            rows.value = rows.value.map { current ->
+                if (current.id == id && current.url.trim() == expectedUrl) {
+                    updated++
+                    current.copy(
+                        uploadBytes = uploadBytes,
+                        downloadBytes = downloadBytes,
+                        totalBytes = totalBytes,
+                        expireEpochSeconds = expireEpochSeconds,
+                        webPageUrl = webPageUrl,
+                        supportUrl = supportUrl,
+                        announce = announce,
+                        updateIntervalHours = updateIntervalHours,
+                    )
+                } else {
+                    current
+                }
+            }
+            return updated
+        }
     }
 
     private class FailingNodeDao(private val failOnReplace: Boolean) : NodeDao {

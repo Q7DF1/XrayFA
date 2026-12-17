@@ -30,4 +30,6 @@ data class SubscriptionUiLabels(
     val support: String = "Support",
     val announcement: String = "Announcement",
     val close: String = "Close",
+    val updating: String = "Updating…",
+    val tapToRetry: String = "Tap to retry",
 )

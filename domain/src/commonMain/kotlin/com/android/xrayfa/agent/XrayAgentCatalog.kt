@@ -4,6 +4,7 @@ import com.android.xrayfa.model.Node
 import com.android.xrayfa.model.Subscription
 import com.android.xrayfa.repository.NodeRepository
 import com.android.xrayfa.repository.SubscriptionRepository
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.flow.first
 
 /**
@@ -72,12 +73,10 @@ class XrayAgentCatalog(
                 "Subscription $subscriptionId not found",
             )
         return try {
-            val meta = subscriptionRepository.fetchAndSaveNodes(subscription.url, subscription.id)
-            val updated = subscription.withMeta(meta)
-            if (updated != subscription) {
-                subscriptionRepository.updateSubscription(updated)
-            }
+            subscriptionRepository.fetchAndSaveNodes(subscription.url, subscription.id)
             AgentActionResult.Success()
+        } catch (error: CancellationException) {
+            throw error
         } catch (error: Exception) {
             AgentActionResult.Failure(
                 AgentErrorCode.NETWORK_ERROR,

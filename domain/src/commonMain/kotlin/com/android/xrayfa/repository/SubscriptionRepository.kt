@@ -13,20 +13,14 @@ interface SubscriptionRepository {
     suspend fun deleteSubscription(subscription: Subscription)
     suspend fun updateSubscription(subscription: Subscription)
     fun getSubscriptionById(id: Int): Flow<Subscription?>
+
+    /**
+     * Fetches and parses nodes for [subscriptionId] from [url], replacing nodes and
+     * persisting response-header metadata if the subscription still exists with the same URL.
+     */
     suspend fun fetchAndSaveNodes(
         url: String,
         subscriptionId: Int,
         extraHeaders: Map<String, String> = emptyMap(),
     ): SubscriptionMeta
-
-    /**
-     * Fetches and parses [subscription]'s nodes before inserting into storage so a
-     * failed fetch/parse or duplicate mark never leaves a dirty subscription row behind.
-     * Throws [DuplicateSubscriptionMarkException] if the resolved mark collides with an
-     * existing subscription.
-     */
-    suspend fun createSubscriptionWithNodes(
-        subscription: Subscription,
-        extraHeaders: Map<String, String> = emptyMap(),
-    ): Pair<Int, SubscriptionMeta>
 }

@@ -87,15 +87,14 @@ class FakeSettingsComponent : SettingsComponent {
 
 class FakeSubscriptionComponent : SubscriptionComponent {
     override val state: Value<SubscriptionState> = MutableValue(SubscriptionState())
-    override fun isMarkDuplicate(mark: String, excludeSubscriptionId: Int): Boolean = false
     override fun openAddSheet() = Unit
     override fun openEditSheet(subscriptionId: Int) = Unit
     override fun closeSheet() = Unit
     override fun showDeleteDialog(subscription: Subscription) = Unit
     override fun dismissDeleteDialog() = Unit
     override fun confirmDelete() = Unit
-    override fun addOrUpdateSubscription(subscription: Subscription, onSuccess: (Int, Int) -> Unit) = Unit
-    override fun refreshSubscription(subscription: Subscription, onSuccess: (Int, Int) -> Unit) = Unit
+    override fun addOrUpdateSubscription(subscription: Subscription) = Unit
+    override fun refreshSubscription(subscription: Subscription) = Unit
 }
 
 fun testRootComponent(): DefaultRootComponent =

@@ -12,6 +12,7 @@ fun defaultSubscriptionComponentFactory(): SubscriptionComponentFactory =
             componentContext = componentContext,
             subscriptionRepository = koin.get(),
             nodeRepository = koin.get(),
+            subscriptionSyncManager = koin.get(),
             logger = koin.get(),
         )
     }

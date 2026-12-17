@@ -3,6 +3,8 @@ package com.android.xrayfa.shared.navigation
 import com.android.xrayfa.network.SubscriptionFetchException
 import com.android.xrayfa.repository.SubscriptionFailure
 import com.android.xrayfa.repository.SubscriptionParseFailure
+import com.android.xrayfa.shared.subscription.SubscriptionErrorKind
+import com.android.xrayfa.shared.subscription.subscriptionErrorDetails
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

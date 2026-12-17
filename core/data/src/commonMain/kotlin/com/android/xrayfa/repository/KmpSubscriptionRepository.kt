@@ -2,8 +2,8 @@ package com.android.xrayfa.repository
 
 import com.android.xrayfa.common.utils.ShareLinkCleaner
 import com.android.xrayfa.database.dao.NodeDao
-import com.android.xrayfa.datastore.SettingsRepository
 import com.android.xrayfa.database.dao.SubscriptionDao
+import com.android.xrayfa.datastore.SettingsRepository
 import com.android.xrayfa.dto.ParseLinkInput
 import com.android.xrayfa.dto.ParsedNode
 import com.android.xrayfa.dto.toDomain
@@ -15,11 +15,10 @@ import com.android.xrayfa.parser.ParserFactory
 import com.android.xrayfa.parser.SubscriptionParser
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 
 private const val XHWID = "x-hwid"
 private const val USER_AGENT = "User-Agent"
@@ -43,8 +42,8 @@ class KmpSubscriptionRepository(
     }
 
     override suspend fun deleteSubscription(subscription: Subscription) {
-        nodeRepository.deleteLinkBySubscriptionId(subscription.id)
         subscriptionDao.deleteSubscription(subscription.toEntity())
+        nodeRepository.deleteLinkBySubscriptionId(subscription.id)
     }
 
     override suspend fun updateSubscription(subscription: Subscription) {
@@ -65,49 +64,16 @@ class KmpSubscriptionRepository(
             subscriptionId = subscriptionId,
             extraHeaders = extraHeaders,
         )
-        if (parsedResult == null) {
-            subscriptionStep(SubscriptionFailure.Stage.SAVE) {
-                persistSubscriptionMeta(subscriptionId, subscriptionMeta)
-            }
-            return subscriptionMeta
-        }
-
-        subscriptionStep(SubscriptionFailure.Stage.SAVE) {
-            if (subscriptionId > 0) {
-                nodeRepository.deleteLinkBySubscriptionId(0)
-            }
-            nodeDao.replaceSubscriptionNodes(subscriptionId, parsedResult.nodes.map { it.toEntity() })
-            persistSubscriptionMeta(subscriptionId, subscriptionMeta)
-        }
-        return subscriptionMeta.copy(
-            strippedAllowInsecureCount = parsedResult.strippedAllowInsecureCount,
-        )
-    }
-
-    override suspend fun createSubscriptionWithNodes(
-        subscription: Subscription,
-        extraHeaders: Map<String, String>,
-    ): Pair<Int, SubscriptionMeta> {
-        val initialMark = subscription.mark.trim()
-        if (initialMark.isNotEmpty() && hasDuplicateMark(subscriptionDao, initialMark)) {
-            throw DuplicateSubscriptionMarkException()
-        }
-        val (subscriptionMeta, parsedResult) = fetchAndParseSubscription(
-            url = subscription.url,
-            subscriptionId = 0,
-            extraHeaders = extraHeaders,
-        )
-        val resolvedMark = initialMark.ifEmpty { subscriptionMeta.profileTitle?.trim().orEmpty() }
-        val newId = saveNewSubscriptionWithNodes(
-            subscription = subscription,
-            resolvedMark = resolvedMark,
+        saveFetchedSubscriptionNodes(
+            url = url,
+            subscriptionId = subscriptionId,
             subscriptionMeta = subscriptionMeta,
             parsedResult = parsedResult,
             subscriptionDao = subscriptionDao,
             nodeDao = nodeDao,
             nodeRepository = nodeRepository,
         )
-        return newId to subscriptionMeta.copy(
+        return subscriptionMeta.copy(
             strippedAllowInsecureCount = parsedResult?.strippedAllowInsecureCount ?: 0,
         )
     }
@@ -149,18 +115,6 @@ class KmpSubscriptionRepository(
             }
         }
         return subscriptionMeta to parsedResult
-    }
-
-    private suspend fun persistSubscriptionMeta(
-        subscriptionId: Int,
-        meta: SubscriptionMeta,
-    ) {
-        if (subscriptionId <= 0) return
-        val existing = subscriptionDao.selectSubscriptionById(subscriptionId).first()?.toDomain() ?: return
-        val updated = existing.withMeta(meta)
-        if (updated != existing) {
-            subscriptionDao.updateSubscription(updated.toEntity())
-        }
     }
 }
 
@@ -251,57 +205,52 @@ internal suspend fun parseSubscriptionNodesWithSummary(
     )
 }
 
-internal suspend fun hasDuplicateMark(
-    subscriptionDao: SubscriptionDao,
-    mark: String,
-    excludeId: Int = 0,
-): Boolean {
-    val trimmed = mark.trim()
-    if (trimmed.isEmpty()) return false
-    return subscriptionDao.getALLSubscriptions().first().any { entity ->
-        entity.id != excludeId && entity.mark.trim() == trimmed
-    }
-}
-
-internal suspend fun saveNewSubscriptionWithNodes(
-    subscription: Subscription,
-    resolvedMark: String,
+internal suspend fun saveFetchedSubscriptionNodes(
+    url: String,
+    subscriptionId: Int,
     subscriptionMeta: SubscriptionMeta,
     parsedResult: ParsedSubscriptionNodes?,
     subscriptionDao: SubscriptionDao,
     nodeDao: NodeDao,
     nodeRepository: NodeRepository,
-): Int {
-    if (resolvedMark.isNotEmpty() && hasDuplicateMark(subscriptionDao, resolvedMark)) {
-        throw DuplicateSubscriptionMarkException()
-    }
-    val toInsert = subscription
-        .copy(id = 0, mark = resolvedMark)
-        .withMeta(subscriptionMeta)
-
+): Boolean {
+    val trimmedUrl = url.trim()
     return subscriptionStep(SubscriptionFailure.Stage.SAVE) {
-        val insertedId = subscriptionDao.addSubscription(toInsert.toEntity()).toInt()
-        try {
-            if (parsedResult != null) {
-                if (insertedId > 0) {
-                    nodeRepository.deleteLinkBySubscriptionId(0)
-                }
-                nodeDao.replaceSubscriptionNodes(
-                    insertedId,
-                    parsedResult.nodes.map { it.copy(subscriptionId = insertedId).toEntity() },
-                )
+        if (subscriptionId > 0) {
+            val latest = subscriptionDao.selectSubscriptionById(subscriptionId).first()?.toDomain()
+            if (latest == null || latest.url.trim() != trimmedUrl) {
+                return@subscriptionStep false
             }
-            insertedId
-        } catch (e: Throwable) {
-            if (insertedId > 0) {
-                withContext(NonCancellable) {
-                    runCatching {
-                        subscriptionDao.deleteSubscription(toInsert.copy(id = insertedId).toEntity())
-                    }
-                }
-            }
-            throw e
         }
+        if (parsedResult != null) {
+            if (subscriptionId > 0) {
+                nodeRepository.deleteLinkBySubscriptionId(0)
+            }
+            nodeDao.replaceSubscriptionNodes(subscriptionId, parsedResult.nodes.map { it.toEntity() })
+        }
+        if (subscriptionId > 0) {
+            val updatedRows = subscriptionDao.updateSubscriptionMetaIfUrlMatches(
+                id = subscriptionId,
+                expectedUrl = trimmedUrl,
+                uploadBytes = subscriptionMeta.userInfo?.upload,
+                downloadBytes = subscriptionMeta.userInfo?.download,
+                totalBytes = subscriptionMeta.userInfo?.total,
+                expireEpochSeconds = subscriptionMeta.userInfo?.expire,
+                webPageUrl = subscriptionMeta.profileWebPageUrl?.trim()?.takeIf { it.isNotEmpty() },
+                supportUrl = subscriptionMeta.supportUrl?.trim()?.takeIf { it.isNotEmpty() },
+                announce = subscriptionMeta.announce?.trim()?.takeIf { it.isNotEmpty() },
+                updateIntervalHours = subscriptionMeta.profileUpdateIntervalHours,
+            )
+            if (updatedRows == 0 && parsedResult != null) {
+                // Row disappeared or URL changed during node replacement; clean up if deleted.
+                val stillExists = subscriptionDao.selectSubscriptionById(subscriptionId).first()
+                if (stillExists == null) {
+                    nodeRepository.deleteLinkBySubscriptionId(subscriptionId)
+                }
+                return@subscriptionStep false
+            }
+        }
+        true
     }
 }
 

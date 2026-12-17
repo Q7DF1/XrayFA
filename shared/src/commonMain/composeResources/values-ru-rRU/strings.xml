@@ -326,6 +326,10 @@
     <string name="subscription_error_save">Не удалось сохранить узлы подписки</string>
     <string name="subscription_error_duplicate">Имя подписки уже существует</string>
     <string name="subscription_error_unknown">Неизвестная ошибка</string>
+    <string name="subscription_updating">Обновление…</string>
+    <string name="subscription_updated_notice">Подписка «%1$s» обновлена</string>
+    <string name="subscription_failed_notice">Ошибка «%1$s»: %2$s</string>
+    <string name="subscription_tap_to_retry">Нажмите, чтобы повторить</string>
     <string name="bypass_russia">Напрямую в Россию</string>
     <string name="bypass_russia_desc">Российские домены и IP напрямую.</string>
     <string name="russia_routing_recommendation_title">Включить прямое подключение к России?</string>

@@ -25,4 +25,31 @@ interface SubscriptionDao {
 
     @Query("SELECT * FROM subscription WHERE id = :id")
     fun selectSubscriptionById(id: Int): Flow<SubscriptionEntity?>
+
+    @Query(
+        """
+        UPDATE Subscription
+        SET uploadBytes = :uploadBytes,
+            downloadBytes = :downloadBytes,
+            totalBytes = :totalBytes,
+            expireEpochSeconds = :expireEpochSeconds,
+            webPageUrl = :webPageUrl,
+            supportUrl = :supportUrl,
+            announce = :announce,
+            updateIntervalHours = :updateIntervalHours
+        WHERE id = :id AND TRIM(url) = :expectedUrl
+        """,
+    )
+    suspend fun updateSubscriptionMetaIfUrlMatches(
+        id: Int,
+        expectedUrl: String,
+        uploadBytes: Long?,
+        downloadBytes: Long?,
+        totalBytes: Long?,
+        expireEpochSeconds: Long?,
+        webPageUrl: String?,
+        supportUrl: String?,
+        announce: String?,
+        updateIntervalHours: Int?,
+    ): Int
 }

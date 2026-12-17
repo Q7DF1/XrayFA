@@ -327,6 +327,10 @@
     <string name="subscription_error_save">구독 노드를 저장할 수 없습니다</string>
     <string name="subscription_error_duplicate">구독 이름이 이미 존재합니다</string>
     <string name="subscription_error_unknown">알 수 없는 오류</string>
+    <string name="subscription_updating">업데이트 중…</string>
+    <string name="subscription_updated_notice">%1$s 구독이 업데이트되었습니다</string>
+    <string name="subscription_failed_notice">%1$s 구독 실패: %2$s</string>
+    <string name="subscription_tap_to_retry">다시 시도하려면 탭하세요</string>
     <string name="bypass_russia">러시아 직접 연결</string>
     <string name="bypass_russia_desc">러시아 도메인과 IP에 직접 연결합니다.</string>
     <string name="russia_routing_recommendation_title">러시아 직접 연결을 활성화할까요?</string>

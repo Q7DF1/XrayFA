@@ -322,6 +322,10 @@
     <string name="subscription_error_save">無法儲存訂閱節點</string>
     <string name="subscription_error_duplicate">訂閱名稱已存在</string>
     <string name="subscription_error_unknown">發生未預期的錯誤</string>
+    <string name="subscription_updating">更新中…</string>
+    <string name="subscription_updated_notice">「%1$s」訂閱已更新</string>
+    <string name="subscription_failed_notice">「%1$s」訂閱失敗：%2$s</string>
+    <string name="subscription_tap_to_retry">點按重試</string>
     <string name="bypass_russia">繞過俄羅斯</string>
     <string name="bypass_russia_desc">俄羅斯的網域與 IP 位址會直接連線。</string>
     <string name="russia_routing_recommendation_title">要啟用俄羅斯直連嗎？</string>
