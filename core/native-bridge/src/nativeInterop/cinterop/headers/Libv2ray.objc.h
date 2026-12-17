@@ -34,8 +34,14 @@
 Sets up the console log handler and associates it with the provided callback handler
  */
 - (nullable instancetype)init:(id<Libv2rayCoreCallbackHandler> _Nullable)s;
-@property (nonatomic) id<Libv2rayCoreCallbackHandler> _Nullable callbackHandler;
-@property (nonatomic) BOOL isRunning;
+/**
+ * GetCallbackHandler returns the handler for future lifecycle notifications.
+ */
+- (id<Libv2rayCoreCallbackHandler> _Nullable)getCallbackHandler;
+/**
+ * GetIsRunning reports whether the controller has a started core.
+ */
+- (BOOL)getIsRunning;
 /**
  * MeasureDelay measures network latency to a specified URL through the current core instance
 Uses a 12-second timeout context and returns the round-trip time in milliseconds
@@ -49,20 +55,21 @@ Returns an empty string if the stats manager is not initialized or no counters e
  */
 - (NSString* _Nonnull)queryAllOutboundTrafficStats;
 /**
- * QueryStats retrieves and resets traffic statistics for a specific outbound tag and direction
-Returns the accumulated traffic value and resets the counter to zero
-Returns 0 if the stats manager is not initialized or the counter doesn't exist
+ * SetCallbackHandler replaces the handler for future lifecycle notifications.
  */
-- (int64_t)queryStats:(NSString* _Nullable)tag direct:(NSString* _Nullable)direct;
+- (void)setCallbackHandler:(id<Libv2rayCoreCallbackHandler> _Nullable)callback;
 /**
- * StartLoop initializes and starts the core processing loop
-Thread-safe method that configures and runs the Xray core with the provided configuration
-Returns immediately if the core is already running
+ * SetIsRunning retains the existing Java binding and has no effect.
+
+Deprecated: Use StartLoop and StopLoop to change the running state.
+ */
+- (void)setIsRunning:(BOOL)p0;
+/**
+ * StartLoop starts the core unless it is already running.
  */
 - (BOOL)startLoop:(NSString* _Nullable)configContent tunFd:(int32_t)tunFd error:(NSError* _Nullable* _Nullable)error;
 /**
- * StopLoop safely stops the core processing loop and releases resources
-Thread-safe method that shuts down the core instance and triggers necessary callbacks
+ * StopLoop shuts down the core and releases its resources.
  */
 - (BOOL)stopLoop:(NSError* _Nullable* _Nullable)error;
 @end

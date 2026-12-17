@@ -22,3 +22,9 @@ data class Node(
     // null uses the default (subscription for ordinary nodes); -1 disables it; positive IDs select a hop.
     val preNodeId: Int? = null,
 )
+
+const val SSR_PROTOCOL_PREFIX = "ssr"
+
+/** Protocols parsed only to preserve display metadata (e.g. subscription info nodes) and not runnable by Xray-core. */
+val Node.isUnsupportedProtocol: Boolean
+    get() = protocolPrefix.equals(SSR_PROTOCOL_PREFIX, ignoreCase = true)

@@ -33,6 +33,7 @@ fun SharedSettingsEditDialog(
     confirmText: String,
     dismissText: String,
     isNumeric: Boolean = false,
+    placeholder: String? = null,
     validator: (String) -> String? = { null },
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
@@ -80,6 +81,9 @@ fun SharedSettingsEditDialog(
                         Modifier
                             .fillMaxWidth()
                             .focusRequester(focusRequester),
+                    placeholder = placeholder?.let { hint ->
+                        { Text(text = hint) }
+                    },
                     isError = error != null,
                     singleLine = true,
                     keyboardOptions =

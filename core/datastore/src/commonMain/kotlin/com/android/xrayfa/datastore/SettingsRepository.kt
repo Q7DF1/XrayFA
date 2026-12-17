@@ -46,7 +46,7 @@ data class SettingsState(
     val xrayCoreVersion: String = "unknown",
     val version: String = "1.0.0",
     val geoLiteInstall: Boolean = false,
-    val liveUpdateNotification: Boolean = false,
+    val liveUpdateNotification: Boolean = true,
     val bootAutoStart: Boolean = false,
     val hexTunEnable: Boolean = true,
     val hideFromRecents: Boolean = false,
@@ -55,6 +55,7 @@ data class SettingsState(
     val routingMode: Int = RoutingMode.ROUTE.code,
     val hwid: String = "",
     val sendHwid: Boolean = true,
+    val subscriptionUserAgent: String = "",
     val allowedPackages: List<String> = emptyList(),
     val agentFunctionsEnabled: Boolean = false,
     val homeScreenWidgetsEnabled: Boolean = false,
@@ -91,6 +92,7 @@ object SettingsKeys {
     val ROUTING_MODE = intPreferencesKey("routing_mode")
     val HWID = stringPreferencesKey("hwid")
     val SEND_HWID = booleanPreferencesKey("send_hwid")
+    val SUBSCRIPTION_USER_AGENT = stringPreferencesKey("subscription_user_agent")
     /** Disk key locked; default missing → false (Agent master switch). */
     val AGENT_FUNCTIONS_ENABLED = booleanPreferencesKey("agent_functions_enabled")
     /** Widgets are opt-in when no preference has been saved. */
@@ -143,7 +145,7 @@ class SettingsRepository(
             version = prefs[SettingsKeys.VERSION] ?: "1.0.0",
             xrayCoreVersion = prefs[SettingsKeys.XRAY_CORE_VERSION] ?: "unknown",
             geoLiteInstall = prefs[SettingsKeys.GEO_LITE_INSTALL] == true,
-            liveUpdateNotification = prefs[SettingsKeys.LIVE_UPDATE_NOTIFICATION] == true,
+            liveUpdateNotification = prefs[SettingsKeys.LIVE_UPDATE_NOTIFICATION] ?: true,
             bootAutoStart = prefs[SettingsKeys.BOOT_AUTO_START] == true,
             hexTunEnable = prefs[SettingsKeys.HEX_TUN_ENABLE] ?: true,
             hideFromRecents = prefs[SettingsKeys.HIDE_FROM_RECENTS] == true,
@@ -152,6 +154,7 @@ class SettingsRepository(
             routingMode = prefs[SettingsKeys.ROUTING_MODE] ?: RoutingMode.ROUTE.code,
             hwid = prefs[SettingsKeys.HWID] ?: "",
             sendHwid = prefs[SettingsKeys.SEND_HWID] ?: true,
+            subscriptionUserAgent = prefs[SettingsKeys.SUBSCRIPTION_USER_AGENT] ?: "",
             agentFunctionsEnabled = prefs[SettingsKeys.AGENT_FUNCTIONS_ENABLED] == true,
             homeScreenWidgetsEnabled = prefs[SettingsKeys.HOME_SCREEN_WIDGETS_ENABLED] ?: false,
             connectMapEnabled = prefs[SettingsKeys.CONNECT_MAP_ENABLED] ?: false,
@@ -399,6 +402,13 @@ class SettingsRepository(
     suspend fun setAgentFunctionsEnabled(enable: Boolean) {
         dataStore.edit {
             it[SettingsKeys.AGENT_FUNCTIONS_ENABLED] = enable
+        }
+    }
+
+    suspend fun setSubscriptionUserAgent(userAgent: String) {
+        val sanitized = userAgent.replace("\r", "").replace("\n", "").trim()
+        dataStore.edit {
+            it[SettingsKeys.SUBSCRIPTION_USER_AGENT] = sanitized
         }
     }
 

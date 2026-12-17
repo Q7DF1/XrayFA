@@ -58,6 +58,8 @@ val appCoreDiModule: Module = module {
     single { AppInfoRepository(androidContext()) }
     single {
         NotificationHelper(
+            core = get(),
+            startupStateStore = get(),
             settingsRepository = get(),
             backgroundScope = get(named(KoinQualifiers.BACKGROUND_SCOPE)),
             context = androidContext(),

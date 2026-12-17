@@ -11,6 +11,7 @@ import com.android.xrayfa.common.core.homeDelayTestEnabled
 import com.android.xrayfa.datastore.SettingsRepository
 import com.android.xrayfa.parser.ParserFactory
 import com.android.xrayfa.model.isJsonConfig
+import com.android.xrayfa.model.isUnsupportedProtocol
 import com.android.xrayfa.repository.NodeRepository
 import com.android.xrayfa.shared.vpn.EmptyTrafficStatsSource
 import com.android.xrayfa.shared.vpn.TrafficStatsSource
@@ -179,7 +180,7 @@ class DefaultHomeComponent(
 
     override fun onTestDelay() {
         val snapshot = _state.value
-        if (snapshot.selectedNode?.isJsonConfig == true) return
+        if (snapshot.selectedNode?.isJsonConfig == true || snapshot.selectedNode?.isUnsupportedProtocol == true) return
         if (!homeDelayTestEnabled(snapshot.isConnected, snapshot.testing)) return
         scope.launch {
             _state.update { it.copy(testing = true, delayMs = DelayMeasurement.TESTING_SENTINEL) }

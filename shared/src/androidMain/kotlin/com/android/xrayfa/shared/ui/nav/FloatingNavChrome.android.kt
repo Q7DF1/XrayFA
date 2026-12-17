@@ -7,47 +7,54 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.android.xrayfa.shared.ui.transitions.XrayMotion
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.drawBackdrop
-import com.kyant.backdrop.isRuntimeShaderSupported
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
+import com.kyant.backdrop.highlight.Highlight
+import com.kyant.backdrop.isRuntimeShaderSupported
 import com.kyant.shapes.Capsule
+import kotlin.math.roundToInt
 
 /** Backdrop sampled from `ChildPages`. Android only; `null` falls back to a solid surface. */
 val LocalFloatingNavBackdrop = staticCompositionLocalOf<Backdrop?> { null }
@@ -101,6 +108,7 @@ actual fun FloatingNavChrome(
     onIndexSettled: (Int) -> Unit,
     tabsCount: Int,
     nativeItems: List<FloatingNavItem>,
+    pagerProgress: Float?,
     modifier: Modifier,
     content: @Composable () -> Unit,
 ) {
@@ -116,21 +124,25 @@ actual fun FloatingNavChrome(
         ) {
             BoxWithConstraints(Modifier.padding(6.dp)) {
                 val itemWidth = maxWidth / tabsCount.coerceAtLeast(1)
-                val selection by animateFloatAsState(
+                val animatedSelection by animateFloatAsState(
                     targetValue = selectedIndex.toFloat(),
                     animationSpec = spring(dampingRatio = 1f, stiffness = 450f),
                     label = "navigationSelection",
                 )
+                val selection = pagerProgress ?: animatedSelection
                 Box(
-                    Modifier.offset(x = itemWidth * selection)
-                        .width(itemWidth).fillMaxHeight()
-                        .background(colors.onSurface.copy(alpha = 0.07f), CircleShape),
+                    Modifier
+                        .offset { IntOffset((itemWidth.toPx() * selection).roundToInt(), 0) }
+                        .width(itemWidth)
+                        .fillMaxHeight()
+                        .background(colors.primary.copy(alpha = 0.12f), CircleShape),
                 )
                 Row(Modifier.fillMaxWidth().selectableGroup()) {
                     nativeItems.forEachIndexed { index, item ->
                         val selected = index == selectedIndex
                         val contentColor by animateColorAsState(
-                            if (selected) colors.onSurface else colors.onSurfaceVariant,
+                            targetValue = if (selected) colors.primary else colors.onSurfaceVariant,
+                            animationSpec = spring(dampingRatio = 1f, stiffness = 1600f),
                             label = "navigationContent",
                         )
                         Column(
@@ -164,6 +176,7 @@ actual fun FloatingNavChrome(
             onIndexSettled = onIndexSettled,
             tabsCount = tabsCount,
             backdrop = backdrop,
+            pagerProgress = pagerProgress,
             modifier = modifier,
         ) {
             content()
@@ -193,24 +206,50 @@ actual fun FloatingNavSearchChrome(
         }
         return
     }
-    val glassModifier = run {
-        val containerColor = liquidNavContainerColor(isLiquidNavLightTheme())
-        modifier.drawBackdrop(
-            backdrop = backdrop,
-            shape = { Capsule() },
-            effects = {
-                vibrancy()
-                blur(8f.dp.toPx())
-                lens(24f.dp.toPx(), 24f.dp.toPx())
-            },
-            onDrawSurface = { drawRect(containerColor) },
-        )
-    }
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) 0.92f else 1f,
+        animationSpec = XrayMotion.SpatialFloat,
+        label = "floatingNavActionScale",
+    )
+    val pressOverlay by animateFloatAsState(
+        targetValue = if (pressed) 0.14f else 0f,
+        animationSpec = XrayMotion.EffectsFloat,
+        label = "floatingNavActionOverlay",
+    )
+    val isLightTheme = isLiquidNavLightTheme()
+    val containerColor = liquidNavContainerColor(isLightTheme)
+    val glassModifier =
+        modifier
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
+            .drawBackdrop(
+                backdrop = backdrop,
+                shape = { Capsule() },
+                effects = {
+                    vibrancy()
+                    blur(8f.dp.toPx())
+                    lens(24f.dp.toPx(), 24f.dp.toPx())
+                },
+                highlight = { Highlight.Default.copy(alpha = 0.35f + pressOverlay * 3f) },
+                onDrawSurface = {
+                    drawRect(containerColor)
+                    if (pressOverlay > 0f) {
+                        drawRect(
+                            if (isLightTheme) Color.Black.copy(alpha = pressOverlay)
+                            else Color.White.copy(alpha = pressOverlay),
+                        )
+                    }
+                },
+            )
     Box(
         glassModifier
             .clip(CircleShape)
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = interactionSource,
                 indication = null,
                 role = Role.Button,
                 onClick = onClick,

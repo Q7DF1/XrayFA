@@ -363,4 +363,21 @@
     <string name="xdrive_limits">XDRIVE는 현재 오프라인 지연 테스트와 앱 프록시 체인을 지원하지 않습니다.</string>
     <string name="xdrive_setup_required">연결 전에 노드를 편집하여 XDRIVE 저장소 설정을 완료하세요.</string>
     <string name="xdrive_pending">vless · xdrive · 설정 필요</string>
+    <string name="share_qr_expand">탭하여 QR 코드 확대</string>
+    <string name="share_qr_preview">공유 QR 코드</string>
+    <string name="share_qr_close">QR 코드 미리보기 닫기</string>
+    <string name="subscription_traffic_unlimited">무제한</string>
+    <string name="subscription_used_prefix">사용</string>
+    <string name="subscription_expire_prefix">만료</string>
+    <string name="subscription_expired">만료됨</string>
+    <string name="subscription_no_expiry">무기한</string>
+    <string name="subscription_website">웹사이트</string>
+    <string name="subscription_support">지원</string>
+    <string name="subscription_announcement">공지</string>
+    <string name="subscription_user_agent_title">User-Agent</string>
+    <string name="subscription_user_agent_default">기본값 (xrayFA)</string>
+    <string name="subscription_user_agent_placeholder">비워 두면 기본값 사용 (xrayFA)</string>
+    <string name="allow_insecure_stripped_title">안전하지 않은 TLS 매개변수 무시됨</string>
+    <string name="allow_insecure_stripped_message">가져온 %1$d개의 노드에 allowInsecure 매개변수가 포함되어 있었습니다. Xray-core는 더 이상 인증서 검증 건너뛰기를 지원하지 않으므로 해당 매개변수를 제거하고 표준 TLS 검증으로 실행합니다. 연결에 실패하면 제공업체에 유효한 인증서를 문의하세요.</string>
+    <string name="allow_insecure_stripped_ack">확인</string>
 </resources>

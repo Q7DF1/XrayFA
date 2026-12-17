@@ -143,7 +143,7 @@ internal object ProxyLinkUtils {
 
     private fun tryBase64Decode(value: String): String {
         return try {
-            Base64Compat.decode(value).decodeToString()
+            Base64Compat.decodeFlexible(value).decodeToString()
         } catch (e: Exception) {
             value
         }

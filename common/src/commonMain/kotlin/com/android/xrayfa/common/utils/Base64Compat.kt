@@ -22,6 +22,24 @@ object Base64Compat {
     /** Equivalent to java.util.Base64.getDecoder().decode(String). */
     fun decode(value: String): ByteArray = javaCompatDecoder.decode(value)
 
+    /**
+     * Decodes standard or URL-safe Base64 (RFC 4648 §4/§5), tolerating missing padding
+     * and ignoring whitespace/line breaks commonly present in subscription payloads.
+     */
+    fun decodeFlexible(value: String): ByteArray {
+        val normalized = buildString(value.length) {
+            for (ch in value) {
+                when (ch) {
+                    ' ', '\n', '\r', '\t' -> continue
+                    '-' -> append('+')
+                    '_' -> append('/')
+                    else -> append(ch)
+                }
+            }
+        }
+        return javaCompatDecoder.decode(normalized)
+    }
+
     /** Equivalent to java.util.Base64.getEncoder().encodeToString(ByteArray) (standard alphabet, padded). */
     fun encode(value: ByteArray): String = Base64.Default.encode(value)
 

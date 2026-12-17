@@ -39,10 +39,12 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.android.xrayfa.shared.ui.theme.AppRadius
 import androidx.compose.ui.unit.sp
 import com.android.xrayfa.model.Node
 import com.android.xrayfa.model.isJsonConfig
 import com.android.xrayfa.model.isManagedXDrive
+import com.android.xrayfa.model.isUnsupportedProtocol
 import com.android.xrayfa.shared.resources.*
 import org.jetbrains.compose.resources.stringResource
 import com.android.xrayfa.model.protocol.protocolPrefixMap
@@ -72,7 +74,7 @@ fun HomeSelectedNodeCard(
                     Modifier
                         .size(40.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.secondaryContainer),
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                 contentAlignment = Alignment.Center,
             ) {
                 if (countryEmoji.isNotEmpty()) {
@@ -81,7 +83,7 @@ fun HomeSelectedNodeCard(
                     Icon(
                         imageVector = Icons.Outlined.Dns,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),
                     )
                 }
@@ -105,13 +107,16 @@ fun HomeSelectedNodeCard(
                 ) {
                     Text(
                         text =
-                            if (node.isManagedXDrive) "vless · xdrive" else if (node.isJsonConfig) stringResource(Res.string.json_config_title) else protocolPrefixMap[node.protocolPrefix]?.protocolType
+                            if (node.isManagedXDrive) "vless · xdrive"
+                            else if (node.isJsonConfig) stringResource(Res.string.json_config_title)
+                            else if (node.isUnsupportedProtocol) "${node.protocolPrefix} · unsupported"
+                            else protocolPrefixMap[node.protocolPrefix]?.protocolType
                                 ?: unknownProtocolLabel,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(Modifier.width(8.dp))
-                    if (!node.isJsonConfig) HomeDelayChip(
+                    if (!node.isJsonConfig && !node.isUnsupportedProtocol) HomeDelayChip(
                         delayMs = delayMs,
                         isTesting = testing,
                     )
@@ -200,13 +205,13 @@ fun HomeEmptyNodeCard(
         ) {
             Box(
                 Modifier.size(32.dp).clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.secondaryContainer),
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     Icons.Outlined.Dns,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(18.dp),
                 )
             }
@@ -233,13 +238,13 @@ fun HomeEmptyNodeCard(
                     Modifier
                         .size(48.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.secondaryContainer),
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Dns,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(24.dp),
                 )
             }
@@ -253,7 +258,7 @@ fun HomeEmptyNodeCard(
     if (framed) {
         ElevatedCard(
             modifier = modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(24.dp),
+            shape = AppRadius.shapeLarge,
             colors =
                 CardDefaults.elevatedCardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -296,7 +301,7 @@ private fun HomeDelayChip(
                 .then(
                     if (visible) {
                         Modifier
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(AppRadius.shapeMedium)
                             .background(delayColor.copy(alpha = 0.12f))
                             .padding(horizontal = 6.dp)
                     } else {

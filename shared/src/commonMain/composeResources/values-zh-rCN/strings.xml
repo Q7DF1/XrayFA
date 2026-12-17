@@ -374,4 +374,27 @@
     <string name="node_pre_unavailable">节点已失效</string>
     <string name="node_pre_hint">单独设置优先于订阅设置。支持一个普通前置节点；XDRIVE 的存储请求也会经过此前置。</string>
     <string name="node_pre_error">前置节点已失效或形成了不支持的代理链，请重新选择，或取消前置节点自身的前置设置。</string>
+    <string name="share_qr_expand">点击放大二维码</string>
+    <string name="share_qr_preview">分享二维码</string>
+    <string name="share_qr_close">关闭二维码预览</string>
+    <string name="node_actions">节点操作</string>
+    <string name="home_connect_action">连接网络</string>
+    <string name="home_disconnect_action">断开连接</string>
+    <string name="home_connecting_action">正在连接…</string>
+    <string name="home_disconnecting_action">正在断开…</string>
+    <string name="home_connection_ready">准备连接</string>
+    <string name="subscription_traffic_unlimited">不限流量</string>
+    <string name="subscription_used_prefix">已用</string>
+    <string name="subscription_expire_prefix">到期</string>
+    <string name="subscription_expired">已过期</string>
+    <string name="subscription_no_expiry">长期有效</string>
+    <string name="subscription_website">官网</string>
+    <string name="subscription_support">支持</string>
+    <string name="subscription_announcement">公告</string>
+    <string name="subscription_user_agent_title">User-Agent</string>
+    <string name="subscription_user_agent_default">默认 (xrayFA)</string>
+    <string name="subscription_user_agent_placeholder">留空则使用默认 (xrayFA)</string>
+    <string name="allow_insecure_stripped_title">已忽略不安全的 TLS 参数</string>
+    <string name="allow_insecure_stripped_message">导入的 %1$d 个节点包含 allowInsecure 参数。Xray-core 已不再支持跳过证书校验，已自动移除该参数并按标准 TLS 证书校验启动；如节点无法连接，请联系服务商更换有效证书。</string>
+    <string name="allow_insecure_stripped_ack">知道了</string>
 </resources>

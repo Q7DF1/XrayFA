@@ -225,6 +225,7 @@ actual fun FloatingNavChrome(
     onIndexSettled: (Int) -> Unit,
     tabsCount: Int,
     nativeItems: List<FloatingNavItem>,
+    pagerProgress: Float?,
     modifier: Modifier,
     content: @Composable () -> Unit,
 ) {
@@ -246,9 +247,15 @@ actual fun FloatingNavChrome(
     val position = remember { Animatable(selectedIndex.toFloat()) }
     var isDragging by remember { mutableStateOf(false) }
 
-    LaunchedEffect(selectedIndex, tabsCount) {
+    LaunchedEffect(pagerProgress, isDragging) {
+        if (pagerProgress != null && !isDragging) {
+            position.snapTo(pagerProgress.coerceIn(0f, (tabsCount - 1).coerceAtLeast(0).toFloat()))
+        }
+    }
+
+    LaunchedEffect(selectedIndex, tabsCount, pagerProgress == null) {
         // Follow selection changes that did not come from a drag (tab taps, restore).
-        if (!isDragging) {
+        if (pagerProgress == null && !isDragging) {
             position.animateTo(selectedIndex.toFloat(), spring())
         }
     }

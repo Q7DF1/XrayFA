@@ -20,7 +20,7 @@ class VMESSConfigParser(
 ) : AbstractConfigParser<VMESSOutboundConfigurationObject, VMESSConfig>() {
     override fun decodeProtocol(url: String): VMESSConfig {
         val cleanLink = url.removePrefix("vmess://").trim()
-        val decoded = Base64Compat.decode(cleanLink).decodeToString()
+        val decoded = Base64Compat.decodeFlexible(cleanLink).decodeToString()
         val json = decodeVmessJson(decoded)
         val uuid = json.stringOrEmpty("id")
         val tls = json.optionalString("tls") ?: ""

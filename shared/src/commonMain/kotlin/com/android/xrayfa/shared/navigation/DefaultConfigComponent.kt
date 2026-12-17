@@ -7,6 +7,7 @@ import com.android.xrayfa.common.core.configDelayTestAllEnabled
 import com.android.xrayfa.datastore.SettingsRepository
 import com.android.xrayfa.model.Node
 import com.android.xrayfa.model.isJsonConfig
+import com.android.xrayfa.model.isUnsupportedProtocol
 import com.android.xrayfa.config.JsonConfigException
 import com.android.xrayfa.shared.config.JsonConfigEditor
 import com.android.xrayfa.shared.vpn.prepareJsonVpn
@@ -14,6 +15,7 @@ import com.android.xrayfa.parser.ParserFactory
 import com.android.xrayfa.repository.NodeRepository
 import com.android.xrayfa.repository.SubscriptionRepository
 import com.android.xrayfa.shared.config.ConfigLinkImporter
+import com.android.xrayfa.shared.config.LinkImportBatchResult
 import com.android.xrayfa.shared.config.NodeEditForm
 import com.android.xrayfa.shared.config.NodeEditor
 import com.android.xrayfa.shared.config.NodeFormEditor
@@ -79,10 +81,12 @@ class DefaultConfigComponent(
                 nodeIdsCache = allNodes.mapTo(hashSetOf()) { it.id }
                 completedDelays = completedDelays.filterKeys { it in nodeIdsCache }
                 favoritesCache = favorites
+                val selectedNodeSubscriptionId = allNodes.firstOrNull { it.selected }?.subscriptionId ?: 0
                 val filters = buildFilters(subscriptions)
                 _state.update { current ->
                     current.copy(
                         subscriptions = subscriptions,
+                        selectedNodeSubscriptionId = selectedNodeSubscriptionId,
                         filters = filters,
                         selectedFilterId = selectedFilterId,
                         searchQuery = searchQuery,
@@ -158,21 +162,39 @@ class DefaultConfigComponent(
 
     override fun onImportFromLink(link: String) {
         scope.launch {
-            importShareLinks { configLinkImporter.addLink(link) }
+            importShareLinks {
+                LinkImportBatchResult(
+                    strippedAllowInsecureCount = if (configLinkImporter.addLink(link)) 1 else 0,
+                )
+            }
         }
     }
 
-    private suspend fun importShareLinks(import: suspend () -> Unit) {
+    override fun onDismissAllowInsecureNotice() {
+        _state.update { it.copy(allowInsecureStrippedCount = 0) }
+    }
+
+    private suspend fun importShareLinks(import: suspend () -> LinkImportBatchResult) {
         _state.update { it.copy(linkImportError = null) }
         try {
-            import()
+            val result = import()
+            if (result.strippedAllowInsecureCount > 0) {
+                _state.update {
+                    it.copy(allowInsecureStrippedCount = it.allowInsecureStrippedCount + result.strippedAllowInsecureCount)
+                }
+            }
+            result.error?.let { e ->
+                _state.update { it.copy(linkImportError = sanitizeLinkImportError(e)) }
+            }
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
-            // Some URI errors include the full link, including its credential.
-            val message = e.message?.takeUnless { it.contains("://") } ?: "Invalid share link"
-            _state.update { it.copy(linkImportError = message) }
+            _state.update { it.copy(linkImportError = sanitizeLinkImportError(e)) }
         }
     }
+
+    private fun sanitizeLinkImportError(error: Exception): String =
+        // Some URI errors include the full link, including its credential.
+        error.message?.takeUnless { it.contains("://") } ?: "Invalid share link"
 
     override fun onSaveNodeEdit(
         nodeId: Int,
@@ -251,7 +273,7 @@ class DefaultConfigComponent(
         if (!configDelayTestAllEnabled(_state.value.testingAll)) return
         // Set synchronously so rapid taps cannot start overlapping test batches.
         _state.update { it.copy(testingAll = true) }
-        val nodes = _state.value.nodes.filterNot { it.isJsonConfig }
+        val nodes = _state.value.nodes.filterNot { it.isJsonConfig || it.isUnsupportedProtocol }
         scope.launch {
             try {
                 val testUrl = settingsRepository.settingsFlow.first().delayTestUrl

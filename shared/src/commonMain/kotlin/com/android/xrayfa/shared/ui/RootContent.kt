@@ -1,7 +1,14 @@
 package com.android.xrayfa.shared.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,6 +17,8 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -19,24 +28,48 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.text.intl.Locale
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import com.android.xrayfa.model.Node
 import com.android.xrayfa.shared.config.NodeFormEditor
+import com.android.xrayfa.shared.navigation.ConfigComponent
+import com.android.xrayfa.shared.navigation.ConfigFilterIds
 import com.android.xrayfa.shared.navigation.RootComponent
 import com.android.xrayfa.shared.navigation.RootStackConfig
 import com.android.xrayfa.shared.navigation.RootTab
-import com.android.xrayfa.shared.resources.*
+import com.android.xrayfa.shared.platform.currentEpochSeconds
+import com.android.xrayfa.shared.subscription.resolveSubscriptionUsageRing
+import com.android.xrayfa.shared.resources.Res
+import com.android.xrayfa.shared.resources.allow_insecure_stripped_ack
+import com.android.xrayfa.shared.resources.allow_insecure_stripped_message
+import com.android.xrayfa.shared.resources.allow_insecure_stripped_title
+import com.android.xrayfa.shared.resources.config
+import com.android.xrayfa.shared.resources.home
+import com.android.xrayfa.shared.resources.menu_subscription
+import com.android.xrayfa.shared.resources.russia_routing_recommendation_accept
+import com.android.xrayfa.shared.resources.russia_routing_recommendation_decline
+import com.android.xrayfa.shared.resources.russia_routing_recommendation_message
+import com.android.xrayfa.shared.resources.russia_routing_recommendation_title
 import com.android.xrayfa.shared.ui.config.ConfigTabChromeState
 import com.android.xrayfa.shared.ui.config.ConfigUiLabels
 import com.android.xrayfa.shared.ui.config.OverlayScrollPending
@@ -64,6 +97,7 @@ import com.android.xrayfa.shared.ui.transitions.LocalStackAnimationScope
 import com.android.xrayfa.shared.ui.transitions.SettingsDetailTransitions
 import com.android.xrayfa.shared.ui.transitions.settingsDetailDestination
 import com.android.xrayfa.shared.ui.transitions.TransitionDestinations
+import com.android.xrayfa.shared.ui.transitions.XrayMotion
 import com.android.xrayfa.shared.ui.transitions.floatingNavOverlay
 import com.android.xrayfa.shared.ui.transitions.rememberDestinationShape
 import com.android.xrayfa.shared.ui.transitions.sharedContainer
@@ -76,6 +110,7 @@ import com.arkivanov.decompose.extensions.compose.pages.ChildPages
 import com.arkivanov.decompose.extensions.compose.pages.PagesScrollAnimation
 import com.arkivanov.decompose.extensions.compose.stack.animation.predictiveback.materialPredictiveBackAnimatable
 import com.arkivanov.decompose.extensions.compose.subscribeAsState
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import org.koin.mp.KoinPlatform
 
@@ -124,6 +159,12 @@ fun RootContent(
                     .filterIsInstance<RootComponent.Child.Config>()
                     .firstOrNull()
                     ?.component
+            var rootAllowInsecureStrippedCount by rememberSaveable { mutableIntStateOf(0) }
+            AllowInsecureNoticeHost(
+                configComponent = configComponent,
+                rootStrippedCount = rootAllowInsecureStrippedCount,
+                onDismissRoot = { rootAllowInsecureStrippedCount = 0 },
+            )
             if (!platformHooks.usesDecomposePredictiveBack) {
                 platformHooks.SystemBackHandler(
                     enabled = !stackIdle,
@@ -182,8 +223,11 @@ fun RootContent(
                                 component = instance.component,
                                 onBack = component::navigateBack,
                                 labels = rememberSubscriptionUiLabels(),
-                                onSubscriptionApplied = { subscriptionId ->
+                                onSubscriptionApplied = { subscriptionId, strippedAllowInsecureCount ->
                                     configComponent?.onSelectFilter(subscriptionId)
+                                    if (strippedAllowInsecureCount > 0) {
+                                        rootAllowInsecureStrippedCount += strippedAllowInsecureCount
+                                    }
                                     component.navigateBack()
                                 },
                                 onScanQr = component::openQrScanner,
@@ -216,10 +260,22 @@ fun RootContent(
                         RootComponent.StackChild.Apps ->
                             platformHooks.AppsScreen(
                                 component = component.settingsComponent,
+                                onOpenSearch = component::openAppsSearch,
                                 onBack = component::navigateBack,
                                 modifier =
                                     Modifier.settingsDetailDestination(SettingsDetailTransitions.Apps)
                                     .fillMaxSize(),
+                            )
+                        RootComponent.StackChild.AppsSearch ->
+                            platformHooks.AppsSearchScreen(
+                                component = component.settingsComponent,
+                                onBack = component::navigateBack,
+                                modifier = Modifier.sharedContainer(
+                                    destination = TransitionDestinations.APPS_SEARCH,
+                                    fixedContentSize = true,
+                                    shape = rememberDestinationShape(startCorner = 24.dp),
+                                    containerColor = MaterialTheme.colorScheme.surface,
+                                ).fillMaxSize(),
                             )
                         RootComponent.StackChild.Logcat ->
                             platformHooks.LogcatScreen(
@@ -295,6 +351,7 @@ fun RootContent(
                                 initialRemark = node?.remark,
                                 initialMuxSettings = node?.muxSettings,
                                 initialPreNodeId = node?.preNodeId,
+                                subscriptionId = node?.subscriptionId ?: ConfigFilterIds.SUB_MANUAL,
                                 nodeFormEditor = nodeFormEditor,
                                 onBack = component::navigateBack,
                                 onSave = { form ->
@@ -336,6 +393,38 @@ private fun IdleContent(
 ) {
     val pages by component.pages.subscribeAsState()
     val selectedTab = pages.items.getOrNull(pages.selectedIndex)?.configuration ?: RootTab.Home
+    var observedPagerState by remember { mutableStateOf<PagerState?>(null) }
+    // Only feed live pager progress during user-initiated page swipes; programmatic scrolls
+    // triggered by tapping or dragging the bottom nav must not pull the nav slider back.
+    var userSwipingPager by remember { mutableStateOf(false) }
+    LaunchedEffect(observedPagerState) {
+        val state = observedPagerState ?: return@LaunchedEffect
+        launch {
+            state.interactionSource.interactions.collect { interaction ->
+                if (interaction is DragInteraction.Start) {
+                    userSwipingPager = true
+                }
+            }
+        }
+        launch {
+            snapshotFlow { state.isScrollInProgress }.collect { scrolling ->
+                if (!scrolling) {
+                    userSwipingPager = false
+                }
+            }
+        }
+    }
+    val pagerProgress by remember(observedPagerState) {
+        derivedStateOf {
+            val state = observedPagerState ?: return@derivedStateOf null
+            if (userSwipingPager && state.isScrollInProgress) {
+                (state.currentPage + state.currentPageOffsetFraction)
+                    .coerceIn(0f, (state.pageCount - 1).coerceAtLeast(0).toFloat())
+            } else {
+                null
+            }
+        }
+    }
 
     ProvideFloatingNavBackdrop {
     Box(modifier = Modifier.fillMaxSize()) {
@@ -346,6 +435,19 @@ private fun IdleContent(
             pages = component.pages,
             onPageSelected = component::onPageSelected,
             scrollAnimation = PagesScrollAnimation.Default,
+            pager = { pagerModifier, pagerState, key, pageContent ->
+                SideEffect {
+                    if (observedPagerState !== pagerState) {
+                        observedPagerState = pagerState
+                    }
+                }
+                HorizontalPager(
+                    state = pagerState,
+                    modifier = pagerModifier,
+                    key = key,
+                    pageContent = pageContent,
+                )
+            },
         ) { _, child ->
             when (child) {
                 is RootComponent.Child.Home ->
@@ -385,10 +487,23 @@ private fun IdleContent(
                 ),
             )
         Box(modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
-            FloatingNavBottomFade(modifier = Modifier.align(Alignment.BottomCenter))
+            // Home reserves space for its fixed action; only scrolling Config needs a fade.
+            AnimatedVisibility(
+                visible = selectedTab == RootTab.Config,
+                enter = fadeIn(XrayMotion.EffectsFloat),
+                exit = fadeOut(XrayMotion.EffectsFloat),
+                modifier = Modifier.align(Alignment.BottomCenter),
+            ) {
+                FloatingNavBottomFade()
+            }
+            val configComponent =
+                remember(pages.items) {
+                    pages.items.firstNotNullOfOrNull { (it.instance as? RootComponent.Child.Config)?.component }
+                }
             XrayFloatingNav(
                 items = navItems,
                 selectedId = selectedTab.name,
+                pagerProgress = pagerProgress,
                 onItemSelected = { item ->
                     val tab = if (item.id == RootTab.Config.name) RootTab.Config else RootTab.Home
                     if (tab == RootTab.Config && selectedTab == RootTab.Config) {
@@ -398,24 +513,7 @@ private fun IdleContent(
                     }
                 },
                 trailingContent = {
-                    Box(
-                        modifier =
-                            Modifier
-                                .sharedContainer(
-                                    destination = TransitionDestinations.SUBSCRIPTIONS,
-                                    shape = CircleShape,
-                                    // `XrayFloatingNav` 自己的 Surface 已经画了圆形底色，
-                                    // 再叠一层会变色。
-                                    containerColor = Color.Transparent,
-                                )
-                                .fillMaxSize(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        SubscriptionIcon(
-                            contentDescription = stringResource(Res.string.menu_subscription),
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
+                    SubscriptionNavTrailingContent(configComponent = configComponent)
                 },
                 onTrailingClick = component::openSubscriptions,
                 trailingContentDescription = stringResource(Res.string.menu_subscription),
@@ -428,5 +526,130 @@ private fun IdleContent(
             )
         }
     }
+    }
+}
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+private fun SubscriptionNavTrailingContent(
+    configComponent: ConfigComponent?,
+) {
+    val configState = configComponent?.state?.subscribeAsState()?.value
+    val activeSubscription =
+        remember(configState?.selectedNodeSubscriptionId, configState?.subscriptions) {
+            val subId = configState?.selectedNodeSubscriptionId ?: 0
+            if (subId > 0) {
+                configState?.subscriptions?.firstOrNull { it.id == subId }
+            } else {
+                null
+            }
+        }
+    val now = remember(activeSubscription) { currentEpochSeconds() }
+    val ring = remember(activeSubscription, now) { resolveSubscriptionUsageRing(activeSubscription, now) }
+
+    Box(
+        modifier =
+            Modifier
+                .sharedContainer(
+                    destination = TransitionDestinations.SUBSCRIPTIONS,
+                    shape = CircleShape,
+                    // `XrayFloatingNav` 自己的 Surface 已经画了圆形底色，
+                    // 再叠一层会变色。
+                    containerColor = Color.Transparent,
+                )
+                .fillMaxSize(),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (ring != null) {
+            val targetProgress = if (ring.isExpired && ring.progress == 0f) 1f else ring.progress
+            val animatedProgress by animateFloatAsState(
+                targetValue = targetProgress,
+                label = "subscriptionUsageRingProgress",
+            )
+            val targetColor = when {
+                ring.isExpired || ring.progress >= 0.95f -> MaterialTheme.colorScheme.error
+                ring.progress >= 0.80f -> MaterialTheme.colorScheme.tertiary
+                else -> MaterialTheme.colorScheme.primary
+            }
+            val progressColor by animateColorAsState(
+                targetValue = targetColor,
+                label = "subscriptionUsageRingColor",
+            )
+            val trackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val strokeWidthPx = 2.5.dp.toPx()
+                val inset = strokeWidthPx / 2f
+                val diameter = (size.minDimension - inset * 2f).coerceAtLeast(0f)
+                val arcTopLeft = Offset(
+                    x = (size.width - diameter) / 2f,
+                    y = (size.height - diameter) / 2f,
+                )
+                val arcSize = Size(diameter, diameter)
+                val stroke = Stroke(width = strokeWidthPx, cap = StrokeCap.Round)
+                drawArc(
+                    color = trackColor,
+                    startAngle = 0f,
+                    sweepAngle = 360f,
+                    useCenter = false,
+                    topLeft = arcTopLeft,
+                    size = arcSize,
+                    style = stroke,
+                )
+                if (animatedProgress > 0f) {
+                    drawArc(
+                        color = progressColor,
+                        startAngle = -90f,
+                        sweepAngle = animatedProgress * 360f,
+                        useCenter = false,
+                        topLeft = arcTopLeft,
+                        size = arcSize,
+                        style = stroke,
+                    )
+                }
+            }
+        }
+        SubscriptionIcon(
+            contentDescription = stringResource(Res.string.menu_subscription),
+            modifier = Modifier.size(22.dp),
+        )
+    }
+}
+
+@Composable
+private fun AllowInsecureNoticeHost(
+    configComponent: ConfigComponent?,
+    rootStrippedCount: Int,
+    onDismissRoot: () -> Unit,
+) {
+    val configStrippedCount =
+        if (configComponent != null) {
+            configComponent.state.subscribeAsState().value.allowInsecureStrippedCount
+        } else {
+            0
+        }
+    val totalStrippedCount = rootStrippedCount + configStrippedCount
+    if (totalStrippedCount > 0) {
+        val dismiss = {
+            onDismissRoot()
+            configComponent?.onDismissAllowInsecureNotice()
+            Unit
+        }
+        AlertDialog(
+            onDismissRequest = dismiss,
+            title = { Text(stringResource(Res.string.allow_insecure_stripped_title)) },
+            text = {
+                Text(
+                    stringResource(
+                        Res.string.allow_insecure_stripped_message,
+                        totalStrippedCount,
+                    ),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = dismiss) {
+                    Text(stringResource(Res.string.allow_insecure_stripped_ack))
+                }
+            },
+        )
     }
 }

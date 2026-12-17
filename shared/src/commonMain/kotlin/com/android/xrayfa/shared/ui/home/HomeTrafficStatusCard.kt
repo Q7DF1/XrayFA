@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -34,6 +33,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.android.xrayfa.shared.ui.theme.AppRadius
 import kotlin.math.roundToInt
 
 @Composable
@@ -65,7 +65,10 @@ fun HomeTrafficStatusCard(
                 icon = Icons.Default.KeyboardArrowUp,
                 color = uploadAccent,
             )
-            VerticalDivider(modifier = Modifier.height(36.dp).width(1.dp))
+            VerticalDivider(
+                modifier = Modifier.height(32.dp).width(1.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+            )
             HomeTrafficSpeedItem(
                 modifier = Modifier.weight(1f),
                 label = downloadLabel,
@@ -79,7 +82,7 @@ fun HomeTrafficStatusCard(
     if (framed) {
         ElevatedCard(
             modifier = modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(24.dp),
+            shape = AppRadius.shapeLarge,
             colors =
                 CardDefaults.elevatedCardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -109,9 +112,9 @@ private fun HomeTrafficSpeedItem(
         Box(
             modifier =
                 Modifier
-                    .size(36.dp)
+                    .size(30.dp)
                     .clip(CircleShape)
-                    .background(color.copy(alpha = 0.12f)),
+                    .background(color.copy(alpha = 0.09f)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(20.dp))

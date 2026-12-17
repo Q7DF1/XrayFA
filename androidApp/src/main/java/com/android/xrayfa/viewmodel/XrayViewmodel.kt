@@ -11,6 +11,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.android.xrayfa.common.utils.ShareLinkCleaner
 import com.android.xrayfa.dto.ParseLinkInput
 import com.android.xrayfa.model.Node
 import com.android.xrayfa.model.configurationShareLink
@@ -24,7 +25,7 @@ import com.android.xrayfa.repository.NodeRepository
 import com.android.xrayfa.vpn.VpnController
 import com.android.xrayfa.vpn.isConnected
 import com.android.xrayfa.utils.BarcodeUtils
-import com.google.zxing.BarcodeFormat
+import com.android.xrayfa.utils.ShareQrMatrixEncoder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -357,15 +358,17 @@ class XrayViewmodel(
     fun addLink(link: String) {
         // pre parse
         viewModelScope.launch {
-            val protocolPrefix = link.substringBefore("://").lowercase()
+            val trimmed = link.trim()
+            val protocolPrefix = trimmed.substringBefore("://").lowercase()
             Log.i(TAG, "addLink: ${protocolPrefix}")
             if (protocolsPrefix.contains(protocolPrefix)) {
+                val sanitized = ShareLinkCleaner.stripLegacyAllowInsecure(trimmed)
                 val input = ParseLinkInput(
                     protocolPrefix = protocolPrefix,
-                    content = link,
+                    content = sanitized.url,
                     subscriptionId = SUB_MANUAL,
                 )
-                val node = parserFactory.getParser(link).preParse(input)
+                val node = parserFactory.getParser(sanitized.url).preParse(input)
                 viewModelScope.launch {
                     Log.i(TAG, "addLink: $input")
                     repository.addNode(node)
@@ -433,7 +436,11 @@ class XrayViewmodel(
             val node = repository.loadLinksById(id).first() ?: return@launch
             if (!node.canShareConfiguration || shareNodeId != id) return@launch
             shareUrl = node.configurationShareLink() ?: return@launch
-            val bitmap = BarcodeUtils.encodeBitmap(shareUrl, BarcodeFormat.QR_CODE,400,400)
+            val bitmap = withContext(Dispatchers.Default) {
+                runCatching {
+                    BarcodeUtils.createBitmap(ShareQrMatrixEncoder.encode(shareUrl))
+                }.getOrNull()
+            }
             _qrcodeBitmap.value = bitmap
         }
     }

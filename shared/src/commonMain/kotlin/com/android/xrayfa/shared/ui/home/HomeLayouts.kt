@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -19,16 +18,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.android.xrayfa.shared.ui.theme.AppRadius
 import com.android.xrayfa.common.core.homeDelayTestEnabled
 import com.android.xrayfa.model.isJsonConfig
+import com.android.xrayfa.model.isUnsupportedProtocol
 import com.android.xrayfa.model.isManagedXDrive
 import com.android.xrayfa.shared.navigation.HomeState
 import com.android.xrayfa.shared.resources.*
@@ -59,8 +57,7 @@ internal fun HomeBrandHeroLayout(
         contentAlignment = Alignment.TopCenter,
     ) {
         // Reserve most of a short viewport for information, including enlarged display settings.
-        val buttonDiameter = (maxHeight * 0.24f).coerceIn(96.dp, 160.dp)
-        val compactAction = buttonDiameter < 144.dp
+        val compactAction = maxHeight < 600.dp
         val actionBottomGap = if (compactAction) 8.dp else 16.dp
 
         Column(Modifier.widthIn(max = 480.dp).fillMaxSize().padding(horizontal = 20.dp)) {
@@ -79,7 +76,7 @@ internal fun HomeBrandHeroLayout(
                         HomeConnectionStatusLabel(
                             state.isConnected, labels.connectedLabel, labels.disconnectedLabel,
                             labels.connectedHint, labels.disconnectedHint, large = largeStatusLabel,
-                            showHint = viewportHeight >= 420.dp,
+                            showHint = false,
                         )
                     },
                     failure = state.startupFailure?.let { failure ->
@@ -103,8 +100,8 @@ internal fun HomeBrandHeroLayout(
                     isConnected = state.isConnected,
                     enabled = !state.busy && !state.startupPending,
                     onToggle = callbacks.onConnectToggle,
-                    diameter = buttonDiameter,
-                    innerDiameter = buttonDiameter * 0.76f,
+                    busy = state.busy || state.startupPending,
+                    nodeLabel = state.selectedNode?.remark,
                 )
             }
         }
@@ -184,25 +181,16 @@ private fun HomeSessionBundleCard(
     showNodeCard: Boolean,
     onTestDelay: () -> Unit,
 ) {
-    val darkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val shape = RoundedCornerShape(24.dp)
-    val fillColor = if (darkTheme) Color(0xCC151C29) else Color(0xEAFBFDFF)
-    val borderBrush =
-        Brush.linearGradient(
-            if (darkTheme) {
-                listOf(Color(0x6657D9E6), Color(0x332F78C4), Color(0x554EC5B7))
-            } else {
-                listOf(Color(0x6680CBD5), Color(0x444E83CC), Color(0x6680CFC4))
-            },
-        )
+    val colors = MaterialTheme.colorScheme
+    val shape = AppRadius.shapeLarge
 
     Column(
         modifier =
             Modifier
                 .fillMaxWidth()
                 .clip(shape)
-                .background(fillColor, shape)
-                .border(1.dp, borderBrush, shape)
+                .background(colors.surfaceContainerLow, shape)
+                .border(1.dp, colors.outlineVariant.copy(alpha = 0.55f), shape)
                 .padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
         if (state.selectedNode?.isJsonConfig == true) {
@@ -218,7 +206,10 @@ private fun HomeSessionBundleCard(
             )
         }
         if (showNodeCard) {
-            HorizontalDivider(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                color = colors.outlineVariant.copy(alpha = 0.55f),
+            )
             HomeNodeBlock(
                 state = state,
                 labels = labels,
@@ -244,7 +235,7 @@ private fun HomeNodeBlock(
             countryEmoji = node.countryISO,
             delayMs = state.delayMs,
             testing = state.testing,
-            enableTest = !node.isJsonConfig && homeDelayTestEnabled(state.isConnected, state.testing),
+            enableTest = !node.isJsonConfig && !node.isUnsupportedProtocol && homeDelayTestEnabled(state.isConnected, state.testing),
             onTest = onTestDelay,
             framed = framed,
         )

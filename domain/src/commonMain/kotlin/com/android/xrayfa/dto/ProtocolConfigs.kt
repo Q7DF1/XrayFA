@@ -66,3 +66,15 @@ data class HttpConfig(
     val username: String? = null,
     val password: String? = null,
 )
+
+data class SsrConfig(
+    val server: String,
+    val port: Int,
+    val protocol: String,
+    val method: String,
+    val obfs: String,
+    val password: String,
+    val remark: String? = null,
+    val group: String? = null,
+    val original: String,
+)

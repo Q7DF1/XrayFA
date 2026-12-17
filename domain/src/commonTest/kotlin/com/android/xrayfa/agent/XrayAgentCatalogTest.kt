@@ -6,6 +6,7 @@ import com.android.xrayfa.repository.NodeRepository
 import com.android.xrayfa.repository.SubscriptionRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
@@ -190,9 +191,26 @@ class XrayAgentCatalogTest {
     }
 
     @Test
-    fun refreshSubscription_fetchesUsingStoredUrl() = runBlocking {
+    fun refreshSubscription_fetchesUsingStoredUrlAndPersistsMeta() = runBlocking {
+        val meta = com.android.xrayfa.model.SubscriptionMeta(
+            announce = "Maintenance window",
+            profileTitle = "Work",
+            profileUpdateIntervalHours = 12,
+            profileWebPageUrl = "https://example.invalid/panel",
+            routing = null,
+            routingEnable = null,
+            supportUrl = "https://example.invalid/support",
+            servedBy = null,
+            userInfo = com.android.xrayfa.model.SubscriptionUserInfo(
+                upload = 100L,
+                download = 200L,
+                total = 1000L,
+                expire = 1_798_675_200L,
+            ),
+        )
         val subscriptions = FakeSubscriptionRepository(
             listOf(Subscription(id = 3, mark = "work", url = "https://example.invalid/sub")),
+            fetchMeta = meta,
         )
         val catalog = XrayAgentCatalog(FakeNodeRepository(), subscriptions)
 
@@ -203,6 +221,14 @@ class XrayAgentCatalogTest {
             listOf("https://example.invalid/sub" to 3),
             subscriptions.fetchCalls,
         )
+        val saved = subscriptions.getSubscriptionById(3).first()
+        assertEquals(100L, saved?.uploadBytes)
+        assertEquals(200L, saved?.downloadBytes)
+        assertEquals(1000L, saved?.totalBytes)
+        assertEquals(1_798_675_200L, saved?.expireEpochSeconds)
+        assertEquals("https://example.invalid/panel", saved?.webPageUrl)
+        assertEquals("https://example.invalid/support", saved?.supportUrl)
+        assertEquals("Maintenance window", saved?.announce)
     }
 
     @Test
@@ -323,6 +349,17 @@ private class FakeNodeRepository(
 private class FakeSubscriptionRepository(
     initial: List<Subscription> = emptyList(),
     private val fetchError: Throwable? = null,
+    private val fetchMeta: com.android.xrayfa.model.SubscriptionMeta = com.android.xrayfa.model.SubscriptionMeta(
+        announce = null,
+        profileTitle = null,
+        profileUpdateIntervalHours = null,
+        profileWebPageUrl = null,
+        routing = null,
+        routingEnable = null,
+        supportUrl = null,
+        servedBy = null,
+        userInfo = null,
+    ),
 ) : SubscriptionRepository {
     private val subscriptions = MutableStateFlow(initial)
     val fetchCalls = mutableListOf<Pair<String, Int>>()
@@ -354,16 +391,11 @@ private class FakeSubscriptionRepository(
     ): com.android.xrayfa.model.SubscriptionMeta {
         fetchError?.let { throw it }
         fetchCalls += url to subscriptionId
-        return com.android.xrayfa.model.SubscriptionMeta(
-            announce = null,
-            profileTitle = null,
-            profileUpdateIntervalHours = null,
-            profileWebPageUrl = null,
-            routing = null,
-            routingEnable = null,
-            supportUrl = null,
-            servedBy = null,
-            userInfo = null,
-        )
+        return fetchMeta
     }
+
+    override suspend fun createSubscriptionWithNodes(
+        subscription: Subscription,
+        extraHeaders: Map<String, String>,
+    ): Pair<Int, com.android.xrayfa.model.SubscriptionMeta> = error("Not implemented")
 }

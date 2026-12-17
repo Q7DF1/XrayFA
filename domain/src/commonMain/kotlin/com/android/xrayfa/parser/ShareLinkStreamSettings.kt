@@ -7,11 +7,8 @@ import kotlinx.serialization.json.JsonObject
 internal fun Map<String, String>.nonBlank(key: String): String? = get(key)?.takeIf { it.isNotBlank() }
 
 internal fun shareLinkTls(params: Map<String, String>, address: String): TlsSettings {
-    for (key in listOf("allowInsecure", "insecure", "skip-cert-verify")) {
-        require(params[key]?.trim()?.lowercase() !in setOf("1", "true")) {
-            "Xray no longer supports $key=true; use a valid certificate, pcs (certificate SHA-256) or vcn (certificate name)"
-        }
-    }
+    // Legacy allowInsecure / insecure / skip-cert-verify parameters are intentionally ignored:
+    // Xray-core rejects allowInsecure=true, so TlsSettings.allowInsecure always stays false.
     return TlsSettings(
         serverName = params.nonBlank("sni") ?: params.nonBlank("peer") ?: params.nonBlank("host") ?: address,
         alpn = params.nonBlank("alpn")?.split(',')?.map(String::trim)?.filter(String::isNotEmpty),

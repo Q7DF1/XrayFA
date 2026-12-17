@@ -11,4 +11,12 @@ data class SubscriptionEntity(
     val preNodeId: Int = -1,
     val nextNodeId: Int = -1,
     val isAutoUpdate: Boolean = false,
+    val uploadBytes: Long? = null,
+    val downloadBytes: Long? = null,
+    val totalBytes: Long? = null,
+    val expireEpochSeconds: Long? = null,
+    val webPageUrl: String? = null,
+    val supportUrl: String? = null,
+    val announce: String? = null,
+    val updateIntervalHours: Int? = null,
 )

@@ -362,4 +362,21 @@
     <string name="xdrive_limits">Для XDRIVE пока недоступны автономные проверки задержки и цепочки прокси приложения.</string>
     <string name="xdrive_setup_required">Перед подключением заполните настройки хранилища XDRIVE в редакторе узла.</string>
     <string name="xdrive_pending">vless · xdrive · требуется настройка</string>
+    <string name="share_qr_expand">Нажмите, чтобы увеличить QR-код</string>
+    <string name="share_qr_preview">QR-код для отправки</string>
+    <string name="share_qr_close">Закрыть QR-код</string>
+    <string name="subscription_traffic_unlimited">Безлимит</string>
+    <string name="subscription_used_prefix">Использовано</string>
+    <string name="subscription_expire_prefix">До</string>
+    <string name="subscription_expired">Истекла</string>
+    <string name="subscription_no_expiry">Бессрочно</string>
+    <string name="subscription_website">Сайт</string>
+    <string name="subscription_support">Поддержка</string>
+    <string name="subscription_announcement">Объявление</string>
+    <string name="subscription_user_agent_title">User-Agent</string>
+    <string name="subscription_user_agent_default">По умолчанию (xrayFA)</string>
+    <string name="subscription_user_agent_placeholder">Оставьте пустым для значения по умолчанию (xrayFA)</string>
+    <string name="allow_insecure_stripped_title">Небезопасный параметр TLS проигнорирован</string>
+    <string name="allow_insecure_stripped_message">В %1$d импортированных узлах содержался параметр allowInsecure. Xray-core больше не поддерживает отключение проверки сертификатов, поэтому параметр был удалён и будет использоваться стандартная проверка TLS. Если узел не подключается, обратитесь к провайдеру за действительным сертификатом.</string>
+    <string name="allow_insecure_stripped_ack">Понятно</string>
 </resources>

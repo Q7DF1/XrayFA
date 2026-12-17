@@ -3,18 +3,27 @@ package com.android.xrayfa.shared.ui.nav
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.MutatorMutex
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.util.fastFirstOrNull
+import kotlin.math.abs
+import kotlin.time.Clock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlin.math.abs
-import kotlin.time.Clock
 
 class DampedDragAnimation(
     private val animationScope: CoroutineScope,
@@ -26,6 +35,7 @@ class DampedDragAnimation(
     val onDragStarted: DampedDragAnimation.(position: Offset) -> Unit,
     val onDragStopped: DampedDragAnimation.() -> Unit,
     val onDrag: DampedDragAnimation.(size: IntSize, dragAmount: Offset) -> Unit,
+    val onTap: DampedDragAnimation.() -> Unit = {},
 ) {
 
     private val valueAnimationSpec =
@@ -54,6 +64,13 @@ class DampedDragAnimation(
 
     private val velocityTracker = VelocityTracker()
 
+    var isDragging by mutableStateOf(false)
+        private set
+
+    /** Synchronously tracks the latest target so external selection sync never races coroutine launch. */
+    var settledTargetValue: Float = initialValue
+        private set
+
     val value: Float get() = valueAnimation.value
     val progress: Float get() = (value - valueRange.start) / (valueRange.endInclusive - valueRange.start)
     val targetValue: Float get() = valueAnimation.targetValue
@@ -62,22 +79,54 @@ class DampedDragAnimation(
     val scaleY: Float get() = scaleYAnimation.value
     val velocity: Float get() = velocityAnimation.value
 
+    // The slider Box sits above the selected tab as a sibling in BoxWithConstraints, so it
+    // owns hits on the selected tab: forward clean taps via [onTap] and only enter drag
+    // physics once horizontal movement exceeds touchSlop.
     val modifier: Modifier = Modifier.pointerInput(Unit) {
-        inspectDragGestures(
-            onDragStart = { down ->
-                onDragStarted(down.position)
-                press()
-            },
-            onDragEnd = {
-                onDragStopped()
-                release()
-            },
-            onDragCancel = {
-                onDragStopped()
-                release()
+        val touchSlop = viewConfiguration.touchSlop
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            var accumulatedX = 0f
+            var dragging = false
+            while (true) {
+                val event = awaitPointerEvent()
+                val change = event.changes.fastFirstOrNull { it.id == down.id } ?: break
+                if (change.changedToUpIgnoreConsumed()) {
+                    if (dragging) {
+                        change.consume()
+                        isDragging = false
+                        onDragStopped()
+                        release()
+                    } else if (!change.isConsumed) {
+                        change.consume()
+                        onTap()
+                    }
+                    break
+                }
+                if (change.isConsumed) {
+                    if (dragging) {
+                        isDragging = false
+                        onDragStopped()
+                        release()
+                    }
+                    break
+                }
+                val delta = change.positionChange()
+                if (!dragging) {
+                    accumulatedX += delta.x
+                    if (abs(accumulatedX) > touchSlop) {
+                        dragging = true
+                        isDragging = true
+                        onDragStarted(down.position)
+                        press()
+                        onDrag(size, Offset(accumulatedX, 0f))
+                        change.consume()
+                    }
+                } else if (delta != Offset.Zero) {
+                    onDrag(size, delta)
+                    change.consume()
+                }
             }
-        ) { change, dragAmount ->
-            onDrag(size, dragAmount)
         }
     }
 
@@ -92,7 +141,7 @@ class DampedDragAnimation(
 
     fun release() {
         animationScope.launch {
-            awaitFrame()
+            withFrameNanos { }
             if (value != targetValue) {
                 val threshold = (valueRange.endInclusive - valueRange.start) * 0.025f
                 snapshotFlow { valueAnimation.value }
@@ -105,19 +154,43 @@ class DampedDragAnimation(
         }
     }
 
-    fun updateValue(value: Float) {
-        val targetValue = value.coerceIn(valueRange)
+    fun snapToValue(value: Float) {
+        val target = value.coerceIn(valueRange)
+        settledTargetValue = target
         animationScope.launch {
-            launch { valueAnimation.animateTo(targetValue, valueAnimationSpec) { updateVelocity() } }
+            valueAnimation.snapTo(target)
+        }
+    }
+
+    fun updateValue(value: Float) {
+        val target = value.coerceIn(valueRange)
+        settledTargetValue = target
+        animationScope.launch {
+            launch { valueAnimation.animateTo(target, valueAnimationSpec) { updateVelocity() } }
+        }
+    }
+
+    /** Settle to [value] after an active drag without re-triggering [press]. */
+    fun settleToValue(value: Float) {
+        val target = value.coerceIn(valueRange)
+        settledTargetValue = target
+        animationScope.launch {
+            mutatorMutex.mutate {
+                launch { valueAnimation.animateTo(target, valueAnimationSpec) }
+                if (velocity != 0f) {
+                    launch { velocityAnimation.animateTo(0f, velocityAnimationSpec) }
+                }
+            }
         }
     }
 
     fun animateToValue(value: Float) {
+        val target = value.coerceIn(valueRange)
+        settledTargetValue = target
         animationScope.launch {
             mutatorMutex.mutate {
                 press()
-                val targetValue = value.coerceIn(valueRange)
-                launch { valueAnimation.animateTo(targetValue, valueAnimationSpec) }
+                launch { valueAnimation.animateTo(target, valueAnimationSpec) }
                 if (velocity != 0f) {
                     launch { velocityAnimation.animateTo(0f, velocityAnimationSpec) }
                 }

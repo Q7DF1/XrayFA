@@ -3,6 +3,7 @@ package com.android.xrayfa.config
 import com.android.xrayfa.model.Node
 import com.android.xrayfa.model.Subscription
 import com.android.xrayfa.model.isJsonConfig
+import com.android.xrayfa.model.isUnsupportedProtocol
 
 enum class NodePreProxyError(val code: String) {
     INVALID("PRE_NODE_INVALID"),
@@ -17,7 +18,7 @@ object NodePreProxyPolicy {
     const val DISABLED = -1
 
     fun isEligible(hop: Node, ownerId: Int): Boolean =
-        hop.id > 0 && hop.id != ownerId && !hop.isJsonConfig && !hasIndividualPreNode(hop)
+        hop.id > 0 && hop.id != ownerId && !hop.isJsonConfig && !hop.isUnsupportedProtocol && !hasIndividualPreNode(hop)
 
     fun hasIndividualPreNode(node: Node): Boolean = (node.preNodeId ?: DISABLED) > 0
 

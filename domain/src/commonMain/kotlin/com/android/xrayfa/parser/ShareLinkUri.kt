@@ -11,20 +11,26 @@ internal data class ShareLinkUri(
     val remark: String?,
 ) {
     companion object {
-        fun parse(url: String, schemes: Set<String>, defaultPort: Int? = null): ShareLinkUri {
+        fun parse(
+            url: String,
+            schemes: Set<String>,
+            defaultPort: Int? = null,
+            resolvePort: (Int, Map<String, String>) -> Int = { port, _ -> port },
+        ): ShareLinkUri {
             val normalizedUrl = normalizeShareLinkText(url)
             val uri = UrlCodec.parseUri(normalizedUrl)
             require(uri.scheme?.lowercase() in schemes) { "Unsupported share link scheme" }
             val address = uri.host?.removeSurrounding("[", "]")
             require(!address.isNullOrBlank()) { "Share link server is missing or invalid" }
-            val port = if (uri.port == -1) defaultPort else uri.port
-            require(port != null && port in 1..65535) { "Share link port must be between 1 and 65535" }
-            val credential = uri.userInfo
-            require(!credential.isNullOrEmpty()) { "Share link credential is missing" }
             val rawQuery = normalizedUrl.substringBefore('#').substringAfter('?', "")
             val params = rawQuery.split('&').filter { it.isNotEmpty() }.associate { pair ->
                 decode(pair.substringBefore('=')) to decode(pair.substringAfter('=', ""))
             }
+            val parsedPort = if (uri.port == -1) defaultPort else uri.port
+            val port = parsedPort?.let { resolvePort(it, params) }
+            require(port != null && port in 1..65535) { "Share link port must be between 1 and 65535" }
+            val credential = uri.userInfo
+            require(!credential.isNullOrEmpty()) { "Share link credential is missing" }
             return ShareLinkUri(credential, address, port, params,
                 normalizedUrl.substringAfter('#', "").takeIf { it.isNotEmpty() }?.let(::decode))
         }

@@ -17,4 +17,5 @@ data class SubscriptionMeta(
     val supportUrl: String?,
     val servedBy: String?,
     val userInfo: SubscriptionUserInfo?,
+    val strippedAllowInsecureCount: Int = 0,
 )

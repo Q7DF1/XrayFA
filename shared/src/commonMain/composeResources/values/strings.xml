@@ -55,7 +55,7 @@
     <string name="all_app_settings" translatable="false">Apps</string>
     <string name="repo_site">repository</string>
     <string name="no_log_text">No log printing</string>
-    <string name="clipboard_export">clipboard export</string>
+    <string name="clipboard_export">Export</string>
     <string name="nick_name">nick name</string>
     <string name="subscription_url">subscription url</string>
     <string name="confirm">confirm</string>
@@ -181,8 +181,8 @@
     <string name="cancelled">Cancelled</string>
     <string name="unknown">Unknown</string>
     <string name="timeout">Timeout</string>
-    <string name="add_to_favorites">Add to favorites</string>
-    <string name="remove_from_favorites">Remove from favorites</string>
+    <string name="add_to_favorites">Like</string>
+    <string name="remove_from_favorites">Unlike</string>
     <string name="no_subscriptions">No Subscriptions</string>
     <string name="add_subscription">Add Subscription</string>
     <string name="edit_subscription">Edit Subscription</string>
@@ -381,4 +381,27 @@
     <string name="node_pre_unavailable">Unavailable node</string>
     <string name="node_pre_hint">A node setting overrides the subscription pre-node. Supports one ordinary pre-node; XDRIVE storage requests also use this hop.</string>
     <string name="node_pre_error">The pre-node is unavailable or forms an unsupported chain. Select another node or remove its pre-node setting.</string>
+    <string name="share_qr_expand">Tap to enlarge QR code</string>
+    <string name="share_qr_preview">Share QR code</string>
+    <string name="share_qr_close">Close QR preview</string>
+    <string name="node_actions">Node actions</string>
+    <string name="home_connect_action">Connect network</string>
+    <string name="home_disconnect_action">Disconnect</string>
+    <string name="home_connecting_action">Connecting…</string>
+    <string name="home_disconnecting_action">Disconnecting…</string>
+    <string name="home_connection_ready">Ready to connect</string>
+    <string name="subscription_traffic_unlimited">Unlimited</string>
+    <string name="subscription_used_prefix">Used</string>
+    <string name="subscription_expire_prefix">Expires</string>
+    <string name="subscription_expired">Expired</string>
+    <string name="subscription_no_expiry">No expiry</string>
+    <string name="subscription_website">Website</string>
+    <string name="subscription_support">Support</string>
+    <string name="subscription_announcement">Announcement</string>
+    <string name="subscription_user_agent_title">User-Agent</string>
+    <string name="subscription_user_agent_default">Default (xrayFA)</string>
+    <string name="subscription_user_agent_placeholder">Leave blank for default (xrayFA)</string>
+    <string name="allow_insecure_stripped_title">Ignored insecure TLS parameter</string>
+    <string name="allow_insecure_stripped_message">%1$d imported node(s) contained allowInsecure. Xray-core no longer supports skipping certificate verification, so this parameter was removed and standard TLS verification will be used. If a node fails to connect, contact your provider for a valid certificate.</string>
+    <string name="allow_insecure_stripped_ack">Got it</string>
 </resources>

@@ -15,6 +15,7 @@ import com.android.xrayfa.model.jsonConfigIdentifier
 import com.android.xrayfa.model.jsonInboundTag
 import com.android.xrayfa.dto.HttpConfig
 import com.android.xrayfa.dto.Hysteria2Config
+import com.android.xrayfa.common.utils.ShareLinkCleaner
 import com.android.xrayfa.dto.ParseLinkInput
 import com.android.xrayfa.dto.ShadowSocksConfig
 import com.android.xrayfa.dto.SocksConfig
@@ -33,6 +34,8 @@ import com.android.xrayfa.shared.navigation.ConfigFilterIds
 import com.android.xrayfa.vpn.VpnController
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.buildJsonObject
@@ -47,6 +50,15 @@ class NodeFormEditor(
     private val subscriptionRepository: SubscriptionRepository,
 ) {
     val availableNodes: Flow<List<Node>> = nodeRepository.allNodes
+
+    fun subscriptionHasPreNode(subscriptionId: Int): Flow<Boolean> =
+        if (subscriptionId <= 0) {
+            flowOf(false)
+        } else {
+            subscriptionRepository.getSubscriptionById(subscriptionId).map {
+                (it?.preNodeId ?: NodePreProxyPolicy.DISABLED) > 0
+            }
+        }
 
     var lastSaveError: String? = null
         private set
@@ -374,6 +386,8 @@ class NodeFormEditor(
             editedKeys.forEach(params::remove)
             NodeFormOptions.advancedKeys.forEach(params::remove)
             params.remove("mldsa65Verify")
+            params.keys.filter(ShareLinkCleaner::isLegacyInsecureTlsKey)
+                .forEach(params::remove)
             if (form.network in setOf("kcp", "mkcp") && form.importedProtocol == protocol) {
                 // Keep legacy inputs until validation can explain that FinalMask migration is needed.
                 form.importedParams["headerType"]?.let { params["headerType"] = it }
@@ -428,7 +442,13 @@ class NodeFormEditor(
             Protocol.VMESS -> {
                 val others =
                     buildJsonObject {
-                        if (form.importedProtocol == protocol) form.importedVmess?.forEach { (key, value) -> put(key, value) }
+                        if (form.importedProtocol == protocol) {
+                            form.importedVmess?.forEach { (key, value) ->
+                                if (!ShareLinkCleaner.isLegacyInsecureTlsKey(key)) {
+                                    put(key, value)
+                                }
+                            }
+                        }
                         put("v", "2")
                         put("ps", form.remarks)
                         put("add", form.address)

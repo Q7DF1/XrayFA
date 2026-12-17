@@ -43,7 +43,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: AndroidLibXrayLite/LibXrayLite.xcframework
-          key: libxray-ios-${{ hashFiles('AndroidLibXrayLite/go.mod', 'AndroidLibXrayLite/go.sum', 'scripts/build_libxray_ios.sh') }}
+          key: libxray-ios-${{ hashFiles('AndroidLibXrayLite/*.go', 'AndroidLibXrayLite/go.mod', 'AndroidLibXrayLite/go.sum', 'scripts/build_libxray_ios.sh') }}
 
       - name: Set up Go
         if: steps.xcframework.outputs.cache-hit != 'true'

@@ -45,6 +45,7 @@ import com.android.xrayfa.shared.config.advancedValue
 import com.android.xrayfa.shared.config.selectNetwork
 import com.android.xrayfa.shared.config.selectProtocol
 import com.android.xrayfa.shared.config.validationIssue
+import com.android.xrayfa.shared.navigation.ConfigFilterIds
 import com.android.xrayfa.shared.ui.chrome.SharedListScaffold
 import com.android.xrayfa.shared.ui.chrome.SharedUnderlineTabBar
 import com.android.xrayfa.shared.ui.transitions.TransitionDestinations
@@ -67,6 +68,7 @@ fun SharedEditScreen(
     labels: EditUiLabels = EditUiLabels(),
     initialMuxSettings: String? = null,
     initialPreNodeId: Int? = null,
+    subscriptionId: Int = ConfigFilterIds.SUB_MANUAL,
 ) {
     val formState = remember(nodeId, protocol, initialContent, initialRemark, initialMuxSettings, initialPreNodeId) {
         mutableStateOf(
@@ -83,6 +85,9 @@ fun SharedEditScreen(
     var form by formState
 
     val allNodes by nodeFormEditor.availableNodes.collectAsState(initial = emptyList())
+    val hasSubscriptionPreNode by remember(subscriptionId, nodeFormEditor) {
+        nodeFormEditor.subscriptionHasPreNode(subscriptionId)
+    }.collectAsState(initial = false)
     val scrollState = rememberScrollState()
     val focusManager = LocalFocusManager.current
     val protocolDrafts = remember(nodeId, protocol, initialContent, initialRemark, initialMuxSettings, initialPreNodeId) { mutableMapOf<Protocol, NodeEditForm>() }
@@ -207,14 +212,6 @@ fun SharedEditScreen(
                 labels.basicSettingsTitle,
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.primary,
-            )
-            NodePreProxyPicker(
-                ownerId = nodeId,
-                selectedNodeId = form.preNodeId,
-                nodes = allNodes,
-                isXDrive = form.network == "xdrive",
-                noneLabel = labels.noneOptionLabel,
-                onSelected = { form = form.copy(preNodeId = it) },
             )
             SharedEditTextField(form.remarks, { form = form.copy(remarks = it) }, labels.remarksLabel)
             SharedEditTextField(form.address, { form = form.copy(address = it) }, labels.addressLabel, isError = issue?.field == "address")
@@ -371,6 +368,15 @@ fun SharedEditScreen(
                     }
                 }
             }
+            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+            NodePreProxyPicker(
+                ownerId = nodeId,
+                selectedNodeId = form.preNodeId,
+                nodes = allNodes,
+                hasSubscriptionPreNode = hasSubscriptionPreNode && form.network != "xdrive",
+                noneLabel = labels.noneOptionLabel,
+                onSelected = { form = form.copy(preNodeId = it) },
+            )
             val advancedKeys = NodeFormOptions.advancedKeys(form)
             if (advancedKeys.isNotEmpty() || form.selectedProtocol != Protocol.HYSTERIA2 || form.mux != null) {
                 HorizontalDivider()

@@ -18,34 +18,59 @@ import com.android.xrayfa.shared.resources.pre_node
 import com.android.xrayfa.shared.ui.widgets.SharedOptionPickerField
 import org.jetbrains.compose.resources.stringResource
 
+internal data class PreProxyPickerModel(
+    val valueLabel: String,
+    val options: List<Pair<String, Int?>>,
+)
+
+internal fun preProxyPickerModel(
+    ownerId: Int,
+    selectedNodeId: Int?,
+    nodes: List<Node>,
+    hasSubscriptionPreNode: Boolean,
+    noneLabel: String,
+    inheritLabel: String,
+    unavailableLabel: String,
+): PreProxyPickerModel {
+    val defaultLabel = if (hasSubscriptionPreNode) inheritLabel else noneLabel
+    val valueLabel = when (selectedNodeId) {
+        null -> defaultLabel
+        NodePreProxyPolicy.DISABLED -> noneLabel
+        else -> nodes.find { it.id == selectedNodeId }?.displayName() ?: unavailableLabel
+    }
+    val options = buildList<Pair<String, Int?>> {
+        add(defaultLabel to null)
+        if (hasSubscriptionPreNode) add(noneLabel to NodePreProxyPolicy.DISABLED)
+        nodes.filter { NodePreProxyPolicy.isEligible(it, ownerId) }.forEach { node ->
+            add(node.displayName() to node.id)
+        }
+    }
+    return PreProxyPickerModel(valueLabel = valueLabel, options = options)
+}
+
 @Composable
 internal fun NodePreProxyPicker(
     ownerId: Int,
     selectedNodeId: Int?,
     nodes: List<Node>,
-    isXDrive: Boolean,
+    hasSubscriptionPreNode: Boolean,
     noneLabel: String,
     onSelected: (Int?) -> Unit,
 ) {
-    val defaultLabel = if (isXDrive) noneLabel else stringResource(Res.string.node_pre_inherit)
-    val valueLabel = when (selectedNodeId) {
-        null -> defaultLabel
-        NodePreProxyPolicy.DISABLED -> noneLabel
-        else -> nodes.find { it.id == selectedNodeId }?.displayName()
-            ?: stringResource(Res.string.node_pre_unavailable)
-    }
-    val options = buildList<Pair<String, Int?>> {
-        add(defaultLabel to null)
-        if (!isXDrive) add(noneLabel to NodePreProxyPolicy.DISABLED)
-        nodes.filter { NodePreProxyPolicy.isEligible(it, ownerId) }.forEach { node ->
-            add(node.displayName() to node.id)
-        }
-    }
+    val model = preProxyPickerModel(
+        ownerId = ownerId,
+        selectedNodeId = selectedNodeId,
+        nodes = nodes,
+        hasSubscriptionPreNode = hasSubscriptionPreNode,
+        noneLabel = noneLabel,
+        inheritLabel = stringResource(Res.string.node_pre_inherit),
+        unavailableLabel = stringResource(Res.string.node_pre_unavailable),
+    )
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SharedOptionPickerField(
-            valueLabel = valueLabel,
+            valueLabel = model.valueLabel,
             label = stringResource(Res.string.pre_node),
-            options = options,
+            options = model.options,
             onSelected = onSelected,
             modifier = Modifier.testTag("node-pre-picker"),
         )

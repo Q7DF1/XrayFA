@@ -24,6 +24,7 @@ interface ConfigComponent {
     fun onImportFromLink(link: String)
     fun onSaveJsonConfig(id: Int, name: String, text: String, inboundTag: String?, onDone: (String?) -> Unit)
     fun onDismissConfigError()
+    fun onDismissAllowInsecureNotice()
 
     fun onSaveNodeEdit(
         nodeId: Int,

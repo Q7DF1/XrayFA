@@ -100,6 +100,35 @@ class ShareLinkConfigRegressionTest {
     }
 
     @Test
+    fun hysteriaMportUsesTheFirstPortWhenTheAuthorityPortIsZero() {
+        val link = "hy2://auth@example.invalid:0/?mport=20000-20010%2C30000&obfs=salamander&obfs-password=fixture"
+        val decoded = factory.hysteria2ConfigParser.decodeProtocol(link)
+        assertEquals(20000, decoded.port)
+        assertEquals(decoded, factory.hysteria2ConfigParser.decodeProtocol(factory.hysteria2ConfigParser.encodeProtocol(decoded)))
+
+        val json = outbound(link)
+        assertEquals(20000, json.getValue("settings").jsonObject.getValue("port").jsonPrimitive.int)
+        val masks = json.getValue("streamSettings").jsonObject.getValue("finalMask").jsonObject.getValue("udp").jsonArray
+        assertEquals(listOf("salamander", "udphop"), masks.map { it.jsonObject.getValue("type").jsonPrimitive.content })
+        val hop = masks.last().jsonObject.getValue("settings").jsonObject
+        assertEquals("intervallocal,intervalremote", hop.getValue("mode").jsonPrimitive.content)
+        assertEquals("20000-20010,30000", hop.getValue("remotePorts").jsonPrimitive.content)
+    }
+
+    @Test
+    fun hysteriaMportWorksWithAnExplicitPortAndRejectsInvalidRanges() {
+        val link = "hysteria2://auth@example.invalid:8443/?mport=20000-20010"
+        val json = outbound(link)
+        assertEquals(8443, json.getValue("settings").jsonObject.getValue("port").jsonPrimitive.int)
+        assertNotNull(json.getValue("streamSettings").jsonObject["finalMask"])
+
+        for (ports in listOf("", "0", "65536", "20010-20000", "20000,,30000", "20000-")) {
+            assertFailsWith<IllegalArgumentException> { outbound("hy2://auth@example.invalid:8443/?mport=$ports") }
+        }
+        assertFailsWith<IllegalArgumentException> { outbound("hy2://auth@example.invalid:0/") }
+    }
+
+    @Test
     fun vmessOnlyEmitsHttpCamouflageWhenRequested() {
         fun link(header: String) = "vmess://" + Base64Compat.encode(
             """{"add":"192.0.2.1","port":443,"id":"$id","net":"tcp","type":"$header","host":"cdn.example","path":"/one,/two","tls":"tls","sni":"cert.example"}""".encodeToByteArray(),
