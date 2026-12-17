@@ -5,6 +5,7 @@ package com.android.xrayfa.cli
 import com.android.xrayfa.cli.host.xf_millis
 import com.android.xrayfa.common.utils.calculateBytesHash
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -18,10 +19,21 @@ import platform.posix.access
 import platform.posix.close
 import platform.posix.fputs
 import platform.posix.fsync
+import platform.posix.geteuid
 import platform.posix.open
 import platform.posix.stderr
 
-internal suspend fun checkNode(id: Int, output: String, coreOption: String?, level: LogLevel, mode: CliRouting): Int {
+internal suspend fun checkNode(
+    id: Int,
+    output: String,
+    coreOption: String?,
+    level: LogLevel,
+    mode: CliRouting,
+    tun: Boolean = false,
+    socksPort: Int = SOCKS_PORT,
+    httpPort: Int? = null,
+    assetsOption: String? = null,
+): Int {
     val log = LogSession(id, level)
     var exitCode = ExitCode.EXECUTION
     var primaryFailureAt: Long? = null
@@ -42,20 +54,60 @@ internal suspend fun checkNode(id: Int, output: String, coreOption: String?, lev
             storeLock { directory -> NodeStoreCodec.find(loadStore(directory), id) }
                 ?: fail(ExitCode.NODE_MISSING, "Node ID does not exist")
         val prepared = prepareStoredNode(node, parser, log)
-        val outbound = prepared.outbound
         log.event("prepare", "Node loaded: ${summary(prepared.record)}", force = true)
-        val routing = if (isImportedJson(prepared.record)) null else mode.generatedRouting()
-        val final = nodeSocksConfig(prepared.record, outbound, level, routing)
-        require(
-            final
-                .getValue("inbounds")
-                .jsonArray
-                .single()
-                .jsonObject
-                .getValue("protocol")
-                .jsonPrimitive
-                .content == "socks"
-        )
+        val routing = if (!tun && isImportedJson(prepared.record)) null else mode.generatedRouting()
+        val final =
+            if (tun) {
+                val tunOutbound = nodeTunOutbound(prepared.record, prepared.outbound)
+                buildTunFinalConfig(
+                    outbound = tunOutbound,
+                    level = level,
+                    underlay = "auto",
+                    routing = routing,
+                    socksPort = socksPort,
+                    httpPort = httpPort,
+                )
+            } else {
+                nodeSocksConfig(
+                    record = prepared.record,
+                    outbound = prepared.outbound,
+                    level = level,
+                    routing = routing,
+                    socksPort = socksPort,
+                    httpPort = httpPort,
+                )
+            }
+        val inbounds = final.getValue("inbounds").jsonArray.map { it.jsonObject }
+        val expectedPorts = if (httpPort != null) listOf(socksPort, httpPort) else listOf(socksPort)
+        if (tun) {
+            val expectedLocal = if (httpPort != null) listOf("socks", "http") else listOf("socks")
+            require(inbounds.size == 1 + expectedLocal.size) { "Unexpected TUN inbound count" }
+            require(inbounds.first().getValue("protocol").jsonPrimitive.content == "tun") {
+                "Missing TUN inbound"
+            }
+            val locals = inbounds.drop(1)
+            require(locals.map { it.getValue("protocol").jsonPrimitive.content } == expectedLocal) {
+                "Unexpected TUN local proxy inbounds"
+            }
+            require(locals.map { it.getValue("port").jsonPrimitive.int } == expectedPorts) {
+                "Unexpected TUN local proxy ports"
+            }
+            require(locals.all { it["listen"]?.jsonPrimitive?.content == "127.0.0.1" }) {
+                "Local proxy inbounds must listen on 127.0.0.1"
+            }
+        } else {
+            val expected = if (httpPort != null) listOf("socks", "http") else listOf("socks")
+            require(inbounds.map { it.getValue("protocol").jsonPrimitive.content } == expected) {
+                "Unexpected SOCKS/HTTP inbounds"
+            }
+            require(inbounds.map { it.getValue("port").jsonPrimitive.int } == expectedPorts) {
+                "Unexpected local proxy ports"
+            }
+            require(inbounds.all { it["listen"]?.jsonPrimitive?.content == "127.0.0.1" }) {
+                "Local proxy inbounds must listen on 127.0.0.1"
+            }
+        }
+        val validatedAssets = validateExplicitAssets(assetsOption)
         val text = json.encodeToString(JsonObject.serializer(), final) + "\n"
         val path = absolute(output)
         val rp = path.removeSuffix(".json") + ".validation.json"
@@ -69,12 +121,15 @@ internal suspend fun checkNode(id: Int, output: String, coreOption: String?, lev
         configHash = calculateBytesHash(text.encodeToByteArray())
         log.event("config", "Final JSON saved: $path sha256=$configHash", force = true)
         parser.adaptations.forEach { log.event("adapt", it, force = true) }
-        corePath = canonicalCore(locateCore(callerIdentity(), coreOption))
+        val caller = callerIdentity()
+        val privileged = geteuid() == 0u
+        corePath = canonicalCore(locateCore(caller, coreOption))
         if (access(corePath, X_OK) != 0) fail(ExitCode.PERMISSION, "Core is not executable")
-        if (routing != null) requireRoutingAssets(corePath)
+        val assetDirectory = resolveAssetDirectory(corePath, validatedAssets, coreOption, caller, privileged = privileged)
+        if (routing != null) requireRoutingAssetsInDir(assetDirectory, caller, privileged = privileged)
         coreHash = hashFile(corePath)
         log.event("prepare", "Core path=$corePath sha256=$coreHash", force = true)
-        val version = coreProcess(corePath, listOf("version"), log, 5000)
+        val version = coreProcess(corePath, listOf("version"), log, 5000, assetDirectory = assetDirectory)
         if (version.exit != 0 || version.timedOut || version.interrupted) {
             primaryFailureAt = version.observedAtMillis
             fail(
@@ -85,7 +140,12 @@ internal suspend fun checkNode(id: Int, output: String, coreOption: String?, lev
         }
         coreVersion = version.output.trim()
         log.event("prepare", "Core version=$coreVersion", force = true)
-        val result = coreProcess(corePath, listOf("run", "-test", "-c", path), log)
+        val result = coreProcess(
+            corePath,
+            listOf("run", "-test", "-c", path),
+            log,
+            assetDirectory = assetDirectory,
+        )
         coreExit = result.exit
         timeout = result.timedOut
         interrupted = result.interrupted

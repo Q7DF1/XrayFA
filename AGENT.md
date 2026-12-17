@@ -96,7 +96,7 @@ KMP `iosArm64` / `iosSimulatorArm64` / `iosX64` targets are registered **only on
 
 Linux CLI is opt-in: `./gradlew -PenableLinuxCli=true :linux:cli:linkReleaseExecutableLinuxX64`.
 The Native executable at `linux/cli/build/bin/linuxX64/releaseExecutable/xrayfa.kexe`
-implements `add`, `ls`, `check`, `logs`, `doctor`, `run`, `stop`, and `recover`.
+implements `add`, `ls`, `rm`, `clear`, `check`, `logs`, `doctor`, `run`, `stop`, and `recover`.
 Its Linux adapter depends only on `:common` and `:domain`; POSIX and dynamically
 loaded OpenSSL libcrypto (1.1 or newer) support the Ubuntu 18.04+ x86-64 runtime
 compatibility target. Without the flag, Linux targets/module are absent.
@@ -106,18 +106,26 @@ On Linux, `:linux:cli:linuxX64Test` adds temporary-file adapter checks; neither
 suite executes a core or changes networking. The `linux-cli-model-tests` CI job
 runs both. Linux cross-compilation on macOS does not establish runtime support.
 
-`check` validates private SOCKS5 JSON. `run` supervises an unprivileged loopback
-SOCKS5 listener on port 10808. Generated configs default to `--routing route`,
-sharing the App preset rules (`configuredRoutingRules` / `buildRoutingConfig` in
-`:domain`) and requiring `geoip.dat` and `geosite.dat` beside the resolved core
-(`--routing global` keeps proxy-only routing without geo files; imported JSON in
-SOCKS5 mode keeps its own routing). `doctor` reports core availability and
-`routingAssetsReady`. Explicit `run --tun` requires root and additionally
-takes over IPv4 routing/DNS; `stop`/`recover` stop or restore current and legacy
-TUN sessions. TUN network mutation tests must run in disposable VMs. `clear`
-backs up and clears current and legacy stores explicitly. Pure tests and
-SOCKS5 acceptance use synthetic fixtures and isolated profiles; never publish
-operator credentials or raw machine-specific reports.
+`check` validates private SOCKS5 or `--tun` JSON (`--port` default 10808, optional
+`--http-port`). `run` supervises an unprivileged loopback SOCKS5 listener (and
+optional local HTTP proxy). Generated configs default to `--routing route`,
+building on `:domain` `configuredRoutingRules` / `buildRoutingConfig` with
+private-network bypass (`geoip:private`/`geosite:private`), ad-first blocking,
+route-only `sniffing` on loopback/TUN inbounds, `sockopt.domainStrategy` on
+`direct`, and split DNS (`tcp://1.1.1.1` default, `223.5.5.5` with
+`skipFallback: true` for CN, and `localhost` with `finalQuery: true` for private
+domains in SOCKS5 only). Route mode requires non-symlink `geoip.dat` and
+`geosite.dat` (beside the core, via `--assets DIR`, or unprivileged system
+fallbacks); `--routing global` keeps proxy-only routing without geo files, and
+imported JSON in SOCKS5 mode keeps its own routing and `sniffing`. `doctor`
+reports core availability and `routingAssetsReady` (`doctor --tun` probes TUN
+host readiness). Explicit `run --tun` requires root and additionally takes over
+IPv4 routing/DNS; `stop`/`recover` stop or restore current and legacy TUN
+sessions. TUN network mutation tests must run in disposable VMs. `clear` backs up
+and clears current and legacy stores explicitly; `rm ID` deletes a single node
+while preserving `nextId`. Pure tests and SOCKS5 acceptance use synthetic fixtures
+and isolated profiles; never publish operator credentials or raw machine-specific
+reports.
 
 The CLI imports links or JSON files through `add FILE`, including complete
 XDRIVE storage settings, and prefers an adjacent native `xray` executable.

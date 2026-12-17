@@ -2,9 +2,22 @@
 
 package com.android.xrayfa.cli
 
-import com.android.xrayfa.cli.host.*
-import kotlinx.serialization.json.*
-import platform.posix.*
+import com.android.xrayfa.cli.host.xf_errno
+import com.android.xrayfa.cli.host.xf_millis
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import platform.posix.ENOENT
+import platform.posix.F_OK
+import platform.posix.access
+import platform.posix.getpid
+import platform.posix.unlink
 
 /** Explicit recovery action: lock both layouts, back up every store before clearing. */
 internal fun clearNodes(paths: CliPaths = userPaths): Int {
@@ -36,4 +49,27 @@ internal fun clearNodes(paths: CliPaths = userPaths): Int {
         println("Cleared $count saved node records. Existing sessions are unaffected.")
         0
     }
+}
+
+/** Remove one saved node by ID while preserving nextId and avoiding store creation on miss. */
+internal fun removeNode(id: Int, paths: CliPaths = userPaths): Int {
+    val removed = withNodeLocks(paths) {
+        val directory = selectedStoreDirectory(paths)
+        val store = loadStore(directory)
+        val nodes = store.getValue("nodes").jsonArray
+        val target = NodeStoreCodec.find(store, id)
+            ?: fail(ExitCode.NODE_MISSING, "Node ID does not exist")
+        val remaining = nodes.filterNot { it.jsonObject.getValue("id").jsonPrimitive.int == id }
+        saveStore(
+            buildJsonObject {
+                put("schemaVersion", 1)
+                put("nextId", store.getValue("nextId").jsonPrimitive.int)
+                put("nodes", JsonArray(remaining))
+            },
+            directory,
+        )
+        target
+    }
+    println("Removed node ${summary(removed)}")
+    return 0
 }

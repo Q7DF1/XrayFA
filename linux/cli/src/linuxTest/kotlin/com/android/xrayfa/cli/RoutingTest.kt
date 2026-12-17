@@ -9,9 +9,12 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import platform.posix.chmod
+import platform.posix.getuid
 import platform.posix.mkdir
 import platform.posix.mkdtemp
 import platform.posix.rmdir
+import platform.posix.symlink
 import platform.posix.unlink
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -39,28 +42,48 @@ class RoutingTest {
     }
 
     @Test
-    fun generatedConfigsShareAppRulesWithProxyFallbackAndTunGuards() {
+    fun generatedConfigsShareAppRulesWithPrivateBypassAdFirstAndTunGuards() {
         val routing = assertNotNull(CliRouting.parse(null).generatedRouting())
         val socks = socksConfig(outbound, LogLevel.INFO, routing)
         val tun = runtimeConfig(outbound, LogLevel.INFO, routing = routing)
         val socksRules = socks.getValue("routing").jsonObject.getValue("rules").jsonArray
         val tunRules = tun.getValue("routing").jsonObject.getValue("rules").jsonArray
         assertEquals(
-            listOf("Proxy Telegram & Google", "Bypass Mainland China", "Bypass Mainland China IP", "Ad Block")
-                .map(::JsonPrimitive),
+            listOf(
+                "Bypass Private IP",
+                "Bypass Private Domain",
+                "Ad Block",
+                "Proxy Telegram & Google",
+                "Bypass Mainland China",
+                "Bypass Mainland China IP",
+            ).map(::JsonPrimitive),
             socksRules.map { it.jsonObject["ruleTag"] },
         )
         assertEquals(JsonPrimitive("IPIfNonMatch"), routing["domainStrategy"])
-        assertEquals(listOf("dns-out", "block", "block").map(::JsonPrimitive),
-            tunRules.take(3).map { it.jsonObject["outboundTag"] })
-        assertEquals(socksRules.toList(), tunRules.drop(3))
+        assertEquals(
+            listOf("dns-out", "block").map(::JsonPrimitive),
+            tunRules.take(2).map { it.jsonObject["outboundTag"] },
+        )
+        // HTTP outbound in route mode constrains proxy rule to tcp and appends trailing udp block
+        // so direct CN DNS (223.5.5.5) and private/CN UDP remain functional.
+        val proxyRule = tunRules.single { it.jsonObject["ruleTag"] == JsonPrimitive("Proxy Telegram & Google") }.jsonObject
+        assertEquals(JsonPrimitive("tcp"), proxyRule["network"])
+        val trailingUdp = tunRules.last().jsonObject
+        assertEquals(JsonPrimitive("udp"), trailingUdp["network"])
+        assertEquals(JsonPrimitive("block"), trailingUdp["outboundTag"])
         for (config in listOf(socks, tun)) {
             val outputs = config.getValue("outbounds").jsonArray.map { it.jsonObject["tag"] }
             assertEquals(JsonPrimitive("proxy"), outputs.first())
             assertFalse(socksRules.any { it.jsonObject["outboundTag"] !in outputs })
+            val direct = config.getValue("outbounds").jsonArray
+                .single { it.jsonObject["tag"] == JsonPrimitive("direct") }.jsonObject
+            assertNull(direct.getValue("settings").jsonObject["domainStrategy"])
+            assertNotNull(direct.getValue("streamSettings").jsonObject.getValue("sockopt").jsonObject["domainStrategy"])
         }
-        val sniffing = tun.getValue("inbounds").jsonArray.single().jsonObject.getValue("sniffing").jsonObject
-        assertEquals(JsonPrimitive(true), sniffing["routeOnly"])
+        val socksSniffing = socks.getValue("inbounds").jsonArray.single().jsonObject.getValue("sniffing").jsonObject
+        assertEquals(JsonPrimitive(true), socksSniffing["routeOnly"])
+        val tunSniffing = tun.getValue("inbounds").jsonArray.single().jsonObject.getValue("sniffing").jsonObject
+        assertEquals(JsonPrimitive(true), tunSniffing["routeOnly"])
     }
 
     @Test
@@ -70,9 +93,14 @@ class RoutingTest {
         val socks = socksConfig(outbound, LogLevel.INFO, routing)
         val tun = runtimeConfig(outbound, LogLevel.INFO, routing = routing)
         assertNull(socks["routing"])
+        assertNull(socks.getValue("inbounds").jsonArray.single().jsonObject["sniffing"])
         assertEquals(1, socks.getValue("outbounds").jsonArray.size)
         assertEquals(JsonPrimitive("proxy"),
             tun.getValue("routing").jsonObject.getValue("rules").jsonArray.last().jsonObject["outboundTag"])
+        assertEquals(
+            listOf(JsonPrimitive("tcp://1.1.1.1")),
+            tun.getValue("dns").jsonObject.getValue("servers").jsonArray.toList(),
+        )
         assertNull(tun.getValue("inbounds").jsonArray.single().jsonObject["sniffing"])
     }
 
@@ -83,7 +111,7 @@ class RoutingTest {
     }
 
     @Test
-    fun tunFinalConfigWithRoutingPreservesUnderlayDnsAndSniffing() {
+    fun tunFinalConfigWithRoutingPreservesUnderlaySplitDnsAndSniffing() {
         val vless = json.parseToJsonElement("""{"protocol":"vless","settings":{}}""").jsonObject
         val plan = NetworkPlan("eth0", "xfa_1_2", JsonObject(emptyMap()), emptyList())
         val routing = assertNotNull(CliRouting.ROUTE.generatedRouting())
@@ -93,8 +121,14 @@ class RoutingTest {
         val tun = inbounds.single { it["protocol"] == JsonPrimitive("tun") }
         assertEquals(JsonPrimitive("eth0"), tun.getValue("settings").jsonObject["autoOutboundsInterface"])
         assertEquals(JsonPrimitive(true), tun.getValue("sniffing").jsonObject["routeOnly"])
+        val socks = inbounds.single { it["protocol"] == JsonPrimitive("socks") }
+        assertEquals(JsonPrimitive(true), socks.getValue("sniffing").jsonObject["routeOnly"])
         val dns = config.getValue("dns").jsonObject
-        assertEquals(listOf(JsonPrimitive("tcp://1.1.1.1")), dns.getValue("servers").jsonArray.toList())
+        val servers = dns.getValue("servers").jsonArray
+        assertEquals(2, servers.size)
+        assertEquals(JsonPrimitive("tcp://1.1.1.1"), servers[0])
+        assertEquals(JsonPrimitive("223.5.5.5"), servers[1].jsonObject["address"])
+        assertEquals(JsonPrimitive(true), servers[1].jsonObject["skipFallback"])
         assertEquals(JsonPrimitive("UseIPv4"), dns["queryStrategy"])
         val outbounds = config.getValue("outbounds").jsonArray.map { it.jsonObject["tag"] }
         assertEquals(
@@ -103,7 +137,7 @@ class RoutingTest {
         )
         val rules = config.getValue("routing").jsonObject.getValue("rules").jsonArray
         assertEquals(
-            listOf("dns-out", "block", "proxy", "direct", "direct", "block").map(::JsonPrimitive),
+            listOf("dns-out", "block", "direct", "direct", "block", "proxy", "direct", "direct").map(::JsonPrimitive),
             rules.map { it.jsonObject["outboundTag"] },
         )
     }
@@ -129,5 +163,32 @@ class RoutingTest {
         newFile("$root/geosite.dat", "geosite")
         assertEquals(emptyList(), missingRoutingAssets(corePath))
         requireRoutingAssets(corePath)
+
+        // Symlinked rule files must be rejected.
+        unlink("$root/geosite.dat")
+        assertEquals(0, symlink("$root/geoip.dat", "$root/geosite.dat"))
+        assertEquals(listOf("geosite.dat"), missingRoutingAssets(corePath))
+        assertEquals(ExitCode.DEPENDENCY, assertFailsWith<CliError> { requireRoutingAssets(corePath) }.exitCode)
+
+        // Privileged validation rejects group/world-writable assets and symlinked directories.
+        unlink("$root/geosite.dat")
+        newFile("$root/geosite.dat", "geosite")
+        assertEquals(0, chmod("$root/geosite.dat", 436u)) // 0664
+        val caller = CallerIdentity(getuid(), "/tmp", sudo = true)
+        assertEquals(listOf("geosite.dat"), missingRoutingAssetsInDir(root, caller, privileged = true))
+        assertEquals(0, chmod("$root/geosite.dat", 384u)) // 0600
+
+        val linkDir = "$root-link"
+        assertEquals(0, symlink(root, linkDir))
+        try {
+            assertEquals(listOf("geoip.dat", "geosite.dat"), missingRoutingAssetsInDir(linkDir))
+        } finally {
+            unlink(linkDir)
+        }
+
+        // validateExplicitAssets enforces absolute paths without control characters.
+        assertEquals("/tmp/assets", validateExplicitAssets("/tmp/assets/"))
+        assertEquals(ExitCode.USAGE, assertFailsWith<CliError> { validateExplicitAssets("relative/path") }.exitCode)
+        assertEquals(ExitCode.USAGE, assertFailsWith<CliError> { validateExplicitAssets(" ") }.exitCode)
     }
 }

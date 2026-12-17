@@ -9,6 +9,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -17,7 +18,6 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import platform.posix.ENOENT
 import platform.posix.F_OK
-import platform.posix.O_NOFOLLOW
 import platform.posix.R_OK
 import platform.posix.W_OK
 import platform.posix.X_OK
@@ -481,8 +481,11 @@ internal data class NetworkPlan(
 
 /** Resolve node domains once before resolver takeover; preserve TLS/REALITY names. */
 internal fun bootstrapOutbound(outbound: JsonObject, log: LogSession): JsonObject {
-    val protocol = outbound.getValue("protocol").jsonPrimitive.content
-    val settings = outbound.getValue("settings").jsonObject
+    val protocol = (outbound["protocol"] as? JsonPrimitive)?.contentOrNull
+        ?: fail(ExitCode.CONFIGURATION, "Outbound is missing protocol")
+    if (protocol in setOf("freedom", "blackhole", "dns", "loopback")) return outbound
+    val settings = outbound["settings"] as? JsonObject
+        ?: fail(ExitCode.CONFIGURATION, "Outbound settings are required for TUN bootstrap")
     val collection =
         when (protocol) {
             "vless",
@@ -492,8 +495,10 @@ internal fun bootstrapOutbound(outbound: JsonObject, log: LogSession): JsonObjec
         }
     val endpoint =
         if (collection == null) settings
-        else settings.getValue(collection).jsonArray.single().jsonObject
-    val address = endpoint.getValue("address").jsonPrimitive.content
+        else (settings[collection] as? JsonArray)?.singleOrNull() as? JsonObject
+            ?: fail(ExitCode.CONFIGURATION, "TUN bootstrap requires a single remote endpoint")
+    val address = (endpoint["address"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+        ?: fail(ExitCode.CONFIGURATION, "Outbound endpoint address is missing")
     fun ipv4(value: String) =
         value.split('.').let { parts ->
             parts.size == 4 && parts.all { it.toIntOrNull() in 0..255 && it.isNotEmpty() }
@@ -525,43 +530,16 @@ internal fun runtimeFinalConfig(
     level: LogLevel,
     plan: NetworkPlan,
     routing: JsonObject?,
-): JsonObject {
-    val adapted =
-        JsonObject(
-            outbound.toMutableMap().apply {
-                outbound["streamSettings"]?.jsonObject?.let { stream ->
-                    if (stream["security"]?.jsonPrimitive?.content == "tls")
-                        put(
-                            "streamSettings",
-                            JsonObject(
-                                stream.toMutableMap().apply {
-                                    put(
-                                        "tlsSettings",
-                                        JsonObject(
-                                            (stream["tlsSettings"]?.jsonObject
-                                                    ?: JsonObject(emptyMap()))
-                                                .toMutableMap()
-                                                .apply { put("useSystemCA", JsonPrimitive(true)) }
-                                        ),
-                                    )
-                                }
-                            ),
-                        )
-                }
-            }
-        )
-    val base = runtimeConfig(adapted, level, routing = routing).toMutableMap()
-    val inbound = base.getValue("inbounds").jsonArray.single().jsonObject.toMutableMap()
-    inbound["settings"] =
-        JsonObject(
-            inbound.getValue("settings").jsonObject.toMutableMap().apply {
-                put("autoOutboundsInterface", JsonPrimitive(plan.underlay))
-            }
-        )
-    base["inbounds"] = JsonArray(listOf(JsonObject(inbound)) + socksConfig(adapted, level).getValue("inbounds").jsonArray)
-    base["dns"] = proxiedDnsConfig(ipv4Only = true)
-    return JsonObject(base)
-}
+    socksPort: Int = SOCKS_PORT,
+    httpPort: Int? = null,
+): JsonObject = buildTunFinalConfig(
+    outbound = outbound,
+    level = level,
+    underlay = plan.underlay,
+    routing = routing,
+    socksPort = socksPort,
+    httpPort = httpPort,
+)
 
 internal fun nftState(table: String, context: OperationContext = OperationContext()): JsonObject? {
     val r = tool(NFT, listOf("-j", "list", "table", "inet", table), context = context)

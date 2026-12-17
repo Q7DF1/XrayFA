@@ -27,7 +27,15 @@ import platform.posix.stderr
 
 internal class RuntimeStop : Exception()
 
-internal fun runNode(id: Int, coreOption: String?, level: LogLevel, mode: CliRouting): Int {
+internal fun runNode(
+    id: Int,
+    coreOption: String?,
+    level: LogLevel,
+    mode: CliRouting,
+    socksPort: Int = SOCKS_PORT,
+    httpPort: Int? = null,
+    assetsOption: String? = null,
+): Int {
     if (geteuid() != 0u)
         fail(ExitCode.PERMISSION, "TUN run requires root; invoke explicitly with sudo")
     val caller = callerIdentity()
@@ -66,11 +74,12 @@ internal fun runNode(id: Int, coreOption: String?, level: LogLevel, mode: CliRou
             )
         if (access(corePath, X_OK) != 0) fail(ExitCode.PERMISSION, "Core is not executable")
         val routing = mode.generatedRouting()
-        if (routing != null) requireRoutingAssets(corePath)
+        val assetDirectory = resolveAssetDirectory(corePath, assetsOption, coreOption, caller, privileged = true)
+        if (routing != null) requireRoutingAssetsInDir(assetDirectory, caller, privileged = true)
         val pinned = "/proc/${getpid()}/fd/$coreFd"
         val coreHash = hashFile(pinned, true)
         phase = "core-version"
-        val version = coreProcess(pinned, listOf("version"), log, 5000)
+        val version = coreProcess(pinned, listOf("version"), log, 5000, assetDirectory = assetDirectory)
         if (version.exit != 0 || version.timedOut || version.interrupted)
             fail(ExitCode.DEPENDENCY, "Core version probe failed")
         log.event(
@@ -79,11 +88,13 @@ internal fun runNode(id: Int, coreOption: String?, level: LogLevel, mode: CliRou
             force = true,
         )
         phase = "network-preflight"
-        if (xf_socks_port_available(SOCKS_PORT) == 0)
-            fail(ExitCode.CONFLICT, "SOCKS5 port $SOCKS_PORT is unavailable")
+        if (xf_socks_port_available(socksPort) == 0)
+            fail(ExitCode.CONFLICT, "SOCKS5 port $socksPort is unavailable")
+        if (httpPort != null && xf_socks_port_available(httpPort) == 0)
+            fail(ExitCode.CONFLICT, "HTTP proxy port $httpPort is unavailable")
         val plan = NetworkPlan.inspect(log.session)
         phase = "config-generation"
-        val config = runtimeFinalConfig(bootstrapOutbound(outbound, log), level, plan, routing)
+        val config = runtimeFinalConfig(bootstrapOutbound(outbound, log), level, plan, routing, socksPort, httpPort)
         privateDir("/run/xrayfa")
         privateDir("/run/xrayfa/artifacts")
         val dir = "/run/xrayfa/artifacts/${log.session}"
@@ -96,7 +107,7 @@ internal fun runNode(id: Int, coreOption: String?, level: LogLevel, mode: CliRou
         log.event("validate", "Final JSON=$path sha256=$configHash", force = true)
         val test = coreProcess(
             pinned, listOf("run", "-test", "-c", path), log,
-            assetDirectory = corePath.substringBeforeLast('/'),
+            assetDirectory = assetDirectory,
         )
         if (test.timedOut || test.interrupted)
             fail(ExitCode.EXECUTION, "Final configuration validation interrupted or timed out")
@@ -126,7 +137,7 @@ internal fun runNode(id: Int, coreOption: String?, level: LogLevel, mode: CliRou
         applyIpv6(plan, lease)
         lease.advance(SessionPhase.CORE_INTENT)
         phase = "core-start"
-        core = RunningCore.gated(coreFd, corePath, listOf("run", "-c", path), log)
+        core = RunningCore.gated(coreFd, corePath, listOf("run", "-c", path), log, assetDirectory = assetDirectory)
         lease.advance(
             SessionPhase.CORE_GATED,
             JournalField.CORE_PID to JsonPrimitive(core.pid),
@@ -142,9 +153,10 @@ internal fun runNode(id: Int, coreOption: String?, level: LogLevel, mode: CliRou
         phase = "resolver-setup"
         configureSessionResolver(lease, policy)
         phase = "running"
+        val httpSummary = if (httpPort != null) "; HTTP listen=127.0.0.1:$httpPort" else ""
         log.event(
             "Running",
-            "Local resources ready; SOCKS5 listen=127.0.0.1:$SOCKS_PORT; remote request success is measured separately; underlay=${plan.underlay}",
+            "Local resources ready; SOCKS5 listen=127.0.0.1:$socksPort$httpSummary; remote request success is measured separately; underlay=${plan.underlay}",
             force = true,
         )
         superviseSession(core, lease, log, plan, tun)
