@@ -1,17 +1,18 @@
 package com.android.xrayfa.viewmodel
 
-import android.app.ActivityManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
 import android.graphics.Bitmap
-import android.os.Build
+import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.android.xrayfa.common.utils.ShareLinkCleaner
+import com.android.xrayfa.core.AndroidLogExporter
+import com.android.xrayfa.core.AndroidLogcatController
+import com.android.xrayfa.core.LogCaptureEvent
 import com.android.xrayfa.dto.ParseLinkInput
 import com.android.xrayfa.model.Node
 import com.android.xrayfa.model.configurationShareLink
@@ -27,8 +28,12 @@ import com.android.xrayfa.vpn.isConnected
 import com.android.xrayfa.utils.BarcodeUtils
 import com.android.xrayfa.utils.ShareQrMatrixEncoder
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -36,12 +41,10 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import com.android.xrayfa.common.utils.UrlCodec
-import kotlin.jvm.java
-import androidx.core.net.toUri
 import android.widget.Toast
-import com.android.xrayfa.BuildConfig
 import com.android.xrayfa.R
+import com.android.xrayfa.shared.ui.settings.LogCaptureUiState
+import com.android.xrayfa.shared.ui.settings.LogEntryItem
 import kotlinx.coroutines.withContext
 
 import kotlinx.coroutines.sync.Semaphore
@@ -51,11 +54,8 @@ import kotlinx.coroutines.sync.withLock
 import com.android.xrayfa.repository.SubscriptionRepository
 import com.android.xrayfa.shared.vpn.VpnStartOptionsResolver
 import com.android.xrayfa.model.Subscription
-import com.android.xrayfa.model.BugReportData
 import com.android.xrayfa.ui.navigation.NavigateDestination
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 
 
 class XrayViewmodel(
@@ -176,9 +176,6 @@ class XrayViewmodel(
     private val _deleteDialog = MutableStateFlow(false)
     val deleteDialog: StateFlow<Boolean> = _deleteDialog.asStateFlow()
 
-    private val _bugReportDialog = MutableStateFlow(false)
-    val bugReportDialog: StateFlow<Boolean> = _bugReportDialog.asStateFlow()
-
     private val _showNavigationBar = MutableStateFlow(true)
     val showNavigationBar  = _showNavigationBar.asStateFlow()
 
@@ -201,66 +198,16 @@ class XrayViewmodel(
         }
     }
 
-    private val _logList = MutableStateFlow<List<String>>(emptyList())
-    val logList = _logList.asStateFlow()
+    private val logcatController = AndroidLogcatController(viewModelScope)
+    val logEntries: StateFlow<List<LogEntryItem>> = logcatController.entries
+    val logCaptureState: StateFlow<LogCaptureUiState> = logcatController.captureState
+    val logcatDuration: StateFlow<Long> = logcatController.durationSeconds
+    val logCaptureEvents: SharedFlow<LogCaptureEvent> = logcatController.events
 
-    private val _isLogcatRecording = MutableStateFlow(false)
-    val isLogcatRecording = _isLogcatRecording.asStateFlow()
+    private val _isExportingLog = MutableStateFlow(false)
+    val isExportingLog: StateFlow<Boolean> = _isExportingLog.asStateFlow()
 
-    private val _logcatDuration = MutableStateFlow(30L) // default 30s
-    val logcatDuration = _logcatDuration.asStateFlow()
-
-    private val _logcatCountdown = MutableStateFlow(0L)
-    val logcatCountdown = _logcatCountdown.asStateFlow()
-
-    private var logcatJob: Job? = null
-    private var logcatProcess: Process? = null
-
-    // Pre-compiled regex for log sanitization
-    private val ipv4Pattern = Regex("\\b(?:[0-9]{1,3}\\.){3}[0-9]{1,3}\\b")
-    private val ipv6Pattern = Regex("\\b(?:[A-Fa-f0-9]{1,4}:){7}[A-Fa-f0-9]{1,4}\\b")
-    private val uuidPattern = Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
-
-    // Enhanced pattern for JSON and connection info:
-    // Matches keys like "address", "pass", "user", "publicKey", "serverName", "id", "host", etc.
-    // Handles both quoted ("key":"value") and unquoted (key: value) formats.
-    private val sensitivePattern = Regex("(?i)\"?(address|pass|user|id|publicKey|serverName|host|dest|connecting to|vnext|servers)\"?[\\s:]+[\"\\[\\s]*([^\"\\s,\\]{}]+)[\"\\s]*", RegexOption.IGNORE_CASE)
-
-    private fun sanitizeLog(line: String): String {
-        var sanitized = line
-
-        // 1. Mask Sensitive Key-Value pairs (especially for JSON config dumps)
-        sanitized = sensitivePattern.replace(sanitized) { match ->
-            val key = match.groupValues[1]
-            val value = match.groupValues[2]
-
-            // Whitelist for common local/system values
-            if (value == "127.0.0.1" || value == "0.0.0.0" || value == "localhost" || 
-                value.startsWith("com.android.xrayfa") || value.startsWith("android.") ||
-                key.lowercase() == "vnext" // keep the key but value will be handled by nested patterns if needed
-            ) {
-                match.value
-            } else {
-                // Reconstruct the masked part preserving quotes if possible
-                match.value.replace(value, "***.***.***")
-            }
-        }
-
-        // 2. Mask IPv4 (excluding localhost) - catch any IP missed by key-value matching
-        sanitized = ipv4Pattern.replace(sanitized) { match ->
-            if (match.value == "127.0.0.1" || match.value == "0.0.0.0") match.value 
-            else "***.***.***.***"
-        }
-        // 3. Mask IPv6
-        sanitized = ipv6Pattern.replace(sanitized) { match ->
-            if (match.value == "0:0:0:0:0:0:0:1" || match.value == "::1") match.value 
-            else "****:****:****:****:****:****:****:****"
-        }
-        // 4. Mask UUIDs (Xray keys)
-        sanitized = uuidPattern.replace(sanitized, "[REDACTED-UUID]")
-
-        return sanitized
-    }
+    private var pendingSavePayload: String? = null
 
     private var shareUrl = ""
     private var shareNodeId: Int? = null
@@ -307,18 +254,13 @@ class XrayViewmodel(
 
     fun addXrayConfigFromClipboard(context: Context) {
 
-        val clipboardText  = getConfigFromClipboard(context)
+        val clipboardText = getConfigFromClipboard(context)
         if (clipboardText.isBlank()) {
             return
         }
-        Log.i(TAG, "addV2rayConfigFromClipboard: $clipboardText")
-        // Split the text by comma or any whitespace (including spaces and newlines).
-        // The Regex "[,\s]+" matches one or more commas or whitespace characters.
-        // The filter function removes any empty strings from the resulting list.
         val urls = clipboardText.split(Regex("[,\\s]+")).filter { it.isNotBlank() }
-        // Iterate through the valid links and add them individually
+        Log.i(TAG, "addXrayConfigFromClipboard: importing ${urls.size} candidate link(s)")
         for (url in urls) {
-            Log.i(TAG, "addXrayConfigFromClipboard processing link: $url")
             addLink(url)
         }
 
@@ -370,7 +312,6 @@ class XrayViewmodel(
                 )
                 val node = parserFactory.getParser(sanitized.url).preParse(input)
                 viewModelScope.launch {
-                    Log.i(TAG, "addLink: $input")
                     repository.addNode(node)
                 }
             }else {
@@ -477,14 +418,6 @@ class XrayViewmodel(
         deleteLinkId = DELETE_NONE
     }
 
-    fun showBugReportDialog() {
-        _bugReportDialog.value = true
-    }
-
-    fun hideBugReportDialog() {
-        _bugReportDialog.value = false
-    }
-
     fun showNavigationBar() {
         _showNavigationBar.value = true
     }
@@ -585,164 +518,89 @@ class XrayViewmodel(
     }
 
     /**
-     * Logcat
+     * Logcat capture & file export
      */
-    fun startLogcatRecording(context: Context) {
-        if (_isLogcatRecording.value) return
-        _isLogcatRecording.value = true
-        _logList.value = emptyList()
+    fun captureRecentLogs() {
+        logcatController.captureRecent()
+    }
 
-        logcatJob = viewModelScope.launch(Dispatchers.IO) {
-            val currentLogs = mutableListOf<String>()
-            var lastUpdate = System.currentTimeMillis()
+    fun startLogcatRecording() {
+        logcatController.startRecording()
+    }
 
-            try {
-                val packageName = "com.android.xrayfa"
-                val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-                val runningProcesses = am.runningAppProcesses
-                var targetPid: Int? = null
-                if (runningProcesses != null) {
-                    for (processInfo in runningProcesses) {
-                        if (processInfo.processName == packageName) {
-                            targetPid = processInfo.pid
-                            break
-                        }
-                    }
-                }
+    fun stopLogcatRecording() {
+        logcatController.stopRecording()
+    }
 
-                val lst = mutableListOf("logcat", "-v", "time")
-                if (targetPid != null) {
-                    lst.add("--pid")
-                    lst.add(targetPid.toString())
-                }
-                // Removed restrictive tag filtering (-s) to ensure all app logs are captured
-                
-                val process = Runtime.getRuntime().exec(lst.toTypedArray())
-                logcatProcess = process
-                val reader = process.inputStream.bufferedReader()
+    fun setLogcatDuration(duration: Long) {
+        logcatController.setDurationSeconds(duration)
+    }
 
-                val duration = _logcatDuration.value
-                var timerJob: Job? = null
-                if (duration > 0) {
-                    timerJob = launch {
-                        for (i in duration downTo 1) {
-                            _logcatCountdown.value = i
-                            delay(1000)
-                        }
-                        stopLogcatRecording()
-                    }
-                }
+    fun clearLogs() {
+        logcatController.clear()
+    }
 
+    fun stageSaveLogPayload(payload: String) {
+        pendingSavePayload = payload
+    }
+
+    fun commitSaveLogToUri(
+        context: Context,
+        uri: Uri?,
+        onComplete: (Boolean?) -> Unit,
+    ) {
+        val payload = pendingSavePayload
+        pendingSavePayload = null
+        if (uri == null || payload == null) {
+            onComplete(null)
+            return
+        }
+        val appContext = context.applicationContext
+        viewModelScope.launch {
+            _isExportingLog.value = true
+            val ok =
                 try {
-                    reader.useLines { lines ->
-                        lines.forEach { line ->
-                            val sanitizedLine = sanitizeLog(line)
-                            currentLogs.add(sanitizedLine)
-                            if (currentLogs.size > 2000) currentLogs.removeAt(0)
-                            
-                            // Batch updates every 500ms to save CPU/UI
-                            val now = System.currentTimeMillis()
-                            if (now - lastUpdate > 500) {
-                                val batch = currentLogs.toList()
-                                withContext(Dispatchers.Main) {
-                                    _logList.value = batch
-                                }
-                                lastUpdate = now
-                            }
-                        }
+                    withContext(Dispatchers.IO + NonCancellable) {
+                        AndroidLogExporter.saveToUri(appContext, uri, payload)
                     }
-                } catch (e: Exception) {
-                    // Stream closed
                 } finally {
-                    timerJob?.cancel()
+                    _isExportingLog.value = false
                 }
-            } catch (e: Exception) {
-                Log.e(TAG, "Logcat recording error: ${e.message}")
+            onComplete(ok)
+        }
+    }
+
+    fun shareLogFile(
+        context: Context,
+        fileName: String,
+        payload: String,
+        chooserTitle: String,
+        onFailed: () -> Unit,
+    ) {
+        if (_isExportingLog.value) return
+        val appContext = context.applicationContext
+        viewModelScope.launch {
+            _isExportingLog.value = true
+            try {
+                val file = withContext(Dispatchers.IO + NonCancellable) {
+                    AndroidLogExporter.writeSharedLogFile(appContext, fileName, payload)
+                }
+                if (file == null || !AndroidLogExporter.launchShareSheet(context, file, chooserTitle)) {
+                    onFailed()
+                }
             } finally {
-                withContext(Dispatchers.Main) {
-                    _logList.value = currentLogs.toList()
-                    _isLogcatRecording.value = false
-                    _logcatCountdown.value = 0
-                    logcatProcess?.destroy()
-                    logcatProcess = null
-                }
+                _isExportingLog.value = false
             }
         }
     }
 
-    fun stopLogcatRecording() {
-        _isLogcatRecording.value = false
-        logcatProcess?.destroy()
-        logcatProcess = null
-        logcatJob?.cancel()
-        logcatJob = null
-    }
-
-    fun setLogcatDuration(duration: Long) {
-        _logcatDuration.value = duration
-    }
-
     override fun onCleared() {
         super.onCleared()
-        stopLogcatRecording()
-    }
-
-    fun exportLogcatToClipboard(context: Context) {
-        val log = _logList.value.joinToString(separator = "\n")
-        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        val clip = ClipData.newPlainText("log",log)
-        clipboard.setPrimaryClip(clip)
-        Toast.makeText(context, context.getString(R.string.copied), Toast.LENGTH_SHORT).show()
+        logcatController.close()
     }
 
     fun setPaddingRoute(navigation: NavigateDestination?) {
         _pendingRoute.value = navigation
-    }
-
-    /**
-     * @description: Bug report function
-     * @param context context from Activity or Application
-     */
-    fun bugReport(context: Context) {
-        showBugReportDialog()
-    }
-
-    fun submitBugReport(context: Context, data: BugReportData) {
-        hideBugReportDialog()
-        val appVersion = BuildConfig.VERSION_NAME
-        val androidVersion = Build.VERSION.RELEASE
-        val deviceModel = Build.MODEL
-
-        val issueBody = """
-        ### [${context.getString(R.string.bug_report_header)}] ${data.title}
-        
-        **${context.getString(R.string.bug_report_desc_label)}:**
-        ${data.description}
-        
-        **${context.getString(R.string.bug_report_expected_label)}:**
-        ${data.expectedBehavior}
-        
-        **${context.getString(R.string.bug_report_actual_label)}:**
-        ${data.actualBehavior}
-        
-        **Environment:**
-        - **App Version:** $appVersion
-        - **Android Version:** $androidVersion
-        - **Device Model:** $deviceModel
-        """.trimIndent()
-
-        try {
-            val encodedBody = UrlCodec.encode(issueBody)
-            val repoUrl = "https://github.com/Q7DF1/XrayFA/issues/new"
-            val fullUrl = "$repoUrl?title=[Bug]%20${UrlCodec.encode(data.title)}&body=$encodedBody&labels=bug"
-            val intent = Intent(Intent.ACTION_VIEW, fullUrl.toUri())
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(intent)
-            Log.d(TAG, "submitBugReport: start GitHub")
-        } catch (e: Exception) {
-            e.printStackTrace()
-            Toast.makeText(context, "Error opening GitHub", Toast.LENGTH_SHORT).show()
-        }
     }
 }
 

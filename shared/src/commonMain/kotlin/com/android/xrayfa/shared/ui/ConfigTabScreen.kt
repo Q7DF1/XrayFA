@@ -11,7 +11,6 @@ import com.android.xrayfa.shared.ui.theme.AppRadius
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.filled.Check
@@ -21,7 +20,6 @@ import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -77,7 +75,6 @@ internal fun ConfigTabScreen(
     val configState by component.state.subscribeAsState()
     val configBottomClearance = rememberFloatingNavClearance()
     var shareNode by remember { mutableStateOf<Node?>(null) }
-    var showBugReport by remember { mutableStateOf(false) }
     var showSortMenu by remember { mutableStateOf(false) }
 
     val selectedIndex = configState.nodes.indexOfFirst { it.selected }
@@ -226,17 +223,6 @@ internal fun ConfigTabScreen(
                             component.onShowDeleteAll()
                         },
                     )
-                    HorizontalDivider()
-                    DropdownMenuItem(
-                        text = { Text(configLabels.bugReportLabel) },
-                        leadingIcon = {
-                            Icon(Icons.Outlined.BugReport, contentDescription = null)
-                        },
-                        onClick = {
-                            dismiss()
-                            showBugReport = true
-                        },
-                    )
                 },
             )
         },
@@ -320,5 +306,4 @@ internal fun ConfigTabScreen(
     shareNode?.takeIf { it.canShareConfiguration }?.let { node ->
         platformHooks.ShareNode(node = node, onDismiss = { shareNode = null })
     }
-    platformHooks.BugReport(visible = showBugReport, onDismiss = { showBugReport = false })
 }

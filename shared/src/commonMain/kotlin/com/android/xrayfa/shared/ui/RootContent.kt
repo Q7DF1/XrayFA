@@ -283,6 +283,7 @@ fun RootContent(
                             )
                         RootComponent.StackChild.Logcat ->
                             platformHooks.LogcatScreen(
+                                component = component.settingsComponent,
                                 onBack = component::navigateBack,
                                 modifier =
                                     Modifier.settingsDetailDestination(SettingsDetailTransitions.Logcat)

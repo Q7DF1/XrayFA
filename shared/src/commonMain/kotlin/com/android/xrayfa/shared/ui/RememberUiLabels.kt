@@ -7,6 +7,7 @@ import com.android.xrayfa.shared.ui.config.ConfigUiLabels
 import com.android.xrayfa.shared.ui.config.EditUiLabels
 import com.android.xrayfa.shared.ui.home.HomeUiLabels
 import com.android.xrayfa.shared.ui.settings.AppsUiLabels
+import com.android.xrayfa.shared.ui.settings.LogUiLabels
 import com.android.xrayfa.shared.ui.settings.RouteSettingsUiLabels
 import com.android.xrayfa.shared.ui.settings.SettingsUiLabels
 import com.android.xrayfa.shared.ui.subscription.SubscriptionUiLabels
@@ -68,7 +69,6 @@ fun rememberConfigUiLabels(): ConfigUiLabels =
         speedTestAllLabel = stringResource(Res.string.config_speed_test_all_cd),
         locateSelectedLabel = stringResource(Res.string.locate_selected_node),
         deleteAllLabel = stringResource(Res.string.menu_delete_all),
-        bugReportLabel = stringResource(Res.string.bug_report_header),
         searchLabel = stringResource(Res.string.apps_search),
         searchNoResultsLabel = stringResource(Res.string.config_search_no_results),
         deleteAllTitle = stringResource(Res.string.menu_delete_all),
@@ -332,4 +332,67 @@ fun rememberAppsUiLabels(): AppsUiLabels =
         searchModeBannerTemplate = stringResource(Res.string.apps_search_mode_banner),
         clearedSnackbarMessage = stringResource(Res.string.apps_cleared_snackbar),
         undoLabel = stringResource(Res.string.apps_undo),
+    )
+
+@Composable
+fun rememberLogUiLabels(): LogUiLabels =
+    LogUiLabels(
+        title = stringResource(Res.string.logcat),
+        backLabel = stringResource(Res.string.cancel),
+        clearLabel = stringResource(Res.string.app_log_clear),
+        sectionCaptureExport = stringResource(Res.string.logs_section_capture_export),
+        sectionAppLogs = stringResource(Res.string.logs_section_app_logs),
+        sectionXraySettings = stringResource(Res.string.logs_section_xray_settings),
+        sectionFeedback = stringResource(Res.string.logs_section_feedback),
+        sectionPreview = stringResource(Res.string.logs_section_preview),
+        statusIdle = stringResource(Res.string.logs_status_idle),
+        statusCapturingRecent = stringResource(Res.string.logs_status_capturing_recent),
+        statusRecordingTimedTemplate = stringResource(Res.string.logs_status_recording_timed),
+        statusRecordingContinuousTemplate = stringResource(Res.string.logs_status_recording_continuous),
+        statusCapturedTemplate = stringResource(Res.string.logs_status_captured),
+        statusInProcessTemplate = stringResource(Res.string.logs_status_in_process),
+        durationTitle = stringResource(Res.string.logs_duration_title),
+        durationDescription = stringResource(Res.string.logs_duration_desc),
+        duration30s = stringResource(Res.string.logs_duration_30s),
+        duration1m = stringResource(Res.string.logs_duration_1m),
+        duration5m = stringResource(Res.string.logs_duration_5m),
+        durationContinuous = stringResource(Res.string.logs_duration_continuous),
+        actionStartRecording = stringResource(Res.string.logs_action_start_recording),
+        actionStopRecording = stringResource(Res.string.logs_action_stop_recording),
+        actionGrabRecent = stringResource(Res.string.logs_action_grab_recent),
+        exportSaveTitle = stringResource(Res.string.logs_export_save_title),
+        exportSaveDescription = stringResource(Res.string.logs_export_save_desc),
+        exportShareTitle = stringResource(Res.string.logs_export_share_title),
+        exportShareDescription = stringResource(Res.string.logs_export_share_desc),
+        exportCopyTitle = stringResource(Res.string.logs_export_copy_title),
+        exportCopyDescription = stringResource(Res.string.logs_export_copy_desc),
+        privacyNote = stringResource(Res.string.logs_privacy_note),
+        xrayLevelTitle = stringResource(Res.string.logs_xray_level_title),
+        xrayLevelDescription = stringResource(Res.string.logs_xray_level_desc),
+        xrayLevelNone = stringResource(Res.string.logs_xray_level_none),
+        xrayLevelError = stringResource(Res.string.logs_xray_level_error),
+        xrayLevelWarning = stringResource(Res.string.logs_xray_level_warning),
+        xrayLevelInfo = stringResource(Res.string.logs_xray_level_info),
+        xrayLevelDebug = stringResource(Res.string.logs_xray_level_debug),
+        xrayDnsTitle = stringResource(Res.string.logs_xray_dns_title),
+        xrayDnsDescription = stringResource(Res.string.logs_xray_dns_desc),
+        xrayDnsDisabledDescription = stringResource(Res.string.logs_xray_dns_disabled_desc),
+        xrayRestartNote = stringResource(Res.string.logs_xray_restart_note),
+        iosExtensionNote = stringResource(Res.string.logs_ios_extension_note),
+        bugReportTitle = stringResource(Res.string.bug_report_header),
+        bugReportDescriptionExport = stringResource(Res.string.logs_bug_report_desc_export),
+        bugReportDescriptionCopy = stringResource(Res.string.logs_bug_report_desc_copy),
+        previewTitleTemplate = stringResource(Res.string.logs_preview_title),
+        previewExpand = stringResource(Res.string.logs_preview_expand),
+        previewCollapse = stringResource(Res.string.logs_preview_collapse),
+        previewEmpty = stringResource(Res.string.logs_preview_empty),
+        previewTruncatedNoticeTemplate = stringResource(Res.string.logs_preview_truncated_notice),
+        savedSnackbar = stringResource(Res.string.logs_saved_snackbar),
+        saveFailedSnackbar = stringResource(Res.string.logs_save_failed_snackbar),
+        shareFailedSnackbar = stringResource(Res.string.logs_share_failed_snackbar),
+        copiedSnackbar = stringResource(Res.string.logs_copied_snackbar),
+        copiedTruncatedSnackbarTemplate = stringResource(Res.string.logs_copied_truncated_snackbar),
+        copyFailedSnackbar = stringResource(Res.string.logs_copy_failed_snackbar),
+        recentEmptySnackbar = stringResource(Res.string.logs_recent_empty_snackbar),
+        captureFailedSnackbar = stringResource(Res.string.logs_capture_failed_snackbar),
     )

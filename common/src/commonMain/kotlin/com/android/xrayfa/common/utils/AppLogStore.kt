@@ -17,7 +17,7 @@ object AppLogStore {
         level: String,
         message: String,
     ) {
-        val line = "[$tag] $level: $message"
+        val line = LogSanitizer.sanitize("[$tag] $level: $message")
         _lines.update { current -> (current + line).takeLast(MAX_LINES) }
     }
 

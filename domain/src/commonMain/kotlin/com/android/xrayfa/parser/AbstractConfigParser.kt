@@ -3,6 +3,7 @@ package com.android.xrayfa.parser
 import com.android.xrayfa.common.core.CoreStartOptions
 import com.android.xrayfa.common.core.GeoIpProvider
 import com.android.xrayfa.common.config.DnsDefaults
+import com.android.xrayfa.common.config.XrayLogLevel
 import com.android.xrayfa.common.repository.ConfigParserSettings
 import com.android.xrayfa.common.repository.ConfigParserSettingsProvider
 import com.android.xrayfa.common.routing.DomainStrategy
@@ -143,9 +144,11 @@ abstract class AbstractConfigParser<T : AbsOutboundConfigurationObject, P> {
         )
     }
 
-    fun getBaseLogObject(): LogObject {
+    fun getBaseLogObject(settings: ConfigParserSettings): LogObject {
+        val level = settings.xrayLogLevel
         return LogObject(
-            logLevel = "warning",
+            logLevel = level.wireValue,
+            dnsLog = if (settings.xrayDnsLog && level != XrayLogLevel.NONE) true else null,
         )
     }
 
@@ -321,7 +324,7 @@ abstract class AbstractConfigParser<T : AbsOutboundConfigurationObject, P> {
             stats = emptyMap(),
             api = getBaseAPIObject(),
             dns = getBaseDnsConfig(),
-            log = getBaseLogObject(),
+            log = getBaseLogObject(settings),
             policy = getBasePolicyObject(),
             inbounds = getInboundConfigs(settings),
             outbounds = outbounds,

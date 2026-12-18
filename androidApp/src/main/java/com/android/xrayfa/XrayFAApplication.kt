@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.edit
 import com.android.xrayfa.XrayAppCompatFactory.Companion.TAG
 import com.android.xrayfa.agent.appfunctions.AgentAppFunctionEnableSync
 import com.android.xrayfa.agent.appfunctions.XrayFAAppFunctions
+import com.android.xrayfa.core.AndroidLogExporter
 import com.android.xrayfa.core.XrayAssetInstaller
 import com.android.xrayfa.common.utils.SocksConfigGenerator
 import com.android.xrayfa.data.settingsDataStore
@@ -65,6 +66,7 @@ class XrayFAApplication : Application(), AppFunctionConfiguration.Provider {
         initXrayFile()
         initSocksConfig()
         initHwid()
+        appCoroutineScope.launch { AndroidLogExporter.pruneStaleExportedLogs(this@XrayFAApplication) }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {

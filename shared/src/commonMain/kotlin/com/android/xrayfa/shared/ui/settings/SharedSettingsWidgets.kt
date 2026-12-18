@@ -139,16 +139,18 @@ fun SharedSettingsSwitchRow(
 }
 
 @Composable
-fun SharedSettingsSelectRow(
+fun <T> SharedSettingsSelectRow(
     title: String,
     description: String,
     selectedLabel: String,
-    options: Map<Int, String>,
-    onSelected: (Int) -> Unit,
+    options: Map<T, String>,
+    onSelected: (T) -> Unit,
     icon: ImageVector? = null,
-    onSelectedAt: ((Int, Offset) -> Unit)? = null,
+    enabled: Boolean = true,
+    onSelectedAt: ((T, Offset) -> Unit)? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val menuExpanded = expanded && enabled
     ListItem(
         headlineContent = { Text(title) },
         supportingContent = { Text(description) },
@@ -166,7 +168,8 @@ fun SharedSettingsSelectRow(
         trailingContent = {
             Box {
                 TextButton(
-                    onClick = { expanded = !expanded },
+                    onClick = { if (enabled) expanded = !expanded },
+                    enabled = enabled,
                     modifier = Modifier.clip(RoundedCornerShape(32.dp)),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -178,7 +181,7 @@ fun SharedSettingsSelectRow(
                         )
                         Icon(
                             imageVector =
-                                if (expanded) {
+                                if (menuExpanded) {
                                     Icons.Default.KeyboardArrowUp
                                 } else {
                                     Icons.Default.KeyboardArrowDown
@@ -188,7 +191,7 @@ fun SharedSettingsSelectRow(
                     }
                 }
                 DropdownMenu(
-                    expanded = expanded,
+                    expanded = menuExpanded,
                     onDismissRequest = { expanded = false },
                     shape = AppRadius.shapeMedium,
                 ) {
@@ -225,7 +228,9 @@ fun SharedSettingsSelectRow(
             }
         },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        modifier = Modifier.clickable { expanded = !expanded },
+        modifier = Modifier
+            .alpha(if (enabled) 1f else 0.38f)
+            .clickable(enabled = enabled) { expanded = !expanded },
     )
 }
 

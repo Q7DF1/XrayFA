@@ -29,7 +29,6 @@ data class ConfigUiLabels(
     val speedTestAllLabel: String = "Speed test all",
     val locateSelectedLabel: String = "Locate selected node",
     val deleteAllLabel: String = "Delete all",
-    val bugReportLabel: String = "Bug report",
     val searchLabel: String = "Search",
     val searchNoResultsLabel: String = "No matching nodes",
     val deleteAllTitle: String = "Delete all",

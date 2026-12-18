@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.android.xrayfa.common.config.DnsDefaults
+import com.android.xrayfa.common.config.XrayLogLevel
 import com.android.xrayfa.common.json.decodeStringList
 import com.android.xrayfa.common.json.encodeStringList
 import com.android.xrayfa.common.repository.ConfigParserSettings
@@ -69,6 +70,8 @@ data class SettingsState(
     val connectMapEnabled: Boolean = false,
     val connectMapHttpExitEnabled: Boolean = false,
     val connectMapOrigin: ConnectMapOrigin? = null,
+    val xrayLogLevel: XrayLogLevel = XrayLogLevel.DEFAULT,
+    val xrayDnsLog: Boolean = false,
 ) {
     fun toPerAppProxyConfig(): PerAppProxyConfig =
         PerAppProxyConfig(
@@ -117,6 +120,8 @@ object SettingsKeys {
     val CONNECT_MAP_LONGITUDE = doublePreferencesKey("connect_map_longitude")
     val CONNECT_MAP_HTTP_EXIT_ENABLED = booleanPreferencesKey("connect_map_http_exit_enabled")
     val CONNECT_MAP_ENABLED = booleanPreferencesKey("connect_map_local_enabled")
+    val XRAY_LOG_LEVEL = stringPreferencesKey("xray_log_level")
+    val XRAY_DNS_LOG = booleanPreferencesKey("xray_dns_log")
 }
 
 const val DEFAULT_DELAY_TEST_URL = "https://www.google.com"
@@ -182,6 +187,8 @@ class SettingsRepository(
             connectMapOrigin = ConnectMapOrigin.fromCoordinates(
                 prefs[SettingsKeys.CONNECT_MAP_LATITUDE], prefs[SettingsKeys.CONNECT_MAP_LONGITUDE],
             ),
+            xrayLogLevel = XrayLogLevel.fromWireValue(prefs[SettingsKeys.XRAY_LOG_LEVEL]),
+            xrayDnsLog = prefs[SettingsKeys.XRAY_DNS_LOG] == true,
         )
     }
 
@@ -502,6 +509,18 @@ class SettingsRepository(
         }
     }
 
+    suspend fun setXrayLogLevel(level: XrayLogLevel) {
+        dataStore.edit {
+            it[SettingsKeys.XRAY_LOG_LEVEL] = level.wireValue
+        }
+    }
+
+    suspend fun setXrayDnsLog(enable: Boolean) {
+        dataStore.edit {
+            it[SettingsKeys.XRAY_DNS_LOG] = enable
+        }
+    }
+
     override suspend fun getConfigParserSettings(): ConfigParserSettings {
         val settings = settingsFlow.first()
         return ConfigParserSettings(
@@ -519,6 +538,8 @@ class SettingsRepository(
             dnsOverHttpsEnabled = settings.dnsOverHttpsEnabled,
             dnsOverHttpsServers = settings.dnsOverHttpsServers,
             udpDnsServers = settings.udpDnsServers,
+            xrayLogLevel = settings.xrayLogLevel,
+            xrayDnsLog = settings.xrayDnsLog,
         )
     }
 }
