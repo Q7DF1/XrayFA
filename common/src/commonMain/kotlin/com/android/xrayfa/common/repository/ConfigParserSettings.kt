@@ -1,6 +1,7 @@
 package com.android.xrayfa.common.repository
 
 import com.android.xrayfa.common.config.DnsDefaults
+import com.android.xrayfa.common.config.XrayLogLevel
 
 /**
  * Settings snapshot consumed by Xray config parsers.
@@ -23,6 +24,8 @@ data class ConfigParserSettings(
     val dnsOverHttpsEnabled: Boolean = true,
     val dnsOverHttpsServers: String = DnsDefaults.DEFAULT_DOH_SERVERS,
     val udpDnsServers: String = DnsDefaults.DEFAULT_UDP_DNS_SERVERS,
+    val xrayLogLevel: XrayLogLevel = XrayLogLevel.DEFAULT,
+    val xrayDnsLog: Boolean = false,
 )
 
 interface ConfigParserSettingsProvider {

@@ -68,6 +68,7 @@ interface PlatformRootHooks {
 
     @Composable
     fun LogcatScreen(
+        component: SettingsComponent,
         onBack: () -> Unit,
         modifier: Modifier,
     )
@@ -144,12 +145,13 @@ private object DefaultPlatformRootHooks : PlatformRootHooks {
 
     @Composable
     override fun LogcatScreen(
+        component: SettingsComponent,
         onBack: () -> Unit,
         modifier: Modifier,
     ) {
         SharedInProcessAppLogScreen(
+            component = component,
             onBack = onBack,
-            labels = rememberSettingsUiLabels(),
             modifier = modifier,
         )
     }

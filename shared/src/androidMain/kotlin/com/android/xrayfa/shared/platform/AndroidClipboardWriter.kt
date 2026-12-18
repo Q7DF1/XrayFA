@@ -8,8 +8,10 @@ class AndroidClipboardWriter(
     private val context: Context,
 ) : ClipboardWriter {
     override fun writeText(text: String) {
-        val clipboard =
-            context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        clipboard.setPrimaryClip(ClipData.newPlainText("text", text))
+        runCatching {
+            val clipboard =
+                context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText("text", text))
+        }
     }
 }

@@ -2,6 +2,7 @@ package com.android.xrayfa.core
 
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.net.VpnService
 import android.os.Build
@@ -23,6 +24,9 @@ import com.android.xrayfa.common.core.VpnStartupFailure
 import com.android.xrayfa.common.core.VpnStartupStateStore
 import com.android.xrayfa.common.core.classifyStartupFailure
 import com.android.xrayfa.common.routing.RoutingMode
+import com.android.xrayfa.common.routing.VpnAppRoutingPlan
+import com.android.xrayfa.common.routing.resolveVpnAppRoutingPlan
+import com.android.xrayfa.datastore.SettingsState
 import com.android.xrayfa.repository.NodeRepository
 import com.android.xrayfa.model.isJsonConfig
 import com.android.xrayfa.shared.vpn.VpnStartOptionsResolver
@@ -151,28 +155,36 @@ class XrayBaseService constructor(
                     } else {
                         intent.getParcelableExtra<StartOptions>(EXTRA_START_OPTIONS)
                     }
+                    var skippedBecauseStopped = false
                     connectionMutex.lock()
                     try {
-                        val prepared = options?.let { resolveCoreOptions(it) }
-                        if (prepared == null) {
-                            startupStateStore.fail(VpnStartupFailure(StartupFailureKind.NO_NODE, StartupStage.PREPARATION,
-                                "Restart request has no configuration"), attemptId)
-                            stopXrayCoreService()
-                            updateStatus(false)
-                            updateToggleShortcut(false)
+                        if (!statusFlow.value) {
+                            skippedBecauseStopped = true
+                            startupStateStore.succeed(attemptId)
                         } else {
-                            stopXrayCoreService()
-                            val started = startXrayCoreService(options, prepared, attemptId)
-                            updateStatus(started)
-                            if (started) startupStateStore.succeed(attemptId)
-                            updateToggleShortcut(started)
+                            val prepared = options?.let { resolveCoreOptions(it) }
+                            if (prepared == null) {
+                                startupStateStore.fail(VpnStartupFailure(StartupFailureKind.NO_NODE, StartupStage.PREPARATION,
+                                    "Restart request has no configuration"), attemptId)
+                                stopXrayCoreService()
+                                updateStatus(false)
+                                updateToggleShortcut(false)
+                            } else {
+                                stopXrayCoreService()
+                                val started = startXrayCoreService(options, prepared, attemptId)
+                                updateStatus(started)
+                                if (started) startupStateStore.succeed(attemptId)
+                                updateToggleShortcut(started)
+                            }
                         }
                     } catch (e: Exception) {
                         if (e is CancellationException) throw e
                         // Preflight failed before stopping the existing connection.
                         startupStateStore.fail(classifyStartupFailure(e, StartupStage.CONFIGURATION), attemptId)
                     } finally { connectionMutex.unlock() }
-                    if (!statusFlow.value) {
+                    if (skippedBecauseStopped) {
+                        stopSelf()
+                    } else if (!statusFlow.value) {
                         notificationHelper.hideNotification(this@XrayBaseService)
                         stopSelf()
                     } else if (startupStateStore.state.value.failure == null) {
@@ -214,32 +226,77 @@ class XrayBaseService constructor(
 
 
 
-    private suspend fun startVpn() {
-        val prefs  = NetPreferences(this)
+    private fun startVpn(settings: SettingsState): VpnAppRoutingPlan {
+        val prefs = NetPreferences(this)
         val builder = Builder()
-        val settings = settingsRepo.settingsFlow.first()
         // The VPN interface advertises only its synthetic DNS address. Xray
         // intercepts port 53 and forwards queries to the selected DNS upstreams.
         builder.addDnsServer(JsonVpnConfig.VPN_DNS)
-        val allowedPackages = settingsRepo.getAllowedPackages()
-        if (!allowedPackages.isEmpty()) {
-            allowedPackages.forEach {
-                builder.addAllowedApplication(it)
-            }
-        }else {
-            builder.addDisallowedApplication(applicationContext.packageName)
-        }
+        val selfPkg = applicationContext.packageName
+        val requestedPlan = resolveVpnAppRoutingPlan(settings.toPerAppProxyConfig(), selfPkg)
+        val appliedPlan = applyAppRoutingPlan(builder, requestedPlan, selfPkg)
         if (settings.ipV6Enable) {
-            builder.addAddress(prefs.tunnelIpv6Address,prefs.tunnelIpv6Prefix)
+            builder.addAddress(prefs.tunnelIpv6Address, prefs.tunnelIpv6Prefix)
             builder.addRoute("::", 0)
         }
         tunFd = builder.setSession(resources.getString(R.string.app_label))
             .addAddress(prefs.tunnelIpv4Address, prefs.tunnelIpv4Prefix)
-            .addRoute("0.0.0.0",0)
+            .addRoute("0.0.0.0", 0)
             .setMtu(prefs.tunnelMtu)
             .setBlocking(false)
             .establish()
+        return appliedPlan
     }
+
+    private fun applyAppRoutingPlan(
+        builder: Builder,
+        plan: VpnAppRoutingPlan,
+        selfPkg: String,
+    ): VpnAppRoutingPlan =
+        when (plan) {
+            is VpnAppRoutingPlan.AllowOnly -> {
+                val applied = LinkedHashSet<String>()
+                var skipped = 0
+                for (pkg in plan.packages) {
+                    try {
+                        builder.addAllowedApplication(pkg)
+                        applied.add(pkg)
+                    } catch (_: PackageManager.NameNotFoundException) {
+                        skipped++
+                        Log.w(TAG, "Skipping uninstalled allowed package: $pkg")
+                    }
+                }
+                if (applied.isEmpty()) {
+                    // AOSP Builder.addAllowedApplication validates package existence before
+                    // initializing allowedApplications, so falling back to disallow(self) is safe
+                    // and guarantees XrayFA never routes its own sockets back into TUN.
+                    Log.w(TAG, "No installed allowed packages remain (skipped=$skipped); falling back to all apps")
+                    builder.addDisallowedApplication(selfPkg)
+                    VpnAppRoutingPlan.Disallow(setOf(selfPkg))
+                } else {
+                    if (skipped > 0) Log.w(TAG, "Skipped $skipped uninstalled allowed package(s)")
+                    VpnAppRoutingPlan.AllowOnly(applied)
+                }
+            }
+            is VpnAppRoutingPlan.Disallow -> {
+                // Always exclude XrayFA itself outside the skip-uninstalled catch so loopback can never occur.
+                builder.addDisallowedApplication(selfPkg)
+                val applied = LinkedHashSet<String>().apply { add(selfPkg) }
+                var skipped = 0
+                for (pkg in plan.packages) {
+                    if (pkg == selfPkg) continue
+                    try {
+                        builder.addDisallowedApplication(pkg)
+                        applied.add(pkg)
+                    } catch (_: PackageManager.NameNotFoundException) {
+                        skipped++
+                        Log.w(TAG, "Skipping uninstalled bypassed package: $pkg")
+                    }
+                }
+                if (skipped > 0) Log.w(TAG, "Skipped $skipped uninstalled bypassed package(s)")
+                VpnAppRoutingPlan.Disallow(applied)
+            }
+        }
 
     private fun stopVPN() {
         tunFd?.close()
@@ -272,7 +329,7 @@ class XrayBaseService constructor(
             val coreOptions = (prepared ?: resolveCoreOptions(startOptions)).copy(startupAttemptId = attemptId)
             val settingState = settingsRepo.settingsFlow.first()
             stage = StartupStage.VPN
-            startVpn()
+            val appliedAppRoutingPlan = startVpn(settingState)
             val fd = tunFd?.fd ?: error("VPN_INTERFACE: Android did not create a VPN interface")
             stage = StartupStage.CORE
             val started = if (settingState.hexTunEnable) {
@@ -299,6 +356,7 @@ class XrayBaseService constructor(
                     routingMode = if (coreOptions.jsonConfig == null) RoutingMode.fromCode(settingState.routingMode) else null,
                     customConfiguration = coreOptions.jsonConfig != null,
                     socksInboundAvailable = coreOptions.jsonConfig == null || settingState.hexTunEnable,
+                    appliedAppRoutingPlan = appliedAppRoutingPlan,
                 )
             }
             return started

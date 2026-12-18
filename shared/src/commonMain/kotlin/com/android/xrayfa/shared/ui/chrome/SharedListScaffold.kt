@@ -61,6 +61,7 @@ fun SharedListScaffold(
     chromeTonalElevation: Dp = 0.dp,
     showChromeHairline: Boolean = false,
     contentWindowInsets: WindowInsets = ScaffoldDefaults.contentWindowInsets,
+    snackbarHost: @Composable () -> Unit = {},
     floatingActionButton: @Composable () -> Unit = {},
     content: @Composable (innerBottomPadding: androidx.compose.foundation.layout.PaddingValues) -> Unit,
 ) {
@@ -101,6 +102,7 @@ fun SharedListScaffold(
                 modifier
             },
         contentWindowInsets = contentWindowInsets,
+        snackbarHost = snackbarHost,
         floatingActionButton = floatingActionButton,
         topBar = {
             SharedListScaffoldTopBar(

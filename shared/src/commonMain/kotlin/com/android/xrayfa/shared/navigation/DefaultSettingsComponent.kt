@@ -1,5 +1,6 @@
 package com.android.xrayfa.shared.navigation
 
+import com.android.xrayfa.common.config.XrayLogLevel
 import com.android.xrayfa.common.core.AssetFiles
 import com.android.xrayfa.common.core.CityDatabaseInstaller
 import com.android.xrayfa.common.core.GeoLiteInstaller
@@ -26,7 +27,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -90,12 +90,7 @@ class DefaultSettingsComponent(
             )
         }
         scope.launch {
-            combine(
-                settingsRepository.settingsFlow,
-                settingsRepository.packagesFlow,
-            ) { settings, packages ->
-                settings.copy(allowedPackages = packages)
-            }.collect { settings ->
+            settingsRepository.settingsFlow.collect { settings ->
                 _state.value = settings
             }
         }
@@ -289,6 +284,24 @@ class DefaultSettingsComponent(
     override fun onSetRoutingRules(rules: List<Rule>) {
         scope.launch {
             settingsRepository.setRoutingRules(rules)
+            vpnController.restartIfNeeded()
+        }
+    }
+
+    override fun onSetXrayLogLevel(level: XrayLogLevel) {
+        scope.launch {
+            val current = settingsRepository.settingsFlow.first().xrayLogLevel
+            if (current == level) return@launch
+            settingsRepository.setXrayLogLevel(level)
+            vpnController.restartIfNeeded()
+        }
+    }
+
+    override fun onSetXrayDnsLog(enable: Boolean) {
+        scope.launch {
+            val current = settingsRepository.settingsFlow.first().xrayDnsLog
+            if (current == enable) return@launch
+            settingsRepository.setXrayDnsLog(enable)
             vpnController.restartIfNeeded()
         }
     }

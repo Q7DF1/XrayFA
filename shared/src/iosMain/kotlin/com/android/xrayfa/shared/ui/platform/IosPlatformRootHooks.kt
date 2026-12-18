@@ -65,12 +65,13 @@ object IosPlatformRootHooks : PlatformRootHooks {
 
     @Composable
     override fun LogcatScreen(
+        component: SettingsComponent,
         onBack: () -> Unit,
         modifier: Modifier,
     ) {
         SharedInProcessAppLogScreen(
+            component = component,
             onBack = onBack,
-            labels = rememberSettingsUiLabels(),
             modifier = modifier,
         )
     }

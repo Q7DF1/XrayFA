@@ -79,11 +79,16 @@ internal class AndroidPlatformRootHooks(
 
     @Composable
     override fun LogcatScreen(
+        component: SettingsComponent,
         onBack: () -> Unit,
         modifier: Modifier,
     ) {
         Box(modifier = modifier) {
-            AndroidLogcatScreen(viewmodel = xrayViewmodel, onBack = onBack)
+            AndroidLogcatScreen(
+                viewmodel = xrayViewmodel,
+                settingsComponent = component,
+                onBack = onBack,
+            )
         }
     }
 

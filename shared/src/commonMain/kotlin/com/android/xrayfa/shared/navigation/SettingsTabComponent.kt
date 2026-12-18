@@ -1,5 +1,6 @@
 package com.android.xrayfa.shared.navigation
 
+import com.android.xrayfa.common.config.XrayLogLevel
 import com.android.xrayfa.common.routing.DomainStrategy
 import com.android.xrayfa.common.routing.RoutingMode
 import com.android.xrayfa.common.routing.Rule
@@ -82,6 +83,10 @@ interface SettingsComponent {
     fun onSetDomainStrategy(strategy: DomainStrategy)
 
     fun onSetRoutingRules(rules: List<Rule>)
+
+    fun onSetXrayLogLevel(level: XrayLogLevel)
+
+    fun onSetXrayDnsLog(enable: Boolean)
 
     fun onDownloadGeoLite()
     fun onCancelGeoLiteDownload()

@@ -1,6 +1,7 @@
 package com.android.xrayfa.shared.navigation
 
 import com.android.xrayfa.datastore.ConnectMapOrigin
+import com.android.xrayfa.common.config.XrayLogLevel
 import com.android.xrayfa.common.routing.DomainStrategy
 import com.android.xrayfa.common.routing.RoutingMode
 import com.android.xrayfa.common.routing.Rule
@@ -81,6 +82,8 @@ class FakeSettingsComponent : SettingsComponent {
     override fun onSetRoutingMode(mode: RoutingMode) = Unit
     override fun onSetDomainStrategy(strategy: DomainStrategy) = Unit
     override fun onSetRoutingRules(rules: List<Rule>) = Unit
+    override fun onSetXrayLogLevel(level: XrayLogLevel) = Unit
+    override fun onSetXrayDnsLog(enable: Boolean) = Unit
     override fun onDownloadGeoLite() = Unit
     override fun onCancelGeoLiteDownload() = Unit
 }
