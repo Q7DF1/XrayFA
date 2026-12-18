@@ -92,3 +92,4 @@ jobs:
       with:
         files: /home/vagrant/build/com.android.xrayfa/androidApp/build/outputs/apk/release/*.apk # Directly use the path of the built APK
         generate_release_notes: true # Automatically generate release notes from PRs/commits
+        prerelease: ${{ contains(github.ref_name, '-') }}
