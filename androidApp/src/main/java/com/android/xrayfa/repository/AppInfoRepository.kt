@@ -5,16 +5,20 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.Canvas
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.os.Build
 import android.util.Log
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.createBitmap
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -46,9 +50,17 @@ import kotlinx.coroutines.withContext
  * - 任一判定失败 → [permissionState] 置为 DENIED，且不缓存任何不完整结果，
  *   下一次 [load] 仍会重试。
  */
+interface AppInfoSource {
+    val apps: StateFlow<List<AppInfoRepository.CachedAppInfo>?>
+    val loading: StateFlow<Boolean>
+    val permissionState: StateFlow<AppInfoRepository.PermissionState>
+    suspend fun load(forceRefresh: Boolean = false)
+    fun recheckPermission()
+}
+
 class AppInfoRepository(
     private val context: Context,
-) {
+) : AppInfoSource {
 
     enum class PermissionState { UNKNOWN, GRANTED, DENIED }
 
@@ -56,18 +68,19 @@ class AppInfoRepository(
         val appName: String,
         val packageName: String,
         val icon: Painter,
+        val isSystemApp: Boolean = false,
     )
 
     private val _apps = MutableStateFlow<List<CachedAppInfo>?>(null)
     /** null 表示尚未加载完成 */
-    val apps: StateFlow<List<CachedAppInfo>?> = _apps.asStateFlow()
+    override val apps: StateFlow<List<CachedAppInfo>?> = _apps.asStateFlow()
 
     private val _loading = MutableStateFlow(false)
-    val loading: StateFlow<Boolean> = _loading.asStateFlow()
+    override val loading: StateFlow<Boolean> = _loading.asStateFlow()
 
     private val _permissionState = MutableStateFlow(PermissionState.UNKNOWN)
     /** 查询应用列表的权限状态。UI 据此决定显示列表 / "需要权限"页面。 */
-    val permissionState: StateFlow<PermissionState> = _permissionState.asStateFlow()
+    override val permissionState: StateFlow<PermissionState> = _permissionState.asStateFlow()
 
     private val mutex = Mutex()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -124,7 +137,7 @@ class AppInfoRepository(
      * 让 UI（onResume）能主动触发重检：仅刷新 [permissionState]，不扫描包。
      * 真正的扫描通过 [load] 触发。
      */
-    fun recheckPermission() {
+    override fun recheckPermission() {
         if (!hasQueryAllPackagesPermission()) {
             _permissionState.value = PermissionState.DENIED
         } else if (_permissionState.value == PermissionState.DENIED) {
@@ -140,7 +153,7 @@ class AppInfoRepository(
      * - 否则在 IO 线程执行扫描。Mutex 保证并发只扫描一次。
      * - 权限未授予 / OEM 拦截导致扫描结果不完整 → 不缓存，[permissionState] 置 DENIED。
      */
-    suspend fun load(forceRefresh: Boolean = false) {
+    override suspend fun load(forceRefresh: Boolean) {
         // 0. 静态权限快速判：未授予则直接返回，避免无意义的 PM 扫描
         if (!hasQueryAllPackagesPermission()) {
             _permissionState.value = PermissionState.DENIED
@@ -188,8 +201,23 @@ class AppInfoRepository(
      */
     private fun fetchFromPackageManager(): Pair<Int, List<CachedAppInfo>> {
         val pm = context.packageManager
+        val selfPkg = context.packageName
         val installedPackages = pm.getInstalledPackages(PackageManager.GET_PERMISSIONS)
+        // Single upfront Binder IPC to find all launchable apps (including pre-installed user apps
+        // such as Chrome/YouTube/Play Store), avoiding O(N) getLaunchIntentForPackage calls.
+        val launcherPackages = runCatching {
+            val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            pm.queryIntentActivities(launcherIntent, 0)
+                .mapNotNullTo(HashSet()) { it.activityInfo?.packageName }
+        }.getOrDefault(emptySet())
+
+        val iconSizePx = (ICON_SIZE_DP * context.resources.displayMetrics.density)
+            .roundToInt()
+            .coerceIn(MIN_ICON_PX, MAX_ICON_PX)
+
         val list = installedPackages.mapNotNull { pkgInfo ->
+            // Exclude XrayFA itself so users cannot create a VPN routing loopback.
+            if (pkgInfo.packageName == selfPkg) return@mapNotNull null
             val appInfo = pkgInfo.applicationInfo ?: return@mapNotNull null
 
             val label = runCatching {
@@ -205,37 +233,54 @@ class AppInfoRepository(
             val drawable = runCatching { pm.getApplicationIcon(appInfo) }.getOrNull()
                 ?: return@mapNotNull null
 
+            val isSystemFlag = (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+            val isSystemApp = isSystemFlag && pkgInfo.packageName !in launcherPackages
+
             CachedAppInfo(
                 appName = label,
                 packageName = pkgInfo.packageName,
-                icon = drawable.toPainter(),
+                icon = drawable.toPainter(iconSizePx),
+                isSystemApp = isSystemApp,
             )
         }.sortedBy { it.appName.lowercase() }
+        // Return raw installedPackages.size before self-exclusion so the OEM rawCount <= 1 check stays exact.
         return installedPackages.size to list
     }
 
     companion object {
         private const val TAG = "AppInfoRepository"
+        private const val ICON_SIZE_DP = 40f
+        private const val MIN_ICON_PX = 96
+        private const val MAX_ICON_PX = 192
     }
 }
 
 /**
- * 将 Drawable 缩放渲染为 Compose [Painter]。最大边长限制为 [maxSize]dp 等价像素，
- * 避免某些应用提供超大原始图标导致内存暴涨。
+ * 将 Drawable 按目标物理像素边长 [targetPx] 渲染为 Compose [Painter]：
+ * - [BitmapDrawable] 仅向下缩放（不放大浪费内存），最大边不超过 [targetPx]。
+ * - 矢量 / 自适应图标等直接以 [targetPx] 原生分辨率光栅化，保证高 DPI 屏幕清晰锐利。
  */
-internal fun Drawable.toPainter(maxSize: Int = 48): Painter {
-    val width = intrinsicWidth.takeIf { it > 0 } ?: 1
-    val height = intrinsicHeight.takeIf { it > 0 } ?: 1
+internal fun Drawable.toPainter(targetPx: Int = 128): Painter {
+    val safeTarget = targetPx.coerceAtLeast(1)
+    val rawWidth = intrinsicWidth
+    val rawHeight = intrinsicHeight
 
-    val scale = minOf(maxSize.toFloat() / width, maxSize.toFloat() / height, 1f)
-
-    val bitmapWidth = (width * scale).toInt().coerceAtLeast(1)
-    val bitmapHeight = (height * scale).toInt().coerceAtLeast(1)
+    val (bitmapWidth, bitmapHeight) = if (rawWidth <= 0 || rawHeight <= 0) {
+        safeTarget to safeTarget
+    } else if (this is BitmapDrawable) {
+        val scale = minOf(safeTarget.toFloat() / rawWidth, safeTarget.toFloat() / rawHeight, 1f)
+        (rawWidth * scale).roundToInt().coerceAtLeast(1) to
+            (rawHeight * scale).roundToInt().coerceAtLeast(1)
+    } else {
+        val scale = minOf(safeTarget.toFloat() / rawWidth, safeTarget.toFloat() / rawHeight)
+        (rawWidth * scale).roundToInt().coerceAtLeast(1) to
+            (rawHeight * scale).roundToInt().coerceAtLeast(1)
+    }
 
     val bitmap = createBitmap(bitmapWidth, bitmapHeight)
     val canvas = Canvas(bitmap)
     setBounds(0, 0, bitmapWidth, bitmapHeight)
     draw(canvas)
 
-    return BitmapPainter(bitmap.asImageBitmap())
+    return BitmapPainter(bitmap.asImageBitmap(), filterQuality = FilterQuality.Medium)
 }

@@ -104,6 +104,15 @@ class XrayBaseServiceManager(
                     putExtra(XrayBaseService.EXTRA_START_ATTEMPT, attemptId)
                 }
                 context.startService(intent)
+            } catch (e: IllegalStateException) {
+                // On Android 12+, startService() can fail if the app backgrounded right as the
+                // foreground service stopped; ignore cleanly if the VPN is no longer active.
+                if (!XrayBaseService.statusFlow.value) {
+                    Log.w(TAG, "Ignoring background restart after VPN stopped", e)
+                    startupStateStore.succeed(attemptId)
+                } else {
+                    startupStateStore.fail(classifyStartupFailure(e, StartupStage.VPN), attemptId)
+                }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 startupStateStore.fail(classifyStartupFailure(e, StartupStage.CONFIGURATION), attemptId)

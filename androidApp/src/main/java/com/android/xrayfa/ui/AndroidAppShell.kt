@@ -60,6 +60,20 @@ fun AndroidAppShell(
         }
     val stack by resolvedRoot.stack.subscribeAsState()
     val stackIdle = stack.active.configuration is RootStackConfig.Idle
+    val isInAppsFlow =
+        stack.items.any {
+            it.configuration is RootStackConfig.Apps || it.configuration is RootStackConfig.AppsSearch
+        }
+    val isInAppsSearch = stack.active.configuration is RootStackConfig.AppsSearch
+
+    LaunchedEffect(isInAppsFlow, appsViewmodel) {
+        appsViewmodel.onAppsFlowActiveChanged(isInAppsFlow)
+    }
+    LaunchedEffect(isInAppsSearch, appsViewmodel) {
+        if (!isInAppsSearch) {
+            appsViewmodel.onSearchScreenExited()
+        }
+    }
 
     // The system gesture (enableOnBackInvokedCallback=true) drives the Decompose
     // BackDispatcher, so RootContent animates the pop instead of snapping back.

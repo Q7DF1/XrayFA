@@ -50,8 +50,8 @@
     <string name="dark_mode_description">Select to turn on dark mode</string>
     <string name="socks_port" translatable="false">socks port</string>
     <string name="http_proxy_port" translatable="false">HTTP proxy port</string>
-    <string name="allow_app_settings">open app proxy settings</string>
-    <string name="select_app_settings">select special app  to config proxy</string>
+    <string name="allow_app_settings">Per-app proxy</string>
+    <string name="select_app_settings">Choose which apps route through or bypass the VPN</string>
     <string name="all_app_settings" translatable="false">Apps</string>
     <string name="repo_site">repository</string>
     <string name="no_log_text">No log printing</string>
@@ -408,4 +408,23 @@
     <string name="allow_insecure_stripped_title">Ignored insecure TLS parameter</string>
     <string name="allow_insecure_stripped_message">%1$d imported node(s) contained allowInsecure. Xray-core no longer supports skipping certificate verification, so this parameter was removed and standard TLS verification will be used. If a node fails to connect, contact your provider for a valid certificate.</string>
     <string name="allow_insecure_stripped_ack">Got it</string>
+    <string name="apps_mode_all">Proxy all</string>
+    <string name="apps_mode_proxy">Proxy only</string>
+    <string name="apps_mode_bypass">Bypass</string>
+    <string name="apps_summary_all">All apps route through the VPN (except XrayFA).</string>
+    <string name="apps_summary_proxy_selected">Selected for VPN: {count}. All other apps connect directly.</string>
+    <string name="apps_summary_proxy_empty">No apps selected yet. Select at least one app, or leaving this screen switches back to Proxy all.</string>
+    <string name="apps_summary_bypass_selected">Bypassing VPN: {count}. All other apps route through the VPN.</string>
+    <string name="apps_summary_bypass_empty">No apps bypassed yet. All apps currently route through the VPN (except XrayFA).</string>
+    <string name="apps_all_mode_hint">Switch to Proxy only or Bypass to choose individual apps.</string>
+    <string name="apps_pending_restart_hint">VPN is active — changes apply on exit, or tap Apply now.</string>
+    <string name="apps_apply_now">Apply now</string>
+    <string name="apps_filter_proxied">Proxied ({count})</string>
+    <string name="apps_filter_bypassed">Bypassed ({count})</string>
+    <string name="apps_filter_system_apps">System apps</string>
+    <string name="apps_system_badge">System</string>
+    <string name="apps_no_selected_in_mode">No apps selected in this mode yet.</string>
+    <string name="apps_search_mode_banner">{mode} · {count} selected</string>
+    <string name="apps_cleared_snackbar">Selection cleared</string>
+    <string name="apps_undo">Undo</string>
 </resources>

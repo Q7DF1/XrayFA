@@ -13,13 +13,18 @@ import com.android.xrayfa.common.json.encodeStringList
 import com.android.xrayfa.common.repository.ConfigParserSettings
 import com.android.xrayfa.common.repository.ConfigParserSettingsProvider
 import com.android.xrayfa.common.routing.DomainStrategy
+import com.android.xrayfa.common.routing.PerAppProxyConfig
+import com.android.xrayfa.common.routing.PerAppProxyMode
 import com.android.xrayfa.common.routing.RoutingMode
 import com.android.xrayfa.common.routing.RegionRoutingPreset
 import com.android.xrayfa.common.routing.Rule
 import com.android.xrayfa.common.routing.defaultRouteList
 import com.android.xrayfa.common.routing.defaultRoutes
 import com.android.xrayfa.common.routing.encodeRules
+import com.android.xrayfa.common.routing.resolvePerAppProxyMode
 import com.android.xrayfa.common.utils.Logger
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
@@ -56,13 +61,22 @@ data class SettingsState(
     val hwid: String = "",
     val sendHwid: Boolean = true,
     val subscriptionUserAgent: String = "",
+    val perAppProxyMode: Int = PerAppProxyMode.ALL.code,
     val allowedPackages: List<String> = emptyList(),
+    val bypassPackages: List<String> = emptyList(),
     val agentFunctionsEnabled: Boolean = false,
     val homeScreenWidgetsEnabled: Boolean = false,
     val connectMapEnabled: Boolean = false,
     val connectMapHttpExitEnabled: Boolean = false,
     val connectMapOrigin: ConnectMapOrigin? = null,
-)
+) {
+    fun toPerAppProxyConfig(): PerAppProxyConfig =
+        PerAppProxyConfig(
+            mode = PerAppProxyMode.fromCode(perAppProxyMode),
+            proxyPackages = allowedPackages.toSet(),
+            bypassPackages = bypassPackages.toSet(),
+        )
+}
 
 object SettingsKeys {
     val RUSSIA_ROUTING_RECOMMENDATION = intPreferencesKey("russia_routing_recommendation")
@@ -81,6 +95,8 @@ object SettingsKeys {
     val VERSION = stringPreferencesKey("version")
     val DELAY_TEST_URL = stringPreferencesKey("delay_test_site")
     val ALLOW_PACKAGES = stringPreferencesKey("allow_packages")
+    val BYPASS_PACKAGES = stringPreferencesKey("bypass_packages")
+    val PER_APP_PROXY_MODE = intPreferencesKey("per_app_proxy_mode")
     val XRAY_CORE_VERSION = stringPreferencesKey("xray_version")
     val GEO_LITE_INSTALL = booleanPreferencesKey("geo_lite_install")
     val LIVE_UPDATE_NOTIFICATION = booleanPreferencesKey("live_update_notification")
@@ -117,6 +133,7 @@ class SettingsRepository(
     }
 
     val settingsFlow = dataStore.data.map { prefs ->
+        val perAppConfig = prefs.toPerAppProxyConfig()
         SettingsState(
             showRussiaRoutingRecommendation =
                 prefs[SettingsKeys.RUSSIA_ROUTING_RECOMMENDATION] == RECOMMENDATION_PENDING && !prefs.hasRoutingChoice(),
@@ -155,6 +172,9 @@ class SettingsRepository(
             hwid = prefs[SettingsKeys.HWID] ?: "",
             sendHwid = prefs[SettingsKeys.SEND_HWID] ?: true,
             subscriptionUserAgent = prefs[SettingsKeys.SUBSCRIPTION_USER_AGENT] ?: "",
+            perAppProxyMode = perAppConfig.mode.code,
+            allowedPackages = perAppConfig.proxyPackages.toList(),
+            bypassPackages = perAppConfig.bypassPackages.toList(),
             agentFunctionsEnabled = prefs[SettingsKeys.AGENT_FUNCTIONS_ENABLED] == true,
             homeScreenWidgetsEnabled = prefs[SettingsKeys.HOME_SCREEN_WIDGETS_ENABLED] ?: false,
             connectMapEnabled = prefs[SettingsKeys.CONNECT_MAP_ENABLED] ?: false,
@@ -165,9 +185,43 @@ class SettingsRepository(
         )
     }
 
-    val packagesFlow = dataStore.data.map { prefs ->
-        decodeStringList(prefs[SettingsKeys.ALLOW_PACKAGES] ?: "[]")
+    val perAppProxyConfigFlow: Flow<PerAppProxyConfig> =
+        dataStore.data.map { prefs -> prefs.toPerAppProxyConfig() }.distinctUntilChanged()
+
+    private fun Preferences.toPerAppProxyConfig(): PerAppProxyConfig {
+        val proxyPackages = decodePackageSet(this[SettingsKeys.ALLOW_PACKAGES], "allow_packages")
+        val bypassPackages = decodePackageSet(this[SettingsKeys.BYPASS_PACKAGES], "bypass_packages")
+        val mode = resolvePerAppProxyMode(
+            savedModeCode = this[SettingsKeys.PER_APP_PROXY_MODE],
+            legacyAllowedPackages = proxyPackages,
+        )
+        return PerAppProxyConfig(
+            mode = mode,
+            proxyPackages = proxyPackages,
+            bypassPackages = bypassPackages,
+        )
     }
+
+    private fun decodePackageSet(raw: String?, keyName: String): Set<String> {
+        if (raw.isNullOrBlank()) return emptySet()
+        return runCatching {
+            decodeStringList(raw)
+                .asSequence()
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .toSet()
+        }.getOrElse { error ->
+            logger.e(TAG, "Failed to decode $keyName, resetting to empty set", error)
+            emptySet()
+        }
+    }
+
+    private fun packageKeyFor(mode: PerAppProxyMode): Preferences.Key<String>? =
+        when (mode) {
+            PerAppProxyMode.ALL -> null
+            PerAppProxyMode.PROXY_SELECTED -> SettingsKeys.ALLOW_PACKAGES
+            PerAppProxyMode.BYPASS_SELECTED -> SettingsKeys.BYPASS_PACKAGES
+        }
 
     suspend fun setRoutingMode(mode: RoutingMode) {
         dataStore.edit {
@@ -295,12 +349,48 @@ class SettingsRepository(
         }
     }
 
-    suspend fun setAllowedPackages(packages: List<String>) {
-        val listJson = encodeStringList(packages)
+    suspend fun setPerAppProxyMode(mode: PerAppProxyMode) {
         dataStore.edit {
-            it[SettingsKeys.ALLOW_PACKAGES] = listJson
+            it[SettingsKeys.PER_APP_PROXY_MODE] = mode.code
         }
     }
+
+    suspend fun setPackagesForMode(mode: PerAppProxyMode, packages: Collection<String>) {
+        val key = packageKeyFor(mode) ?: return
+        val normalized = packages.asSequence().map { it.trim() }.filter { it.isNotEmpty() }.distinct().toList()
+        dataStore.edit { prefs ->
+            // Materialize mode when upgrading from legacy store so clearing a list does not flip to ALL.
+            if (prefs[SettingsKeys.PER_APP_PROXY_MODE] == null) {
+                prefs[SettingsKeys.PER_APP_PROXY_MODE] = mode.code
+            }
+            prefs[key] = encodeStringList(normalized)
+        }
+    }
+
+    suspend fun clearPackagesForMode(mode: PerAppProxyMode) {
+        setPackagesForMode(mode, emptyList())
+    }
+
+    suspend fun setPackageSelected(mode: PerAppProxyMode, packageName: String, selected: Boolean) {
+        val key = packageKeyFor(mode) ?: return
+        val normalizedPkg = packageName.trim()
+        if (normalizedPkg.isEmpty()) return
+        dataStore.edit { prefs ->
+            if (prefs[SettingsKeys.PER_APP_PROXY_MODE] == null) {
+                prefs[SettingsKeys.PER_APP_PROXY_MODE] = mode.code
+            }
+            val current = decodePackageSet(prefs[key], key.name).toMutableList()
+            if (selected) {
+                if (normalizedPkg !in current) current.add(normalizedPkg)
+            } else {
+                current.removeAll { it == normalizedPkg }
+            }
+            logger.i(TAG, "setPackageSelected(${mode.name}, selected=$selected): size=${current.size}")
+            prefs[key] = encodeStringList(current)
+        }
+    }
+
+    suspend fun getPerAppProxyConfig(): PerAppProxyConfig = perAppProxyConfigFlow.first()
 
     suspend fun setGeoLiteInstall(installed: Boolean) {
         dataStore.edit {
@@ -410,34 +500,6 @@ class SettingsRepository(
         dataStore.edit {
             it[SettingsKeys.SUBSCRIPTION_USER_AGENT] = sanitized
         }
-    }
-
-    suspend fun addAllowedPackages(packageName: String) {
-        dataStore.edit { prefs ->
-            val listJson = prefs[SettingsKeys.ALLOW_PACKAGES] ?: "[]"
-            val list = decodeStringList(listJson).toMutableList()
-
-            if (!list.contains(packageName)) {
-                list.add(packageName)
-            }
-            logger.i(TAG, "addAllowedPackages: ${list.size}")
-            prefs[SettingsKeys.ALLOW_PACKAGES] = encodeStringList(list)
-        }
-    }
-
-    suspend fun removeAllowedPackage(packageName: String) {
-        dataStore.edit { prefs ->
-            val listJson = prefs[SettingsKeys.ALLOW_PACKAGES] ?: "[]"
-            val list = decodeStringList(listJson)
-            val newList = list.filter { it != packageName }
-            prefs[SettingsKeys.ALLOW_PACKAGES] = encodeStringList(newList)
-        }
-    }
-
-    suspend fun getAllowedPackages(): List<String> {
-        val prefs = dataStore.data.first()
-        val json = prefs[SettingsKeys.ALLOW_PACKAGES] ?: "[]"
-        return decodeStringList(json)
     }
 
     override suspend fun getConfigParserSettings(): ConfigParserSettings {

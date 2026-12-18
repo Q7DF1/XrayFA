@@ -46,8 +46,8 @@
     <string name="light_mode">淺色</string>
     <string name="auto_mode">自動</string>
     <string name="dark_mode_description">選取以開啟深色模式</string>
-    <string name="allow_app_settings">開啟應用程式代理設定</string>
-    <string name="select_app_settings">選擇要設定代理的特定應用程式</string>
+    <string name="allow_app_settings">分應用程式代理</string>
+    <string name="select_app_settings">設定全部代理、僅代理或繞過指定應用程式</string>
     <string name="repo_site">程式碼儲存庫</string>
     <string name="no_log_text">沒有記錄輸出</string>
     <string name="clipboard_export">匯出</string>
@@ -400,4 +400,23 @@
     <string name="allow_insecure_stripped_title">已忽略不安全的 TLS 參數</string>
     <string name="allow_insecure_stripped_message">匯入的 %1$d 個節點包含 allowInsecure 參數。Xray-core 已不再支援跳過憑證驗證，已自動移除該參數並依標準 TLS 憑證驗證啟動；若節點無法連線，請聯繫服務商更換有效憑證。</string>
     <string name="allow_insecure_stripped_ack">知道了</string>
+    <string name="apps_mode_all">全部代理</string>
+    <string name="apps_mode_proxy">僅代理選取</string>
+    <string name="apps_mode_bypass">繞過選取</string>
+    <string name="apps_summary_all">所有應用程式皆透過 VPN 代理（XrayFA 本身除外）。</string>
+    <string name="apps_summary_proxy_selected">僅已選取的 {count} 個應用程式走 VPN，其餘應用程式直連。</string>
+    <string name="apps_summary_proxy_empty">尚未選取任何應用程式；請至少勾選 1 個應用程式，否則離開此頁面後將自動切回「全部代理」。</string>
+    <string name="apps_summary_bypass_selected">已選取的 {count} 個應用程式將繞過 VPN 直連，其餘應用程式走 VPN。</string>
+    <string name="apps_summary_bypass_empty">尚未選取繞過應用程式，目前所有應用程式皆透過 VPN 代理（XrayFA 本身除外）。</string>
+    <string name="apps_all_mode_hint">切換至「僅代理選取」或「繞過選取」可單獨控制指定應用程式。</string>
+    <string name="apps_pending_restart_hint">VPN 執行中，離開此頁面後將自動重啟套用，亦可立即套用。</string>
+    <string name="apps_apply_now">立即套用</string>
+    <string name="apps_filter_proxied">已代理 ({count})</string>
+    <string name="apps_filter_bypassed">已繞過 ({count})</string>
+    <string name="apps_filter_system_apps">系統應用程式</string>
+    <string name="apps_system_badge">系統</string>
+    <string name="apps_no_selected_in_mode">目前模式下尚未選取任何應用程式。</string>
+    <string name="apps_search_mode_banner">{mode} · 已選 {count} 個</string>
+    <string name="apps_cleared_snackbar">已清除目前模式的選取</string>
+    <string name="apps_undo">復原</string>
 </resources>

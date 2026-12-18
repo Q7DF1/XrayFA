@@ -48,8 +48,8 @@
     <string name="dark_mode_description">다크 모드를 활성화 하려면 선택하세요</string>
     <string name="socks_port">SOCKS 포트</string>
     <string name="http_proxy_port" translatable="false">HTTP 프록시 포트</string>
-    <string name="allow_app_settings">앱 프록시 설정 열기</string>
-    <string name="select_app_settings">프록시 설정을 위해 특정 앱을 선택하세요</string>
+    <string name="allow_app_settings">앱별 프록시</string>
+    <string name="select_app_settings">VPN을 사용하거나 우회할 앱을 선택하세요</string>
     <string name="all_app_settings">앱</string>
     <string name="repo_site">저장소</string>
     <string name="no_log_text">로그 비활성화</string>
@@ -384,4 +384,23 @@
     <string name="allow_insecure_stripped_title">안전하지 않은 TLS 매개변수 무시됨</string>
     <string name="allow_insecure_stripped_message">가져온 %1$d개의 노드에 allowInsecure 매개변수가 포함되어 있었습니다. Xray-core는 더 이상 인증서 검증 건너뛰기를 지원하지 않으므로 해당 매개변수를 제거하고 표준 TLS 검증으로 실행합니다. 연결에 실패하면 제공업체에 유효한 인증서를 문의하세요.</string>
     <string name="allow_insecure_stripped_ack">확인</string>
+    <string name="apps_mode_all">전체</string>
+    <string name="apps_mode_proxy">선택 프록시</string>
+    <string name="apps_mode_bypass">선택 우회</string>
+    <string name="apps_summary_all">XrayFA를 제외한 모든 앱이 VPN을 통해 연결됩니다.</string>
+    <string name="apps_summary_proxy_selected">선택한 앱 {count}개만 VPN을 사용하며, 나머지 앱은 직접 연결됩니다.</string>
+    <string name="apps_summary_proxy_empty">선택한 앱이 없습니다. 앱을 1개 이상 선택하지 않으면 화면을 나갈 때 ‘전체’ 모드로 돌아갑니다.</string>
+    <string name="apps_summary_bypass_selected">선택한 앱 {count}개는 VPN을 우회해 직접 연결되며, 나머지 앱은 VPN을 사용합니다.</string>
+    <string name="apps_summary_bypass_empty">우회할 앱이 없습니다. 현재 XrayFA를 제외한 모든 앱이 VPN을 사용합니다.</string>
+    <string name="apps_all_mode_hint">개별 앱을 제어하려면 ‘선택 프록시’ 또는 ‘선택 우회’로 전환하세요.</string>
+    <string name="apps_pending_restart_hint">VPN 실행 중 — 나가면 자동 적용되며 지금 적용할 수도 있습니다.</string>
+    <string name="apps_apply_now">지금 적용</string>
+    <string name="apps_filter_proxied">프록시 ({count})</string>
+    <string name="apps_filter_bypassed">우회 ({count})</string>
+    <string name="apps_filter_system_apps">시스템 앱</string>
+    <string name="apps_system_badge">시스템</string>
+    <string name="apps_no_selected_in_mode">이 모드에서 선택한 앱이 없습니다.</string>
+    <string name="apps_search_mode_banner">{mode} · {count}개 선택됨</string>
+    <string name="apps_cleared_snackbar">선택 항목을 지웠습니다</string>
+    <string name="apps_undo">실행 취소</string>
 </resources>

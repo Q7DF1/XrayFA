@@ -1,5 +1,8 @@
 package com.android.xrayfa.ui.component
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -18,6 +21,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -35,13 +41,14 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.android.xrayfa.R
+import com.android.xrayfa.common.routing.PerAppProxyMode
 import com.android.xrayfa.repository.AppInfoRepository.PermissionState
+import com.android.xrayfa.shared.ui.rememberAppsUiLabels
 import com.android.xrayfa.shared.ui.rememberSettingsUiLabels
 import com.android.xrayfa.shared.ui.settings.SharedAppListItem
 import com.android.xrayfa.shared.ui.settings.SharedAppsPickerScreen
 import com.android.xrayfa.shared.ui.settings.SharedAppsSearchScreen
 import com.android.xrayfa.viewmodel.AppsViewmodel
-import com.android.xrayfa.viewmodel.AppInfo
 
 @Composable
 fun AndroidAppsScreen(
@@ -68,38 +75,69 @@ fun AppsScreen(
     searchMode: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
+    val config by viewmodel.config.collectAsState()
     val isLoading by viewmodel.loading.collectAsState()
+    val hasLoadedApps by viewmodel.hasLoadedApps.collectAsState()
     val permissionState by viewmodel.permissionState.collectAsState()
-    val appInfos by viewmodel.displayedApps.collectAsState()
+    val pickerItems by viewmodel.pickerApps.collectAsState()
+    val searchItems by viewmodel.searchApps.collectAsState()
+    val icons by viewmodel.appIcons.collectAsState()
     val searchQuery by viewmodel.searchQuery.collectAsState()
+    val selectedCount by viewmodel.selectedCount.collectAsState()
+    val canClearAll by viewmodel.canClearAll.collectAsState()
+    val showSystemApps by viewmodel.showSystemApps.collectAsState()
+    val onlySelected by viewmodel.onlySelected.collectAsState()
+    val showPendingRestartHint by viewmodel.showPendingRestartHint.collectAsState()
+
+    val mode = config?.mode ?: PerAppProxyMode.ALL
+    val context = LocalContext.current
+    val activity = remember(context) { context.findActivity() }
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
+
+    DisposableEffect(lifecycleOwner, activity) {
         val observer =
             LifecycleEventObserver { _, event ->
-                if (event == Lifecycle.Event.ON_RESUME) {
-                    viewmodel.recheckPermission()
+                when (event) {
+                    Lifecycle.Event.ON_RESUME -> viewmodel.recheckPermission()
+                    Lifecycle.Event.ON_STOP -> {
+                        if (activity?.isChangingConfigurations != true) {
+                            viewmodel.onAppBackgrounded()
+                        }
+                    }
+                    else -> Unit
                 }
             }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    LaunchedEffect(permissionState) {
-        if (permissionState != PermissionState.DENIED) {
+    LaunchedEffect(config, permissionState) {
+        val activeMode = config?.mode ?: return@LaunchedEffect
+        if (activeMode != PerAppProxyMode.ALL && permissionState != PermissionState.DENIED) {
             viewmodel.load()
         }
     }
 
     val labels = rememberSettingsUiLabels()
-    val items = remember(appInfos) { appInfos.toSharedAppListItems() }
-    val icons = remember(appInfos) { appInfos.associate { it.packageName to it.icon } }
-    val toggle: (String, Boolean) -> Unit = { packageName, selected ->
-        if (selected) {
-            viewmodel.addAllowPackage(packageName)
-        } else {
-            viewmodel.removeAllowPackage(packageName)
+    val appsLabels = rememberAppsUiLabels()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    if (!searchMode) {
+        LaunchedEffect(viewmodel, appsLabels) {
+            viewmodel.clearedEvent.collect { snapshot ->
+                snackbarHostState.currentSnackbarData?.dismiss()
+                val result = snackbarHostState.showSnackbar(
+                    message = appsLabels.clearedSnackbarMessage,
+                    actionLabel = appsLabels.undoLabel,
+                    duration = SnackbarDuration.Short,
+                )
+                if (result == SnackbarResult.ActionPerformed) {
+                    viewmodel.restoreClearedSelection(snapshot)
+                }
+            }
         }
     }
+
     val appIcon: @Composable (SharedAppListItem) -> Unit = { item ->
         icons[item.packageName]?.let { painter ->
             Image(
@@ -109,30 +147,53 @@ fun AppsScreen(
             )
         }
     }
+    val effectiveLoading =
+        config == null ||
+            (mode != PerAppProxyMode.ALL && permissionState != PermissionState.DENIED && (isLoading || !hasLoadedApps))
+
     if (searchMode) {
         SharedAppsSearchScreen(
-            items = items,
+            items = searchItems,
             searchQuery = searchQuery,
             onSearchQueryChange = viewmodel::onSearch,
-            onToggle = toggle,
-            onBack = onBack,
+            onToggle = viewmodel::togglePackage,
+            onBack = {
+                viewmodel.onSearchScreenExited()
+                onBack()
+            },
             labels = labels,
-            isLoading = isLoading && appInfos.isEmpty(),
+            appsLabels = appsLabels,
+            mode = mode,
+            selectedCount = selectedCount,
+            showModeBanner = true,
+            isLoading = effectiveLoading,
             leadingContent = appIcon,
             modifier = modifier,
         )
     } else {
         SharedAppsPickerScreen(
-            items = items,
+            items = pickerItems,
             labels = labels,
+            appsLabels = appsLabels,
             modifier = modifier.fillMaxSize(),
             onBack = onBack,
-            searchQuery = searchQuery,
+            searchQuery = "",
             onOpenSearch = onOpenSearch,
-            onToggle = toggle,
-            onClearAll = { viewmodel.setAllowedPackages(emptyList()) },
-            isLoading = isLoading && appInfos.isEmpty(),
-            showPermissionDenied = permissionState == PermissionState.DENIED,
+            onToggle = viewmodel::togglePackage,
+            onClearAll = viewmodel::clearActiveModePackages,
+            mode = mode,
+            onModeChange = viewmodel::setMode,
+            selectedCount = selectedCount,
+            canClearAll = canClearAll,
+            showSystemApps = showSystemApps,
+            onToggleShowSystemApps = viewmodel::setShowSystemApps,
+            onlySelected = onlySelected,
+            onToggleOnlySelected = viewmodel::setOnlySelected,
+            showPendingRestartHint = showPendingRestartHint,
+            onApplyNow = viewmodel::applyPendingChangesNow,
+            snackbarHostState = snackbarHostState,
+            isLoading = effectiveLoading,
+            showPermissionDenied = mode != PerAppProxyMode.ALL && permissionState == PermissionState.DENIED,
             permissionDeniedContent = {
                 PermissionRequiredContent(onRetry = { viewmodel.recheckPermission() })
             },
@@ -141,14 +202,13 @@ fun AppsScreen(
     }
 }
 
-private fun List<AppInfo>.toSharedAppListItems() =
-    map { info ->
-        SharedAppListItem(
-            packageName = info.packageName,
-            appName = info.appName,
-            selected = info.allow,
-        )
+private tailrec fun Context.findActivity(): Activity? =
+    when (this) {
+        is Activity -> this
+        is ContextWrapper -> baseContext.findActivity()
+        else -> null
     }
+
 @Composable
 private fun PermissionRequiredContent(
     onRetry: () -> Unit,

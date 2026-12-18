@@ -26,7 +26,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -90,12 +89,7 @@ class DefaultSettingsComponent(
             )
         }
         scope.launch {
-            combine(
-                settingsRepository.settingsFlow,
-                settingsRepository.packagesFlow,
-            ) { settings, packages ->
-                settings.copy(allowedPackages = packages)
-            }.collect { settings ->
+            settingsRepository.settingsFlow.collect { settings ->
                 _state.value = settings
             }
         }

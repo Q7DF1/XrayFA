@@ -6,6 +6,7 @@ import com.android.xrayfa.shared.resources.*
 import com.android.xrayfa.shared.ui.config.ConfigUiLabels
 import com.android.xrayfa.shared.ui.config.EditUiLabels
 import com.android.xrayfa.shared.ui.home.HomeUiLabels
+import com.android.xrayfa.shared.ui.settings.AppsUiLabels
 import com.android.xrayfa.shared.ui.settings.RouteSettingsUiLabels
 import com.android.xrayfa.shared.ui.settings.SettingsUiLabels
 import com.android.xrayfa.shared.ui.subscription.SubscriptionUiLabels
@@ -307,4 +308,28 @@ fun rememberSettingsUiLabels(): SettingsUiLabels =
         geoDownloadNeedServiceHint = stringResource(Res.string.geo_download_need_service_hint),
         geoLiteDownloadUnavailableHint = stringResource(Res.string.geo_lite_download_unavailable),
         delayTestUrlTitle = stringResource(Res.string.test_url),
+    )
+
+@Composable
+fun rememberAppsUiLabels(): AppsUiLabels =
+    AppsUiLabels(
+        modeAllLabel = stringResource(Res.string.apps_mode_all),
+        modeProxyLabel = stringResource(Res.string.apps_mode_proxy),
+        modeBypassLabel = stringResource(Res.string.apps_mode_bypass),
+        summaryAll = stringResource(Res.string.apps_summary_all),
+        summaryProxySelectedTemplate = stringResource(Res.string.apps_summary_proxy_selected),
+        summaryProxyEmpty = stringResource(Res.string.apps_summary_proxy_empty),
+        summaryBypassSelectedTemplate = stringResource(Res.string.apps_summary_bypass_selected),
+        summaryBypassEmpty = stringResource(Res.string.apps_summary_bypass_empty),
+        allModeHint = stringResource(Res.string.apps_all_mode_hint),
+        pendingRestartHint = stringResource(Res.string.apps_pending_restart_hint),
+        applyNowLabel = stringResource(Res.string.apps_apply_now),
+        filterProxiedTemplate = stringResource(Res.string.apps_filter_proxied),
+        filterBypassedTemplate = stringResource(Res.string.apps_filter_bypassed),
+        filterSystemAppsLabel = stringResource(Res.string.apps_filter_system_apps),
+        systemBadgeLabel = stringResource(Res.string.apps_system_badge),
+        noSelectedInModeMessage = stringResource(Res.string.apps_no_selected_in_mode),
+        searchModeBannerTemplate = stringResource(Res.string.apps_search_mode_banner),
+        clearedSnackbarMessage = stringResource(Res.string.apps_cleared_snackbar),
+        undoLabel = stringResource(Res.string.apps_undo),
     )
