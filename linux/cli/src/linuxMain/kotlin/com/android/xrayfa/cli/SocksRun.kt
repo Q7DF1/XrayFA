@@ -53,8 +53,8 @@ internal suspend fun runSocksNode(
         val privileged = geteuid() == 0u
         val path = canonicalCore(locateCore(caller, coreOption))
         if (access(path, X_OK) != 0) fail(ExitCode.PERMISSION, "Core is not executable")
-        val assetDirectory = resolveAssetDirectory(path, assetsOption, coreOption, caller, privileged = privileged)
-        if (routing != null) requireRoutingAssetsInDir(assetDirectory, caller, privileged = privileged)
+        val assetDirectory = resolveAssetDirectory(path, assetsOption, coreOption, privileged = privileged)
+        if (routing != null) requireRoutingAssetsInDir(assetDirectory)
         fd = open(path, O_RDONLY or O_NOFOLLOW or O_CLOEXEC)
         if (fd < 0) fail(ExitCode.DEPENDENCY, "Cannot open core")
         if (xf_runtime_core(fd, getuid(), 1) == 0)
@@ -135,8 +135,8 @@ internal fun socksDoctor(coreOption: String?, asJson: Boolean, assetsOption: Str
     val path = canonicalCore(locateCore(caller, coreOption))
     val result = coreProcess(path, listOf("version"), null, 5000)
     val ready = result.exit == 0 && !result.timedOut && !result.interrupted
-    val assetDirectory = resolveAssetDirectory(path, validatedAssets, coreOption, caller, privileged = privileged)
-    val assetsReady = missingRoutingAssetsInDir(assetDirectory, caller, privileged = privileged).isEmpty()
+    val assetDirectory = resolveAssetDirectory(path, validatedAssets, coreOption, privileged = privileged)
+    val assetsReady = missingRoutingAssetsInDir(assetDirectory).isEmpty()
     val report = buildJsonObject {
         put("schemaVersion", 1)
         put("operation", "doctor")

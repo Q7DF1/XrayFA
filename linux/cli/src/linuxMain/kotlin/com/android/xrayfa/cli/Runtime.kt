@@ -155,7 +155,7 @@ internal fun doctor(coreOption: String?, asJson: Boolean, assetsOption: String? 
     var coreHash: String? = null
     var coreVersion: String? = null
     var assetsReady =
-        validatedAssets?.let { missingRoutingAssetsInDir(it, caller, privileged = true).isEmpty() } ?: false
+        validatedAssets?.let { missingRoutingAssetsInDir(it).isEmpty() } ?: false
     var coreCheck = buildJsonObject {
         put("name", "core")
         put("required", true)
@@ -167,8 +167,8 @@ internal fun doctor(coreOption: String?, asJson: Boolean, assetsOption: String? 
     try {
         corePath = canonicalCore(locateCore(caller, coreOption))
         coreHash = hashFile(corePath)
-        val assetDir = resolveAssetDirectory(corePath, validatedAssets, coreOption, caller, privileged = true)
-        assetsReady = missingRoutingAssetsInDir(assetDir, caller, privileged = true).isEmpty()
+        val assetDir = resolveAssetDirectory(corePath, validatedAssets, coreOption, privileged = true)
+        assetsReady = missingRoutingAssetsInDir(assetDir).isEmpty()
         val version = tool(corePath, listOf("version"))
         val ok = version.exit == 0 && !version.timedOut
         coreVersion = if (ok) version.output.trim() else "probe-failed"

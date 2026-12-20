@@ -74,8 +74,8 @@ internal fun runNode(
             )
         if (access(corePath, X_OK) != 0) fail(ExitCode.PERMISSION, "Core is not executable")
         val routing = mode.generatedRouting()
-        val assetDirectory = resolveAssetDirectory(corePath, assetsOption, coreOption, caller, privileged = true)
-        if (routing != null) requireRoutingAssetsInDir(assetDirectory, caller, privileged = true)
+        val assetDirectory = resolveAssetDirectory(corePath, assetsOption, coreOption, privileged = true)
+        if (routing != null) requireRoutingAssetsInDir(assetDirectory)
         val pinned = "/proc/${getpid()}/fd/$coreFd"
         val coreHash = hashFile(pinned, true)
         phase = "core-version"

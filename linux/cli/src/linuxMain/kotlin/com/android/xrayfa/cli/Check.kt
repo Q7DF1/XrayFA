@@ -125,8 +125,8 @@ internal suspend fun checkNode(
         val privileged = geteuid() == 0u
         corePath = canonicalCore(locateCore(caller, coreOption))
         if (access(corePath, X_OK) != 0) fail(ExitCode.PERMISSION, "Core is not executable")
-        val assetDirectory = resolveAssetDirectory(corePath, validatedAssets, coreOption, caller, privileged = privileged)
-        if (routing != null) requireRoutingAssetsInDir(assetDirectory, caller, privileged = privileged)
+        val assetDirectory = resolveAssetDirectory(corePath, validatedAssets, coreOption, privileged = privileged)
+        if (routing != null) requireRoutingAssetsInDir(assetDirectory)
         coreHash = hashFile(corePath)
         log.event("prepare", "Core path=$corePath sha256=$coreHash", force = true)
         val version = coreProcess(corePath, listOf("version"), log, 5000, assetDirectory = assetDirectory)

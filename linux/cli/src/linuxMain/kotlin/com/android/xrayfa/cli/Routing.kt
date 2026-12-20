@@ -33,18 +33,10 @@ internal fun CliRouting.generatedRouting(): JsonObject? {
     return composeCliRouting(AppJson.encodeToJsonElement(RoutingObject.serializer(), config).jsonObject)
 }
 
-internal fun missingRoutingAssetsInDir(
-    directory: String,
-    caller: CallerIdentity? = null,
-    privileged: Boolean = false,
-): List<String> {
-    val priv = if (privileged) 1 else 0
-    val uid = caller?.uid ?: 0u
-    val viaSudo = if (caller?.sudo == true) 1 else 0
-    return listOf("geoip.dat", "geosite.dat").filter { asset ->
-        xf_asset_file_ok(directory, asset, priv, uid, viaSudo) == 0
+internal fun missingRoutingAssetsInDir(directory: String): List<String> =
+    listOf("geoip.dat", "geosite.dat").filter { asset ->
+        xf_asset_file_ok(directory, asset) == 0
     }
-}
 
 internal fun validateExplicitAssets(explicitAssets: String?): String? {
     if (explicitAssets == null) return null
@@ -65,24 +57,23 @@ internal fun resolveAssetDirectory(
     corePath: String,
     explicitAssets: String? = null,
     coreOption: String? = null,
-    caller: CallerIdentity? = null,
     privileged: Boolean = false,
 ): String {
     validateExplicitAssets(explicitAssets)?.let { return it }
     val adjacent = corePath.substringBeforeLast('/').ifEmpty { "/" }
-    if (missingRoutingAssetsInDir(adjacent, caller, privileged).isEmpty()) return adjacent
+    if (missingRoutingAssetsInDir(adjacent).isEmpty()) return adjacent
     val isolated = getenv("XRAYFA_HOME")?.toKString()?.isNotBlank() == true
     if (coreOption == null && !isolated) {
         if (!privileged && geteuid() != 0u) {
             val envDir = getenv("XRAY_LOCATION_ASSET")?.toKString()?.trim()?.takeIf {
                 it.startsWith('/') && it.none { c -> c.code < 32 || c.code == 127 }
             }?.trimEnd('/')?.ifEmpty { "/" }
-            if (envDir != null && missingRoutingAssetsInDir(envDir, caller, privileged = false).isEmpty()) {
+            if (envDir != null && missingRoutingAssetsInDir(envDir).isEmpty()) {
                 return envDir
             }
         }
         for (systemDir in listOf("/usr/local/share/xray", "/usr/share/xray")) {
-            if (missingRoutingAssetsInDir(systemDir, caller, privileged).isEmpty()) {
+            if (missingRoutingAssetsInDir(systemDir).isEmpty()) {
                 return systemDir
             }
         }
@@ -90,17 +81,12 @@ internal fun resolveAssetDirectory(
     return adjacent
 }
 
-internal fun requireRoutingAssetsInDir(
-    directory: String,
-    caller: CallerIdentity? = null,
-    privileged: Boolean = false,
-) {
-    val missing = missingRoutingAssetsInDir(directory, caller, privileged)
+internal fun requireRoutingAssetsInDir(directory: String) {
+    val missing = missingRoutingAssetsInDir(directory)
     if (missing.isNotEmpty()) {
-        val perms = if (privileged) " owned by root/caller without group/other write permission" else ""
         fail(
             ExitCode.DEPENDENCY,
-            "Routing requires readable non-symlink ${missing.joinToString()} in $directory$perms. " +
+            "Routing requires readable ${missing.joinToString()} in $directory. " +
                 "Install the rule files, pass --assets DIR, or use --routing global.",
         )
     }

@@ -114,7 +114,7 @@ private-network bypass (`geoip:private`/`geosite:private`), ad-first blocking,
 route-only `sniffing` on loopback/TUN inbounds, `sockopt.domainStrategy` on
 `direct`, and split DNS (`tcp://1.1.1.1` default, `223.5.5.5` with
 `skipFallback: true` for CN, and `localhost` with `finalQuery: true` for private
-domains in SOCKS5 only). Route mode requires non-symlink `geoip.dat` and
+domains in SOCKS5 only). Route mode requires readable `geoip.dat` and
 `geosite.dat` (beside the core, via `--assets DIR`, or unprivileged system
 fallbacks); `--routing global` keeps proxy-only routing without geo files, and
 imported JSON in SOCKS5 mode keeps its own routing and `sniffing`. `doctor`

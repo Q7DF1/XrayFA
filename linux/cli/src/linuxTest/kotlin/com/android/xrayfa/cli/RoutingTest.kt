@@ -10,7 +10,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import platform.posix.chmod
-import platform.posix.getuid
 import platform.posix.mkdir
 import platform.posix.mkdtemp
 import platform.posix.rmdir
@@ -164,27 +163,31 @@ class RoutingTest {
         assertEquals(emptyList(), missingRoutingAssets(corePath))
         requireRoutingAssets(corePath)
 
-        // Symlinked rule files must be rejected.
+        // Group-writable directories (e.g., default umask 0002 -> 0775) and files are accepted.
+        assertEquals(0, chmod(root, 509u)) // 0775
+        assertEquals(0, chmod("$root/geosite.dat", 436u)) // 0664
+        assertEquals(emptyList(), missingRoutingAssetsInDir(root))
+        requireRoutingAssetsInDir(root)
+
+        // Valid symlinks to regular files and directories are accepted, matching xray-core;
+        // dangling symlinks are rejected.
         unlink("$root/geosite.dat")
         assertEquals(0, symlink("$root/geoip.dat", "$root/geosite.dat"))
-        assertEquals(listOf("geosite.dat"), missingRoutingAssets(corePath))
-        assertEquals(ExitCode.DEPENDENCY, assertFailsWith<CliError> { requireRoutingAssets(corePath) }.exitCode)
-
-        // Privileged validation rejects group/world-writable assets and symlinked directories.
-        unlink("$root/geosite.dat")
-        newFile("$root/geosite.dat", "geosite")
-        assertEquals(0, chmod("$root/geosite.dat", 436u)) // 0664
-        val caller = CallerIdentity(getuid(), "/tmp", sudo = true)
-        assertEquals(listOf("geosite.dat"), missingRoutingAssetsInDir(root, caller, privileged = true))
-        assertEquals(0, chmod("$root/geosite.dat", 384u)) // 0600
+        assertEquals(emptyList(), missingRoutingAssets(corePath))
+        requireRoutingAssets(corePath)
 
         val linkDir = "$root-link"
         assertEquals(0, symlink(root, linkDir))
         try {
-            assertEquals(listOf("geoip.dat", "geosite.dat"), missingRoutingAssetsInDir(linkDir))
+            assertEquals(emptyList(), missingRoutingAssetsInDir(linkDir))
         } finally {
             unlink(linkDir)
         }
+
+        unlink("$root/geosite.dat")
+        assertEquals(0, symlink("$root/does-not-exist.dat", "$root/geosite.dat"))
+        assertEquals(listOf("geosite.dat"), missingRoutingAssets(corePath))
+        assertEquals(ExitCode.DEPENDENCY, assertFailsWith<CliError> { requireRoutingAssets(corePath) }.exitCode)
 
         // validateExplicitAssets enforces absolute paths without control characters.
         assertEquals("/tmp/assets", validateExplicitAssets("/tmp/assets/"))

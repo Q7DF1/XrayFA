@@ -41,7 +41,7 @@ curl --proxy socks5h://127.0.0.1:10808 --noproxy '' --max-time 30 https://www.go
 | `logs [--tail N] [--follow]` | Read redacted logs |
 
 `--core PATH` overrides core discovery: adjacent `xray`, `~/app/Xray/xray`, then
-`~/Xray/xray`. `--assets DIR` selects the directory containing non-symlink
+`~/Xray/xray`. `--assets DIR` selects the directory containing readable
 `geoip.dat` and `geosite.dat` (defaulting to the core's directory; when neither
 `--core` nor `XRAYFA_HOME` is set, unprivileged runs also check
 `XRAY_LOCATION_ASSET`, and both modes fall back to `/usr/local/share/xray` and
