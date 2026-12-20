@@ -35,7 +35,7 @@ Usage:
 run listens on 127.0.0.1:$SOCKS_PORT (or --port) in the foreground, with optional --http-port. Ctrl+C stops it.
 --tun additionally takes over IPv4 routing and DNS; requires explicit sudo/root.
 Generated configs use App routing rules with private-network bypass, ad-first blocking, and split DNS by default.
-Global keeps proxy-only routing without geo files. Route mode requires non-symlink geoip.dat and geosite.dat.
+Global keeps proxy-only routing without geo files. Route mode requires readable geoip.dat and geosite.dat.
 stop/recover stop or restore TUN sessions, including legacy sessions.
 System logs: /var/log/xrayfa/<UID>; recovery journal: /run/xrayfa/session.json
 Private data: ~/.local/share/xrayfa; logs: ~/.local/state/xrayfa/logs
