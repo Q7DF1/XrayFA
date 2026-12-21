@@ -61,6 +61,10 @@
     <string name="confirm">confirm</string>
     <string name="subscribe_failed">subscribe failed</string>
     <string name="repo_description">Source code</string>
+    <string name="open_source_licenses_title">Open source licenses</string>
+    <string name="open_source_licenses_desc">Apache-2.0 &amp; third-party notices</string>
+    <string name="open_source_licenses_close">Close</string>
+    <string name="open_source_licenses_back">Back</string>
     <string name="geo_ip" translatable="false">geoip</string>
     <string name="geo_site" translatable="false">geosite</string>
     <string name="geo_ip_description">IP matching table</string>

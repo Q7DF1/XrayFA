@@ -211,4 +211,9 @@ KEY_PASSWORD
 
 ## Лицензия
 
-XrayFA распространяется по [лицензии Apache-2.0](../LICENSE). Зависимости сохраняют собственные лицензии.
+XrayFA распространяется по [лицензии Apache-2.0](../LICENSE). Уведомления об авторских правах, список сторонних лицензий и тексты лицензий находятся в [NOTICE](../NOTICE), [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md) и [`LICENSES/`](../LICENSES/), включая:
+
+- [AndroidLibXrayLite](https://github.com/2dust/AndroidLibXrayLite) — GNU LGPL v3.0 ([LGPL-3.0](../LICENSES/LGPL-3.0-only.txt), [GPL-3.0](../LICENSES/GPL-3.0-only.txt))
+- [Xray-core](https://github.com/XTLS/Xray-core) — MPL-2.0 ([MPL-2.0](../LICENSES/MPL-2.0.txt))
+- [hev-socks5-tunnel](https://github.com/heiher/hev-socks5-tunnel) — MIT (включая lwIP под BSD-3-Clause)
+- Встроенные `geoip.dat` и `geosite.dat` из [Loyalsoldier/v2ray-rules-dat](https://github.com/Loyalsoldier/v2ray-rules-dat) (GPL-3.0; включает данные GeoLite2 от [MaxMind](https://www.maxmind.com))
