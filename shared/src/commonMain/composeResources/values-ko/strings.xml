@@ -59,6 +59,10 @@
     <string name="confirm">확인</string>
     <string name="subscribe_failed">구독 실패</string>
     <string name="repo_description">소스 코드</string>
+    <string name="open_source_licenses_title">오픈 소스 라이선스</string>
+    <string name="open_source_licenses_desc">Apache-2.0 및 타사 고지</string>
+    <string name="open_source_licenses_close">닫기</string>
+    <string name="open_source_licenses_back">뒤로</string>
     <string name="geo_ip" translatable="false">geoip</string>
     <string name="geo_site" translatable="false">geosite</string>
     <string name="geo_ip_description">IP 매칭 테이블</string>

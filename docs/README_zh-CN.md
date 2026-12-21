@@ -215,4 +215,9 @@ KEY_PASSWORD=私钥密码
 
 ## 许可证
 
-XrayFA 使用 [Apache-2.0 许可证](../LICENSE)。第三方依赖遵循各自的许可证。
+XrayFA 使用 [Apache-2.0 许可证](../LICENSE)。完整归属声明、第三方依赖许可清单及随附协议全文见 [NOTICE](../NOTICE)、[THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md) 与 [`LICENSES/`](../LICENSES/)，主要包括：
+
+- [AndroidLibXrayLite](https://github.com/2dust/AndroidLibXrayLite) — GNU LGPL v3.0（[LGPL-3.0](../LICENSES/LGPL-3.0-only.txt)、[GPL-3.0](../LICENSES/GPL-3.0-only.txt)）
+- [Xray-core](https://github.com/XTLS/Xray-core) — MPL-2.0（[MPL-2.0](../LICENSES/MPL-2.0.txt)）
+- [hev-socks5-tunnel](https://github.com/heiher/hev-socks5-tunnel) — MIT（内含 BSD-3-Clause 许可的 lwIP）
+- 预置的 `geoip.dat` / `geosite.dat` 来自 [Loyalsoldier/v2ray-rules-dat](https://github.com/Loyalsoldier/v2ray-rules-dat)（GPL-3.0；包含由 [MaxMind](https://www.maxmind.com) 创建的 GeoLite2 数据）

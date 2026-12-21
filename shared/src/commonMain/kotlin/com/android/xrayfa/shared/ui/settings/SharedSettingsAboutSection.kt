@@ -3,6 +3,7 @@ package com.android.xrayfa.shared.ui.settings
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
@@ -44,6 +45,7 @@ fun SharedSettingsAboutSection(
     var versionTapCount by remember { mutableStateOf(0) }
     var toastMessage by remember { mutableStateOf<String?>(null) }
     var showUdpDnsDialog by remember { mutableStateOf(false) }
+    var showLicensesDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(versionTapCount) {
         if (versionTapCount > 0) {
@@ -98,6 +100,12 @@ fun SharedSettingsAboutSection(
             content = labels.repoDescription,
             icon = Icons.Outlined.Info,
             onClick = { appMetadataProvider.openUrl(REPO_URL) },
+        )
+        SharedSettingsFieldRow(
+            title = labels.openSourceLicensesTitle,
+            content = labels.openSourceLicensesDescription,
+            icon = Icons.Outlined.Description,
+            onClick = { showLicensesDialog = true },
         )
     }
 
@@ -172,6 +180,16 @@ fun SharedSettingsAboutSection(
                 showUdpDnsDialog = false
             },
             onDismiss = { showUdpDnsDialog = false },
+        )
+    }
+
+    if (showLicensesDialog) {
+        SharedOpenSourceLicensesDialog(
+            title = labels.openSourceLicensesTitle,
+            closeText = labels.openSourceLicensesClose,
+            backText = labels.openSourceLicensesBack,
+            onOpenUrl = appMetadataProvider::openUrl,
+            onDismiss = { showLicensesDialog = false },
         )
     }
 }

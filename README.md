@@ -219,4 +219,9 @@ Bug reports, fixes, translations, and documentation improvements are welcome. Re
 
 ## License
 
-XrayFA uses the [Apache-2.0 license](LICENSE). Third-party dependencies retain their respective licenses.
+XrayFA is licensed under the [Apache-2.0 license](LICENSE). See [NOTICE](NOTICE) and [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) for attribution notices and bundled license texts ([`LICENSES/`](LICENSES/)), including:
+
+- [AndroidLibXrayLite](https://github.com/2dust/AndroidLibXrayLite) — GNU LGPL v3.0 ([LGPL-3.0](LICENSES/LGPL-3.0-only.txt), [GPL-3.0](LICENSES/GPL-3.0-only.txt))
+- [Xray-core](https://github.com/XTLS/Xray-core) — MPL-2.0 ([MPL-2.0](LICENSES/MPL-2.0.txt))
+- [hev-socks5-tunnel](https://github.com/heiher/hev-socks5-tunnel) — MIT (includes lwIP under BSD-3-Clause)
+- Bundled `geoip.dat` and `geosite.dat` from [Loyalsoldier/v2ray-rules-dat](https://github.com/Loyalsoldier/v2ray-rules-dat) (GPL-3.0; includes GeoLite2 data created by [MaxMind](https://www.maxmind.com))

@@ -58,6 +58,10 @@
     <string name="confirm">Подтвердить</string>
     <string name="subscribe_failed">Не удалось подключиться по подписке</string>
     <string name="repo_description">Исходный код</string>
+    <string name="open_source_licenses_title">Лицензии открытого ПО</string>
+    <string name="open_source_licenses_desc">Apache-2.0 и сторонние уведомления</string>
+    <string name="open_source_licenses_close">Закрыть</string>
+    <string name="open_source_licenses_back">Назад</string>
     <string name="geo_ip" translatable="false">geoip</string>
     <string name="geo_site" translatable="false">geosite</string>
     <string name="geo_ip_description">Таблица соответствия IP</string>

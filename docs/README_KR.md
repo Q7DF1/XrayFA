@@ -211,4 +211,9 @@ Android/JVM 단위 테스트:
 
 ## 라이선스
 
-XrayFA는 [Apache-2.0 라이선스](../LICENSE)를 사용합니다. 타사 의존성에는 각각의 라이선스가 적용됩니다.
+XrayFA는 [Apache-2.0 라이선스](../LICENSE)를 사용합니다. 저작권 고지, 타사 라이선스 목록 및 동봉된 라이선스 전문은 [NOTICE](../NOTICE), [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md), [`LICENSES/`](../LICENSES/)를 참고하세요. 주요 구성 요소는 다음과 같습니다.
+
+- [AndroidLibXrayLite](https://github.com/2dust/AndroidLibXrayLite) — GNU LGPL v3.0 ([LGPL-3.0](../LICENSES/LGPL-3.0-only.txt), [GPL-3.0](../LICENSES/GPL-3.0-only.txt))
+- [Xray-core](https://github.com/XTLS/Xray-core) — MPL-2.0 ([MPL-2.0](../LICENSES/MPL-2.0.txt))
+- [hev-socks5-tunnel](https://github.com/heiher/hev-socks5-tunnel) — MIT (BSD-3-Clause 라이선스의 lwIP 포함)
+- 기본 포함된 `geoip.dat` 및 `geosite.dat`: [Loyalsoldier/v2ray-rules-dat](https://github.com/Loyalsoldier/v2ray-rules-dat) (GPL-3.0; [MaxMind](https://www.maxmind.com)의 GeoLite2 데이터 포함)
