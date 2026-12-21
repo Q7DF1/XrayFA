@@ -2,6 +2,7 @@
 agp = "9.1.1"
 cameraCore = "1.7.0-alpha01"
 core = "3.5.4"
+zxingCpp = "3.2.2"
 dagger = "2.57.1"
 datastorePreferences = "1.1.7"
 gson = "2.11.0"
@@ -36,7 +37,7 @@ materialIcons = "1.7.3"
 appfunctions = "1.0.0-alpha08"
 kotlinxSerialization = "1.7.3"
 kotlinxCoroutines = "1.9.0"
-qrcodeKotlin = "4.4.1"
+nayukiQrcodegen = "1.8.0"
 
 
 [libraries]
@@ -52,6 +53,7 @@ androidx-room-runtime = { module = "androidx.room:room-runtime", version.ref = "
 androidx-room-ktx = { module = "androidx.room:room-ktx", version.ref = "roomCompiler" }
 androidx-sqlite-bundled = { module = "androidx.sqlite:sqlite-bundled", version.ref = "sqliteBundled" }
 zxing-core = { module = "com.google.zxing:core", version.ref = "core" }
+zxing-cpp-android = { module = "io.github.zxing-cpp:android", version.ref = "zxingCpp" }
 dagger = { module = "com.google.dagger:dagger", version.ref = "dagger" }
 dagger-android = { module = "com.google.dagger:dagger-android", version.ref = "dagger" }
 dagger-android-processor = { module = "com.google.dagger:dagger-android-processor", version.ref = "dagger" }
@@ -98,7 +100,7 @@ essenty-state-keeper = { module = "com.arkivanov.essenty:state-keeper", version.
 essenty-backhandler = { module = "com.arkivanov.essenty:back-handler", version.ref = "essenty" }
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinxSerialization" }
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinxCoroutines" }
-qrcode-kotlin = { module = "io.github.g0dkar:qrcode-kotlin", version.ref = "qrcodeKotlin" }
+nayuki-qrcodegen = { module = "io.nayuki:qrcodegen", version.ref = "nayukiQrcodegen" }
 androidx-appfunctions = { group = "androidx.appfunctions", name = "appfunctions", version.ref = "appfunctions" }
 androidx-appfunctions-service = { group = "androidx.appfunctions", name = "appfunctions-service", version.ref = "appfunctions" }
 androidx-appfunctions-compiler = { group = "androidx.appfunctions", name = "appfunctions-compiler", version.ref = "appfunctions" }

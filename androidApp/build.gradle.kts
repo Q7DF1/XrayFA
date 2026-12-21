@@ -272,8 +272,9 @@ dependencies {
     implementation(libs.androidx.material3)
     implementation(libs.androidx.material.icons.extended)
     implementation(libs.androidx.compose.adaptive)
-    // Zxing
-    implementation(libs.zxing.core)
+    // QR encode (Project Nayuki ~25KB MIT, ISO/IEC 18004) & native QR decode (ZXing-C++)
+    implementation(libs.nayuki.qrcodegen)
+    implementation(libs.zxing.cpp.android)
     // CameraX Essential
     implementation(libs.androidx.camera.core)
     implementation(libs.androidx.camera.compose)
@@ -299,6 +300,7 @@ dependencies {
     ksp(libs.androidx.appfunctions.compiler)
 
     testImplementation(libs.junit)
+    testImplementation(libs.zxing.core)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(platform(libs.androidx.compose.bom))

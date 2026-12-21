@@ -27,7 +27,7 @@ kotlin {
             export(libs.essenty.state.keeper)
         }
         target.binaries.all {
-            linkerOpts("-framework", "AVFoundation")
+            linkerOpts("-framework", "AVFoundation", "-framework", "CoreImage")
             val shimObject =
                 rootProject
                     .project(":core:native-bridge")
@@ -83,7 +83,6 @@ kotlin {
             iosMain.dependencies {
                 implementation(libs.koin.core)
                 implementation(libs.koin.compose)
-                implementation(libs.qrcode.kotlin)
             }
         }
         commonTest.dependencies {
