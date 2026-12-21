@@ -16,9 +16,8 @@ import com.android.xrayfa.repository.NodeRepository
 import com.android.xrayfa.shared.config.*
 import com.android.xrayfa.shared.ui.config.SharedEditScreen
 import com.android.xrayfa.ui.AndroidPlatformRootHooks
+import com.android.xrayfa.utils.ZxingCppQrScanner
 import com.android.xrayfa.viewmodel.*
-import com.google.zxing.*
-import com.google.zxing.common.HybridBinarizer
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -70,9 +69,7 @@ class XDriveBasicShareInteractionTest {
             }
             compose.waitUntil(10_000) { vm.qrBitmap.value != null }
             val bitmap = requireNotNull(vm.qrBitmap.value)
-            val pixels = IntArray(bitmap.width * bitmap.height)
-            bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
-            val qrText = MultiFormatReader().decode(BinaryBitmap(HybridBinarizer(RGBLuminanceSource(bitmap.width, bitmap.height, pixels)))).text
+            val qrText = requireNotNull(ZxingCppQrScanner.decodeBitmap(bitmap))
             assertEquals(source.configurationShareLink(), qrText)
             assertFalse(qrText.contains("private"))
             compose.onNodeWithText(context.getString(R.string.clipboard_export)).performClick()
