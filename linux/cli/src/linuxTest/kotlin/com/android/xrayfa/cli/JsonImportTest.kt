@@ -216,14 +216,19 @@ class JsonImportTest {
         val upperVless = "VLESS://00000000-0000-4000-8000-000000000001@example.com:443?security=tls&sni=example.com#upper"
         val upperRecord = nodeRecord(parser.parse(upperVless), 1)
         assertEquals(JsonPrimitive("vless"), upperRecord["protocol"])
+        val ssCred = Base64Compat.encode("aes-256-gcm:$sampleAuth".encodeToByteArray())
+        val upperSs = "SS://$ssCred@example.com:8388#upper-ss"
+        val upperSsRecord = nodeRecord(parser.parse(upperSs), 2)
+        assertEquals(JsonPrimitive("ss"), upperSsRecord["protocol"])
         NodeStoreCodec.validate(
             buildJsonObject {
                 put("schemaVersion", 1)
-                put("nextId", 2)
-                put("nodes", JsonArray(listOf(upperRecord)))
+                put("nextId", 3)
+                put("nodes", JsonArray(listOf(upperRecord, upperSsRecord)))
             },
         )
         ValidatedNode.from(upperRecord, parser.outbound(upperVless))
+        ValidatedNode.from(upperSsRecord, parser.outbound(upperSs))
 
         // ssr:// produces clean static CONFIGURATION error without echoing payload.
         val ssrSecret = "secret-ssr-fragment"

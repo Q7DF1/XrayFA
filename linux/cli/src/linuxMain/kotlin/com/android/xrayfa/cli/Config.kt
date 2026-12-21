@@ -361,7 +361,7 @@ internal class NodeParser {
             adaptations.add("COMP-03: Shadowsocks method alias normalized in Linux")
             return parser.encodeProtocol(c.copy(method = method))
         }
-        return link
+        return canonical
     }
 
     private fun validateOutbound(out: JsonObject) {
@@ -427,7 +427,8 @@ internal class NodeParser {
         if (link.trimStart().startsWith("{"))
             return inspectCliJson(link).getValue("outbounds").jsonArray.first().jsonObject
         validateInput(link)
-        val value = factory.getParser(normalize(link)).parseOutbound(normalize(link))
+        val normalized = normalize(link)
+        val value = factory.getParser(normalized).parseOutbound(normalized)
         return XrayJson.encodeToJsonElement(OutboundObjectSerializer, value)
             .jsonObject
             .also(::validateOutbound)
