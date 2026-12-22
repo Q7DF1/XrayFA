@@ -3,7 +3,6 @@ package com.android.xrayfa
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.ActivityManager
-import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.VpnService
@@ -11,12 +10,21 @@ import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.flowWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import com.android.xrayfa.shared.ui.widgets.SharedDialog
+import com.android.xrayfa.shared.ui.widgets.SharedDialogAction
+import com.android.xrayfa.shared.ui.widgets.SharedDialogActionTone
 import com.android.xrayfa.ui.AndroidAppShell
 import com.android.xrayfa.ui.navigation.AndroidRootAction
 import com.android.xrayfa.ui.navigation.AndroidRootActionCoordinator
@@ -43,6 +51,8 @@ class MainActivity constructor(
     private lateinit var xrayViewmodel: XrayViewmodel
 
     private lateinit var settingsViewmodel: SettingsViewmodel
+    private var showNotificationPermissionDialog by mutableStateOf(false)
+
     @SuppressLint("SourceLockedOrientationActivity")
     @Composable
     override fun Content(isLandscape: Boolean) {
@@ -50,7 +60,9 @@ class MainActivity constructor(
             ViewModelProvider.create(this, appViewmodelFactory)[AppsViewmodel::class.java]
         val lifecycle = rememberAndroidRootLifecycle()
 
-        checkNotificationPermission()
+        LaunchedEffect(Unit) {
+            checkNotificationPermission()
+        }
         AndroidAppShell(
             lifecycle = lifecycle,
             settingsViewmodel = settingsViewmodel,
@@ -58,6 +70,28 @@ class MainActivity constructor(
             xrayViewmodel = xrayViewmodel,
             rootActionCoordinator = rootActionCoordinator,
         )
+        if (showNotificationPermissionDialog) {
+            SharedDialog(
+                onDismissRequest = { showNotificationPermissionDialog = false },
+                title = stringResource(R.string.notification_permission_title),
+                confirmAction = SharedDialogAction(
+                    label = stringResource(R.string.notification_permission_grant_button),
+                    onClick = {
+                        showNotificationPermissionDialog = false
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            requestPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    },
+                ),
+                dismissAction = SharedDialogAction(
+                    label = stringResource(R.string.notification_permission_reject_button),
+                    onClick = { showNotificationPermissionDialog = false },
+                    tone = SharedDialogActionTone.Neutral,
+                ),
+            ) {
+                Text(stringResource(R.string.notification_permission_rationale))
+            }
+        }
     }
 
     companion object {
@@ -120,14 +154,7 @@ class MainActivity constructor(
                     //todo migrate to after click the start button
                 }
                 shouldShowRequestPermissionRationale(android.Manifest.permission.POST_NOTIFICATIONS) -> {
-                    AlertDialog.Builder(this)
-                        .setTitle(getString(R.string.notification_permission_title))
-                        .setMessage(getString(R.string.notification_permission_rationale))
-                        .setPositiveButton(getString(R.string.notification_permission_grant_button)) { _, _ ->
-                            requestPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-                        }
-                        .setNegativeButton(getString(R.string.notification_permission_reject_button), null)
-                        .show()
+                    showNotificationPermissionDialog = true
                 }
                 else -> {
                     requestPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)

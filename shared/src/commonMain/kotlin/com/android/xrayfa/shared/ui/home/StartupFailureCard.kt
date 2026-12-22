@@ -13,6 +13,9 @@ import androidx.compose.ui.unit.dp
 import com.android.xrayfa.common.core.*
 import com.android.xrayfa.shared.platform.ClipboardWriter
 import com.android.xrayfa.shared.resources.*
+import com.android.xrayfa.shared.ui.widgets.SharedDialog
+import com.android.xrayfa.shared.ui.widgets.SharedDialogAction
+import com.android.xrayfa.shared.ui.widgets.SharedDialogActionTone
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.mp.KoinPlatform
@@ -94,33 +97,34 @@ internal fun StartupFailureCard(
             }
         }
     }
-    if (showDetails) AlertDialog(
+    if (showDetails) SharedDialog(
         onDismissRequest = { showDetails = false },
-        title = { Text(stringResource(Res.string.startup_details)) },
-        text = {
-            SelectionContainer {
-                Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(title, style = MaterialTheme.typography.titleSmall)
-                    Text("$codeLabel: ${failure.kind.code}\n$stageLabel: $stage")
-                    subject?.let { Text("${stringResource(Res.string.startup_subject)}: $it") }
-                    Text(advice)
-                    Text(details, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { showDetails = false }) { Text(stringResource(Res.string.startup_close)) }
-        },
-        dismissButton = {
-            TextButton(onClick = {
+        title = stringResource(Res.string.startup_details),
+        confirmAction = SharedDialogAction(
+            label = stringResource(Res.string.startup_close),
+            onClick = { showDetails = false },
+        ),
+        dismissAction = SharedDialogAction(
+            label = stringResource(if (copied) Res.string.startup_copied else Res.string.startup_copy),
+            onClick = {
                 KoinPlatform.getKoin().get<ClipboardWriter>().writeText(
                     listOf("$codeLabel: ${failure.kind.code}", "$stageLabel: $stage", title,
                         advice, subject, details).filterNotNull().joinToString("\n"))
                 copied = true
-            }, modifier = Modifier.testTag("startup_error_copy")) {
-                Text(stringResource(if (copied) Res.string.startup_copied else Res.string.startup_copy))
+            },
+            tone = SharedDialogActionTone.Primary,
+            modifier = Modifier.testTag("startup_error_copy"),
+        ),
+    ) {
+        SelectionContainer {
+            Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                Text("$codeLabel: ${failure.kind.code}\n$stageLabel: $stage")
+                subject?.let { Text("${stringResource(Res.string.startup_subject)}: $it") }
+                Text(advice)
+                Text(details, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
             }
-        },
-    )
+        }
+    }
 }

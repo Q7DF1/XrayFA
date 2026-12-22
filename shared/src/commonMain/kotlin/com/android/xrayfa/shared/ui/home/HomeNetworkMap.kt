@@ -15,13 +15,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.android.xrayfa.shared.ui.widgets.SharedDialog
+import com.android.xrayfa.shared.ui.widgets.SharedDialogAction
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -131,20 +131,20 @@ fun HomeNetworkMap(
     }
 
     if (!picking && selectedLocation != null) {
-        AlertDialog(
+        SharedDialog(
             onDismissRequest = { selectedEndpoint = null },
-            title = { Text(if (selectedEndpoint == MapEndpoint.FROM) fromLabel else toLabel) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (selectedLocation.displayName.isNotBlank()) Text(selectedLocation.displayName)
-                    if (selectedLocation.ipAddress.isNotBlank()) Text(selectedLocation.ipAddress)
-                    Text(selectedLocation.coordinates())
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { selectedEndpoint = null }) { Text(stringResource(Res.string.close_window)) }
-            },
-        )
+            title = if (selectedEndpoint == MapEndpoint.FROM) fromLabel else toLabel,
+            confirmAction = SharedDialogAction(
+                label = stringResource(Res.string.close_window),
+                onClick = { selectedEndpoint = null },
+            ),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (selectedLocation.displayName.isNotBlank()) Text(selectedLocation.displayName)
+                if (selectedLocation.ipAddress.isNotBlank()) Text(selectedLocation.ipAddress)
+                Text(selectedLocation.coordinates())
+            }
+        }
     }
 }
 

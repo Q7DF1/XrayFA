@@ -1,15 +1,15 @@
 package com.android.xrayfa.shared.ui.settings
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
+import com.android.xrayfa.shared.ui.widgets.SharedDialog
+import com.android.xrayfa.shared.ui.widgets.SharedDialogAction
+import com.android.xrayfa.shared.ui.widgets.SharedDialogActionTone
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -53,76 +53,69 @@ fun SharedSettingsEditDialog(
         focusRequester.requestFocus()
     }
 
-    AlertDialog(
+    SharedDialog(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface,
-        title = { Text(title) },
-        text = {
-            Column {
-                TextField(
-                    value = textValue,
-                    colors =
-                        TextFieldDefaults.colors(
-                            focusedContainerColor = MaterialTheme.colorScheme.background,
-                            unfocusedContainerColor = MaterialTheme.colorScheme.background,
-                        ),
-                    onValueChange = { newValue ->
-                        if (isNumeric) {
-                            if (newValue.text.all { it.isDigit() }) {
-                                textValue = newValue
-                            }
-                        } else {
-                            textValue = newValue
-                        }
-                        error = validator(newValue.text)
-                    },
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .focusRequester(focusRequester),
-                    placeholder = placeholder?.let { hint ->
-                        { Text(text = hint) }
-                    },
-                    isError = error != null,
-                    singleLine = true,
-                    keyboardOptions =
-                        KeyboardOptions(
-                            keyboardType =
-                                if (isNumeric) {
-                                    KeyboardType.Number
-                                } else {
-                                    KeyboardType.Text
-                                },
-                        ),
-                )
-                if (error != null) {
-                    Text(
-                        text = error ?: "",
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(top = 6.dp),
-                    )
+        title = title,
+        confirmAction = SharedDialogAction(
+            label = confirmText,
+            onClick = {
+                val currentText = textValue.text
+                val validation = validator(currentText)
+                if (validation == null) {
+                    onConfirm(currentText)
+                } else {
+                    error = validation
                 }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    val currentText = textValue.text
-                    val validation = validator(currentText)
-                    if (validation == null) {
-                        onConfirm(currentText)
-                    } else {
-                        error = validation
+            },
+        ),
+        dismissAction = SharedDialogAction(
+            label = dismissText,
+            onClick = onDismiss,
+            tone = SharedDialogActionTone.Neutral,
+        ),
+    ) {
+        TextField(
+            value = textValue,
+            colors =
+                TextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                ),
+            onValueChange = { newValue ->
+                if (isNumeric) {
+                    if (newValue.text.all { it.isDigit() }) {
+                        textValue = newValue
                     }
-                },
-            ) {
-                Text(confirmText)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(dismissText)
-            }
-        },
-    )
+                } else {
+                    textValue = newValue
+                }
+                error = validator(newValue.text)
+            },
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .focusRequester(focusRequester),
+            placeholder = placeholder?.let { hint ->
+                { Text(text = hint) }
+            },
+            isError = error != null,
+            singleLine = true,
+            keyboardOptions =
+                KeyboardOptions(
+                    keyboardType =
+                        if (isNumeric) {
+                            KeyboardType.Number
+                        } else {
+                            KeyboardType.Text
+                        },
+                ),
+        )
+        if (error != null) {
+            Text(
+                text = error ?: "",
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+        }
+    }
 }

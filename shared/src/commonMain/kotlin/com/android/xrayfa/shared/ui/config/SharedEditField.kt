@@ -2,36 +2,22 @@ package com.android.xrayfa.shared.ui.config
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
@@ -41,11 +27,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import com.android.xrayfa.shared.resources.Res
 import com.android.xrayfa.shared.resources.edit_hide_password
 import com.android.xrayfa.shared.resources.edit_show_password
+import com.android.xrayfa.shared.ui.widgets.SharedSingleChoiceDialog
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -93,46 +78,13 @@ fun SharedEditDropdownField(
     }
 
     if (showPicker) {
-        Dialog(onDismissRequest = { showPicker = false }) {
-            Surface(shape = MaterialTheme.shapes.extraLarge) {
-                Column(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 480.dp)
-                            .verticalScroll(rememberScrollState())
-                            .selectableGroup()
-                            .padding(vertical = 8.dp),
-                ) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
-                    )
-                    HorizontalDivider()
-                    options.forEach { option ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .selectable(
-                                    selected = option == value,
-                                    role = Role.RadioButton,
-                                    onClick = {
-                                        onValueChange(option)
-                                        showPicker = false
-                                    },
-                                )
-                                .padding(horizontal = 24.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(selected = option == value, onClick = null)
-                            Spacer(Modifier.width(12.dp))
-                            Text(option.ifEmpty { noneOptionLabel })
-                        }
-                    }
-                }
-            }
-        }
+        SharedSingleChoiceDialog(
+            title = label,
+            options = options.map { option -> option.ifEmpty { noneOptionLabel } to option },
+            isSelected = { _, optionValue -> optionValue == value },
+            onSelected = onValueChange,
+            onDismissRequest = { showPicker = false },
+        )
     }
 }
 
