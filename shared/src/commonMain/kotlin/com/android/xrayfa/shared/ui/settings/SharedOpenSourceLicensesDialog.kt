@@ -12,13 +12,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.android.xrayfa.shared.ui.widgets.SharedDialog
+import com.android.xrayfa.shared.ui.widgets.SharedDialogAction
+import com.android.xrayfa.shared.ui.widgets.SharedDialogActionTone
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -142,107 +143,105 @@ fun SharedOpenSourceLicensesDialog(
         }
     }
 
-    AlertDialog(
+    SharedDialog(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface,
-        title = { Text(text = selectedDoc?.title ?: title) },
-        text = {
-            val activeDoc = selectedDoc
-            if (activeDoc != null) {
-                val scrollState = rememberScrollState()
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 420.dp)
-                        .verticalScroll(scrollState),
+        title = selectedDoc?.title ?: title,
+        maxWidth = 480.dp,
+        dismissAction =
+            if (selectedDoc != null) {
+                SharedDialogAction(
+                    label = backText,
+                    onClick = { selectedDoc = null },
+                    tone = SharedDialogActionTone.Neutral,
+                )
+            } else {
+                null
+            },
+        confirmAction = SharedDialogAction(
+            label = closeText,
+            onClick = onDismiss,
+        ),
+    ) {
+        val activeDoc = selectedDoc
+        if (activeDoc != null) {
+            val scrollState = rememberScrollState()
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(scrollState),
+            ) {
+                SelectionContainer {
+                    Text(
+                        text = docText ?: "...",
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontFamily = FontFamily.Monospace,
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        } else {
+            val scrollState = rememberScrollState()
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(scrollState),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    SelectionContainer {
-                        Text(
-                            text = docText ?: "...",
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                fontFamily = FontFamily.Monospace,
-                            ),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    BUNDLED_LICENSE_DOCUMENTS.forEach { doc ->
+                        AssistChip(
+                            onClick = { selectedDoc = doc },
+                            label = { Text(doc.title) },
                         )
                     }
                 }
-            } else {
-                val scrollState = rememberScrollState()
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 420.dp)
-                        .verticalScroll(scrollState),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                HorizontalDivider()
+                THIRD_PARTY_LICENSE_NOTICES.forEach { notice ->
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (notice.url != null) {
+                                    Modifier.clickable { onOpenUrl(notice.url) }
+                                } else {
+                                    Modifier
+                                },
+                            ),
                     ) {
-                        BUNDLED_LICENSE_DOCUMENTS.forEach { doc ->
-                            AssistChip(
-                                onClick = { selectedDoc = doc },
-                                label = { Text(doc.title) },
-                            )
-                        }
-                    }
-                    HorizontalDivider()
-                    THIRD_PARTY_LICENSE_NOTICES.forEach { notice ->
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .then(
-                                    if (notice.url != null) {
-                                        Modifier.clickable { onOpenUrl(notice.url) }
-                                    } else {
-                                        Modifier
-                                    },
-                                ),
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            Column(
-                                modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
+                            Text(
+                                text = "${notice.name} · ${notice.license}",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = notice.summary,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            notice.url?.let { url ->
                                 Text(
-                                    text = "${notice.name} · ${notice.license}",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface,
+                                    text = url,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
                                 )
-                                Text(
-                                    text = notice.summary,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                notice.url?.let { url ->
-                                    Text(
-                                        text = url,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                }
                             }
                         }
                     }
                 }
             }
-        },
-        dismissButton =
-            if (selectedDoc != null) {
-                {
-                    TextButton(onClick = { selectedDoc = null }) {
-                        Text(backText)
-                    }
-                }
-            } else {
-                null
-            },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(closeText)
-            }
-        },
-    )
+        }
+    }
 }

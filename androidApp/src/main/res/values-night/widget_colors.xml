@@ -1,4 +1,4 @@
-<!-- Static preview bridge to ui/theme/Color.kt. Live colors use resolveAndroidColorScheme. -->
+<!-- Static preview bridge to shared/ui/theme/XrayColors.kt. Live colors use resolveAndroidColorScheme. -->
 <resources>
     <color name="widget_surface_container_low">#1A1B20</color>
     <color name="widget_on_surface">#E2E2E9</color>

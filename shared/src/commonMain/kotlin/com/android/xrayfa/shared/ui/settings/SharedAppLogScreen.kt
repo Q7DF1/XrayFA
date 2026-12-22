@@ -81,6 +81,7 @@ import com.android.xrayfa.shared.ui.chrome.SharedListScaffold
 import com.android.xrayfa.shared.ui.platform.LocalPlatformRootHooks
 import com.android.xrayfa.shared.ui.rememberLogUiLabels
 import com.android.xrayfa.shared.ui.theme.AppRadius
+import com.android.xrayfa.shared.ui.theme.danger
 import com.arkivanov.decompose.extensions.compose.subscribeAsState
 import kotlinx.coroutines.launch
 import org.koin.mp.KoinPlatform
@@ -291,11 +292,12 @@ fun SharedAppLogScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            val danger = MaterialTheme.colorScheme.danger
                             val buttonColors =
                                 if (isRecording) {
                                     ButtonDefaults.buttonColors(
-                                        containerColor = MaterialTheme.colorScheme.errorContainer,
-                                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                                        containerColor = danger.tonalContainer,
+                                        contentColor = danger.onTonalContainer,
                                     )
                                 } else {
                                     ButtonDefaults.buttonColors(

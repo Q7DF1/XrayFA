@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -45,9 +44,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.android.xrayfa.common.utils.BugReportIssueComposer
+import com.android.xrayfa.shared.ui.theme.AppRadius
+import com.android.xrayfa.shared.ui.widgets.SharedDialog
 import com.android.xrayfa.common.utils.BugReportIssueLabels
 import com.android.xrayfa.model.BugReportData
 import com.android.xrayfa.shared.platform.AppMetadataProvider
@@ -108,128 +107,119 @@ fun SharedBugReportDialog(
     val canSubmit = title.isNotBlank() && description.isNotBlank()
     val scrollState = rememberScrollState()
 
-    Dialog(
+    SharedDialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        maxWidth = 520.dp,
+        contentPadding = PaddingValues(0.dp),
     ) {
-        Surface(
+        BugReportHeader()
+        Column(
             modifier = Modifier
-                .widthIn(max = 520.dp)
-                .padding(horizontal = 20.dp),
-            shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shadowElevation = 8.dp,
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .verticalScroll(scrollState)
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                BugReportHeader()
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(scrollState)
-                        .padding(horizontal = 20.dp, vertical = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    FieldBlock(
-                        icon = Icons.Outlined.Title,
-                        label = stringResource(Res.string.bug_report_title_label),
-                        required = true,
-                        value = title,
-                        limit = titleLimit,
-                    ) {
-                        ReportTextField(
-                            value = title,
-                            onValueChange = { if (it.length <= titleLimit) title = it },
-                            placeholder = stringResource(Res.string.bug_report_title_label),
-                            singleLine = true,
-                        )
-                    }
-                    FieldBlock(
-                        icon = Icons.Outlined.Description,
-                        label = stringResource(Res.string.bug_report_desc_label),
-                        required = true,
-                        value = description,
-                        limit = descriptionLimit,
-                    ) {
-                        ReportTextField(
-                            value = description,
-                            onValueChange = { if (it.length <= descriptionLimit) description = it },
-                            placeholder = stringResource(Res.string.bug_report_desc_label),
-                            minLines = 3,
-                        )
-                    }
-                    FieldBlock(
-                        icon = Icons.Outlined.CheckCircleOutline,
-                        label = stringResource(Res.string.bug_report_expected_label),
-                        required = false,
-                        value = expectedBehavior,
-                        limit = behaviorLimit,
-                    ) {
-                        ReportTextField(
-                            value = expectedBehavior,
-                            onValueChange = { if (it.length <= behaviorLimit) expectedBehavior = it },
-                            placeholder = stringResource(Res.string.bug_report_expected_label),
-                            minLines = 2,
-                        )
-                    }
-                    FieldBlock(
-                        icon = Icons.Outlined.ErrorOutline,
-                        label = stringResource(Res.string.bug_report_actual_label),
-                        required = false,
-                        value = actualBehavior,
-                        limit = behaviorLimit,
-                        accent = MaterialTheme.colorScheme.error,
-                    ) {
-                        ReportTextField(
-                            value = actualBehavior,
-                            onValueChange = { if (it.length <= behaviorLimit) actualBehavior = it },
-                            placeholder = stringResource(Res.string.bug_report_actual_label),
-                            minLines = 2,
-                        )
-                    }
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    TextButton(onClick = onDismiss) {
-                        Text(text = stringResource(Res.string.cancel))
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Button(
-                        onClick = {
-                            onSubmit(
-                                BugReportData(
-                                    title = title,
-                                    description = description,
-                                    expectedBehavior = expectedBehavior,
-                                    actualBehavior = actualBehavior,
-                                ),
-                            )
-                        },
-                        enabled = canSubmit,
-                        shape = RoundedCornerShape(20.dp),
-                        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
+            FieldBlock(
+                icon = Icons.Outlined.Title,
+                label = stringResource(Res.string.bug_report_title_label),
+                required = true,
+                value = title,
+                limit = titleLimit,
+            ) {
+                ReportTextField(
+                    value = title,
+                    onValueChange = { if (it.length <= titleLimit) title = it },
+                    placeholder = stringResource(Res.string.bug_report_title_label),
+                    singleLine = true,
+                )
+            }
+            FieldBlock(
+                icon = Icons.Outlined.Description,
+                label = stringResource(Res.string.bug_report_desc_label),
+                required = true,
+                value = description,
+                limit = descriptionLimit,
+            ) {
+                ReportTextField(
+                    value = description,
+                    onValueChange = { if (it.length <= descriptionLimit) description = it },
+                    placeholder = stringResource(Res.string.bug_report_desc_label),
+                    minLines = 3,
+                )
+            }
+            FieldBlock(
+                icon = Icons.Outlined.CheckCircleOutline,
+                label = stringResource(Res.string.bug_report_expected_label),
+                required = false,
+                value = expectedBehavior,
+                limit = behaviorLimit,
+            ) {
+                ReportTextField(
+                    value = expectedBehavior,
+                    onValueChange = { if (it.length <= behaviorLimit) expectedBehavior = it },
+                    placeholder = stringResource(Res.string.bug_report_expected_label),
+                    minLines = 2,
+                )
+            }
+            FieldBlock(
+                icon = Icons.Outlined.ErrorOutline,
+                label = stringResource(Res.string.bug_report_actual_label),
+                required = false,
+                value = actualBehavior,
+                limit = behaviorLimit,
+                accent = MaterialTheme.colorScheme.error,
+            ) {
+                ReportTextField(
+                    value = actualBehavior,
+                    onValueChange = { if (it.length <= behaviorLimit) actualBehavior = it },
+                    placeholder = stringResource(Res.string.bug_report_actual_label),
+                    minLines = 2,
+                )
+            }
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(Res.string.cancel))
+            }
+            Spacer(Modifier.width(8.dp))
+            Button(
+                onClick = {
+                    onSubmit(
+                        BugReportData(
+                            title = title,
+                            description = description,
+                            expectedBehavior = expectedBehavior,
+                            actualBehavior = actualBehavior,
                         ),
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Send,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(Res.string.bug_report_submit),
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 14.sp,
-                        )
-                    }
-                }
+                    )
+                },
+                enabled = canSubmit,
+                shape = RoundedCornerShape(20.dp),
+                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                ),
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.Send,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = stringResource(Res.string.bug_report_submit),
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.sp,
+                )
             }
         }
     }
@@ -240,7 +230,7 @@ private fun BugReportHeader() {
     Surface(
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        shape = RoundedCornerShape(topStart = AppRadius.dialog, topEnd = AppRadius.dialog),
     ) {
         Row(
             modifier = Modifier

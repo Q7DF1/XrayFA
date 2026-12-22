@@ -17,13 +17,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Done
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import com.android.xrayfa.shared.ui.widgets.SharedDialog
+import com.android.xrayfa.shared.ui.widgets.SharedDialogAction
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -110,21 +111,24 @@ fun SharedEditScreen(
     }
 
     preview?.let { json ->
-        AlertDialog(
+        SharedDialog(
             onDismissRequest = { preview = null },
-            title = { Text(labels.previewLabel) },
-            text = {
-                SelectionContainer {
-                    Text(
-                        json,
-                        style = MaterialTheme.typography.bodySmall,
-                        fontFamily = FontFamily.Monospace,
-                        modifier = Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
-                    )
-                }
-            },
-            confirmButton = { TextButton(onClick = { preview = null }) { Text(labels.closeLabel) } },
-        )
+            title = labels.previewLabel,
+            maxWidth = 480.dp,
+            confirmAction = SharedDialogAction(
+                label = labels.closeLabel,
+                onClick = { preview = null },
+            ),
+        ) {
+            SelectionContainer {
+                Text(
+                    json,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
+                )
+            }
+        }
     }
 
     SharedListScaffold(
