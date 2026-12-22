@@ -39,16 +39,18 @@ android {
     base {
         archivesName.set("XrayFA")
     }
+    val releaseKeystoreFile = project.file("xrayfa.jks")
+    val hasReleaseKeystore = releaseKeystoreFile.isFile && releaseKeystoreFile.length() > 0L
+
     signingConfigs {
         create("release") {
-            val keystoreFile = project.file("xrayfa.jks")
-            if(keystoreFile.exists()) {
-                storeFile = keystoreFile
+            if (hasReleaseKeystore) {
+                storeFile = releaseKeystoreFile
                 storePassword = releaseSigningValue("KEYSTORE_PASSWORD")
                 keyAlias = releaseSigningValue("KEY_ALIAS")
                 keyPassword = releaseSigningValue("KEY_PASSWORD")
-            }else {
-                println("keystore file not found , building unsigned release apk")
+            } else {
+                println("keystore file not found or empty, building unsigned release apk")
             }
         }
     }
@@ -63,8 +65,7 @@ android {
 
     buildTypes {
         release {
-            val keystoreFile = project.file("xrayfa.jks")
-            if (keystoreFile.exists()) {
+            if (hasReleaseKeystore) {
                 signingConfig = signingConfigs.getByName("release")
             }
             isDebuggable = false
