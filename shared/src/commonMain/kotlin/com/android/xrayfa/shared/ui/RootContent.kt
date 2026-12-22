@@ -29,11 +29,12 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ErrorOutline
 import com.android.xrayfa.shared.ui.config.SelectedNodeViewport
-import androidx.compose.material3.AlertDialog
+import com.android.xrayfa.shared.ui.widgets.SharedDialog
+import com.android.xrayfa.shared.ui.widgets.SharedDialogAction
+import com.android.xrayfa.shared.ui.widgets.SharedDialogActionTone
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
@@ -143,21 +144,21 @@ fun RootContent(
         component.settingsComponent.onInitializeRussiaRoutingRecommendation(language)
     }
     if (language == "ru" && routingSettings.showRussiaRoutingRecommendation) {
-        AlertDialog(
+        SharedDialog(
             onDismissRequest = { component.settingsComponent.onResolveRussiaRoutingRecommendation(false) },
-            title = { Text(stringResource(Res.string.russia_routing_recommendation_title)) },
-            text = { Text(stringResource(Res.string.russia_routing_recommendation_message)) },
-            confirmButton = {
-                TextButton(onClick = { component.settingsComponent.onResolveRussiaRoutingRecommendation(true) }) {
-                    Text(stringResource(Res.string.russia_routing_recommendation_accept))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { component.settingsComponent.onResolveRussiaRoutingRecommendation(false) }) {
-                    Text(stringResource(Res.string.russia_routing_recommendation_decline))
-                }
-            },
-        )
+            title = stringResource(Res.string.russia_routing_recommendation_title),
+            confirmAction = SharedDialogAction(
+                label = stringResource(Res.string.russia_routing_recommendation_accept),
+                onClick = { component.settingsComponent.onResolveRussiaRoutingRecommendation(true) },
+            ),
+            dismissAction = SharedDialogAction(
+                label = stringResource(Res.string.russia_routing_recommendation_decline),
+                onClick = { component.settingsComponent.onResolveRussiaRoutingRecommendation(false) },
+                tone = SharedDialogActionTone.Neutral,
+            ),
+        ) {
+            Text(stringResource(Res.string.russia_routing_recommendation_message))
+        }
     }
     val configLabels = rememberConfigUiLabels()
     val configChromeState = rememberConfigTabChromeState()
@@ -751,22 +752,20 @@ private fun AllowInsecureNoticeHost(
             configComponent?.onDismissAllowInsecureNotice()
             Unit
         }
-        AlertDialog(
+        SharedDialog(
             onDismissRequest = dismiss,
-            title = { Text(stringResource(Res.string.allow_insecure_stripped_title)) },
-            text = {
-                Text(
-                    stringResource(
-                        Res.string.allow_insecure_stripped_message,
-                        totalStrippedCount,
-                    ),
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = dismiss) {
-                    Text(stringResource(Res.string.allow_insecure_stripped_ack))
-                }
-            },
-        )
+            title = stringResource(Res.string.allow_insecure_stripped_title),
+            confirmAction = SharedDialogAction(
+                label = stringResource(Res.string.allow_insecure_stripped_ack),
+                onClick = dismiss,
+            ),
+        ) {
+            Text(
+                stringResource(
+                    Res.string.allow_insecure_stripped_message,
+                    totalStrippedCount,
+                ),
+            )
+        }
     }
 }

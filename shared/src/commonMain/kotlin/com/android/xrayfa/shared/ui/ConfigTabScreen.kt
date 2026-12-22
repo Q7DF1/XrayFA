@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import com.android.xrayfa.shared.ui.theme.AppRadius
+import com.android.xrayfa.shared.ui.theme.danger
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
@@ -17,14 +18,12 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.UploadFile
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -54,6 +53,9 @@ import com.android.xrayfa.shared.ui.platform.LocalPlatformRootHooks
 import com.android.xrayfa.shared.ui.transitions.TransitionDestinations
 import com.android.xrayfa.shared.ui.transitions.sharedContainer
 import com.android.xrayfa.shared.ui.transitions.sharedIcon
+import com.android.xrayfa.shared.ui.widgets.SharedDialog
+import com.android.xrayfa.shared.ui.widgets.SharedDialogAction
+import com.android.xrayfa.shared.ui.widgets.SharedDialogActionTone
 import com.arkivanov.decompose.extensions.compose.subscribeAsState
 import kotlinx.coroutines.flow.distinctUntilChanged
 import com.android.xrayfa.shared.ui.config.selectedNodeViewport
@@ -213,10 +215,15 @@ internal fun ConfigTabScreen(
                         },
                         onClick = { dismiss(); onOpenJsonConfig(0) },
                     )
+                    val danger = MaterialTheme.colorScheme.danger
                     DropdownMenuItem(
-                        text = { Text(configLabels.deleteAllLabel) },
+                        text = { Text(configLabels.deleteAllLabel, color = danger.content) },
                         leadingIcon = {
-                            Icon(Icons.Outlined.DeleteForever, contentDescription = null)
+                            Icon(
+                                Icons.Outlined.DeleteForever,
+                                contentDescription = null,
+                                tint = danger.content,
+                            )
                         },
                         onClick = {
                             dismiss()
@@ -256,51 +263,63 @@ internal fun ConfigTabScreen(
     }
 
     configState.configError?.let { reason ->
-        AlertDialog(onDismissRequest = component::onDismissConfigError, text = { Text(jsonConfigErrorText(reason)) }, confirmButton = { TextButton(onClick = component::onDismissConfigError) { Text(configLabels.cancelLabel) } })
+        SharedDialog(
+            onDismissRequest = component::onDismissConfigError,
+            confirmAction = SharedDialogAction(
+                label = configLabels.cancelLabel,
+                onClick = component::onDismissConfigError,
+            ),
+        ) {
+            Text(jsonConfigErrorText(reason))
+        }
     }
     configState.linkImportError?.let { message ->
-        AlertDialog(
+        SharedDialog(
             onDismissRequest = component::onDismissConfigError,
-            text = { Text(message) },
-            confirmButton = {
-                TextButton(onClick = component::onDismissConfigError) { Text(configLabels.cancelLabel) }
-            },
-        )
+            confirmAction = SharedDialogAction(
+                label = configLabels.cancelLabel,
+                onClick = component::onDismissConfigError,
+            ),
+        ) {
+            Text(message)
+        }
     }
     configState.deleteTarget?.let { node ->
-        AlertDialog(
+        SharedDialog(
             onDismissRequest = component::onDismissDeleteNode,
-            title = { Text(configLabels.deleteNodeTitle) },
-            text = { Text(node.remark?.ifBlank { node.url } ?: node.url) },
-            confirmButton = {
-                TextButton(onClick = component::onConfirmDeleteNode) {
-                    Text(configLabels.deleteLabel)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = component::onDismissDeleteNode) {
-                    Text(configLabels.cancelLabel)
-                }
-            },
-        )
+            title = configLabels.deleteNodeTitle,
+            confirmAction = SharedDialogAction(
+                label = configLabels.deleteLabel,
+                onClick = component::onConfirmDeleteNode,
+                tone = SharedDialogActionTone.DangerFilled,
+            ),
+            dismissAction = SharedDialogAction(
+                label = configLabels.cancelLabel,
+                onClick = component::onDismissDeleteNode,
+                tone = SharedDialogActionTone.Neutral,
+            ),
+        ) {
+            Text(node.remark?.ifBlank { node.url } ?: node.url)
+        }
     }
 
     if (configState.pendingDeleteAll) {
-        AlertDialog(
+        SharedDialog(
             onDismissRequest = component::onDismissDeleteAll,
-            title = { Text(configLabels.deleteAllTitle) },
-            text = { Text(configLabels.deleteAllConfirm) },
-            confirmButton = {
-                TextButton(onClick = component::onConfirmDeleteAll) {
-                    Text(configLabels.deleteLabel)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = component::onDismissDeleteAll) {
-                    Text(configLabels.cancelLabel)
-                }
-            },
-        )
+            title = configLabels.deleteAllTitle,
+            confirmAction = SharedDialogAction(
+                label = configLabels.deleteLabel,
+                onClick = component::onConfirmDeleteAll,
+                tone = SharedDialogActionTone.DangerFilled,
+            ),
+            dismissAction = SharedDialogAction(
+                label = configLabels.cancelLabel,
+                onClick = component::onDismissDeleteAll,
+                tone = SharedDialogActionTone.Neutral,
+            ),
+        ) {
+            Text(configLabels.deleteAllConfirm)
+        }
     }
 
     shareNode?.takeIf { it.canShareConfiguration }?.let { node ->

@@ -6,7 +6,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 
-private val DarkColorScheme =
+val XrayDarkColorScheme =
     darkColorScheme(
         primary = PrimaryDark,
         onPrimary = OnPrimaryDark,
@@ -22,6 +22,8 @@ private val DarkColorScheme =
         onTertiaryContainer = OnTertiaryContainerDark,
         error = ErrorDark,
         onError = OnErrorDark,
+        errorContainer = ErrorContainerDark,
+        onErrorContainer = OnErrorContainerDark,
         background = SurfaceDark,
         onBackground = OnSurfaceDark,
         surface = SurfaceDark,
@@ -40,7 +42,7 @@ private val DarkColorScheme =
         surfaceContainerHighest = SurfaceContainerHighestDark,
     )
 
-private val LightColorScheme =
+val XrayLightColorScheme =
     lightColorScheme(
         primary = PrimaryLight,
         onPrimary = OnPrimaryLight,
@@ -56,6 +58,8 @@ private val LightColorScheme =
         onTertiaryContainer = OnTertiaryContainerLight,
         error = ErrorLight,
         onError = OnErrorLight,
+        errorContainer = ErrorContainerLight,
+        onErrorContainer = OnErrorContainerLight,
         background = SurfaceLight,
         onBackground = OnSurfaceLight,
         surface = SurfaceLight,
@@ -74,14 +78,14 @@ private val LightColorScheme =
         surfaceContainerHighest = SurfaceContainerHighestLight,
     )
 
-/** Shared Material theme aligned with Android `V2rayForAndroidUITheme` static palette. */
+/** Shared Material theme providing the single source of truth for static light/dark palettes. */
 @Composable
 fun XrayTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit,
 ) {
     MaterialTheme(
-        colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme,
+        colorScheme = if (darkTheme) XrayDarkColorScheme else XrayLightColorScheme,
         content = { ThemeReveal(content = content) },
     )
 }

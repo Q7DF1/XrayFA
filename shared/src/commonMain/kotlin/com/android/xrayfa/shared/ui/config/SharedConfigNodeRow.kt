@@ -41,6 +41,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import com.android.xrayfa.shared.ui.theme.AppRadius
+import com.android.xrayfa.shared.ui.theme.danger
 import com.android.xrayfa.shared.ui.widgets.SharedModalBottomSheet
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -267,12 +268,13 @@ fun SharedConfigNodeRow(
                 }
             }
             if (onDelete != null) {
+                val danger = MaterialTheme.colorScheme.danger
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                 Surface(
                     onClick = { showActions = false; onDelete() },
                     shape = AppRadius.shapeMedium,
-                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.3f),
-                    contentColor = MaterialTheme.colorScheme.error,
+                    color = danger.subtleContainer,
+                    contentColor = danger.content,
                 ) {
                     Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -36,8 +36,11 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import com.android.xrayfa.shared.ui.nav.ProvideFloatingNavBackdrop
 import com.android.xrayfa.shared.ui.nav.FloatingNavBackdropSource
+import com.android.xrayfa.shared.ui.theme.danger
+import com.android.xrayfa.shared.ui.widgets.SharedDialog
+import com.android.xrayfa.shared.ui.widgets.SharedDialogAction
+import com.android.xrayfa.shared.ui.widgets.SharedDialogActionTone
 import com.android.xrayfa.shared.ui.widgets.SharedGlassFloatingActionButton
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -264,40 +267,39 @@ fun SharedSubscriptionScreen(
     }
 
     announcementDialog?.let { (dialogTitle, dialogBody) ->
-        AlertDialog(
+        SharedDialog(
             onDismissRequest = { announcementDialog = null },
-            title = { Text(dialogTitle) },
-            text = {
-                Text(
-                    text = dialogBody,
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { announcementDialog = null }) {
-                    Text(labels.close)
-                }
-            },
-        )
+            title = dialogTitle,
+            confirmAction = SharedDialogAction(
+                label = labels.close,
+                onClick = { announcementDialog = null },
+            ),
+        ) {
+            Text(
+                text = dialogBody,
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
     }
 
     state.deleteTarget?.let {
-        AlertDialog(
+        SharedDialog(
             onDismissRequest = component::dismissDeleteDialog,
-            title = { Text(labels.delete) },
-            text = { Text(it.mark.ifEmpty { it.url }) },
-            confirmButton = {
-                TextButton(onClick = component::confirmDelete) {
-                    Text(labels.delete)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = component::dismissDeleteDialog) {
-                    Text(labels.cancel)
-                }
-            },
-        )
+            title = labels.delete,
+            confirmAction = SharedDialogAction(
+                label = labels.delete,
+                onClick = component::confirmDelete,
+                tone = SharedDialogActionTone.DangerFilled,
+            ),
+            dismissAction = SharedDialogAction(
+                label = labels.cancel,
+                onClick = component::dismissDeleteDialog,
+                tone = SharedDialogActionTone.Neutral,
+            ),
+        ) {
+            Text(it.mark.ifEmpty { it.url })
+        }
     }
 }
 
@@ -408,7 +410,7 @@ private fun SharedSubscriptionCard(
                                 Icons.Outlined.Delete,
                                 contentDescription = labels.delete,
                                 modifier = Modifier.size(20.dp),
-                                tint = MaterialTheme.colorScheme.error,
+                                tint = MaterialTheme.colorScheme.danger.content,
                             )
                         }
                     }

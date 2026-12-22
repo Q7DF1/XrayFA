@@ -6,9 +6,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Security
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.android.xrayfa.shared.ui.widgets.SharedDialog
+import com.android.xrayfa.shared.ui.widgets.SharedDialogAction
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
@@ -236,17 +236,16 @@ internal fun ColumnScope.InDevelopmentSettingsNetworkExtras() {
 
 @Composable
 internal fun InDevelopmentDialog(onDismiss: () -> Unit) {
-    val inDevelopmentLabel = stringResource(Res.string.in_development)
-    AlertDialog(
+    SharedDialog(
         onDismissRequest = onDismiss,
-        title = { Text(inDevelopmentLabel) },
-        text = { Text(stringResource(Res.string.in_development_message)) },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(Res.string.confirm))
-            }
-        },
-    )
+        title = stringResource(Res.string.in_development),
+        confirmAction = SharedDialogAction(
+            label = stringResource(Res.string.confirm),
+            onClick = onDismiss,
+        ),
+    ) {
+        Text(stringResource(Res.string.in_development_message))
+    }
 }
 
 val LocalPlatformRootHooks = staticCompositionLocalOf<PlatformRootHooks> { DefaultPlatformRootHooks }

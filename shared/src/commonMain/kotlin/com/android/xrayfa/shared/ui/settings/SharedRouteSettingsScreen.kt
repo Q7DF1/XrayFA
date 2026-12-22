@@ -49,6 +49,7 @@ import com.android.xrayfa.common.routing.isRegionPresetRule
 import com.android.xrayfa.common.routing.decodeRules
 import com.android.xrayfa.shared.navigation.SettingsComponent
 import com.android.xrayfa.shared.ui.chrome.SharedListScaffold
+import com.android.xrayfa.shared.ui.theme.danger
 import com.android.xrayfa.shared.ui.widgets.SharedModalBottomSheet
 import com.android.xrayfa.shared.ui.widgets.SharedOptionPickerField
 import com.arkivanov.decompose.extensions.compose.subscribeAsState
@@ -505,15 +506,16 @@ private fun SharedManualRuleCard(
                         )
                     }
                 }
+                val danger = MaterialTheme.colorScheme.danger
                 IconButton(onClick = onDelete, enabled = enabled) {
                     Icon(
                         imageVector = Icons.Default.Delete,
                         contentDescription = labels.deleteLabel,
                         tint =
                             if (enabled) {
-                                MaterialTheme.colorScheme.error
+                                danger.content
                             } else {
-                                MaterialTheme.colorScheme.error.copy(alpha = 0.38f)
+                                danger.content.copy(alpha = 0.38f)
                             },
                     )
                 }
