@@ -195,7 +195,7 @@ KEY_PASSWORD=your-key-password
 Run Android/JVM unit tests:
 
 ```bash
-./gradlew :common:testDebugUnitTest :domain:testDebugUnitTest :core:datastore:testDebugUnitTest
+./gradlew :common:testAndroidHostTest :domain:testAndroidHostTest :core:datastore:testAndroidHostTest
 ```
 
 Some modules require the native AAR before testing.

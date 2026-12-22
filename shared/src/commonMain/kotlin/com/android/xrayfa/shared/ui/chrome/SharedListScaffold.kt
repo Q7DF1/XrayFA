@@ -205,7 +205,7 @@ private fun SharedListScaffoldTopBar(
                     actions = actions,
                     scrollBehavior = scrollBehavior,
                     colors =
-                        TopAppBarDefaults.largeTopAppBarColors(
+                        TopAppBarDefaults.topAppBarColors(
                             containerColor = barContainerColor,
                             scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
                         ),

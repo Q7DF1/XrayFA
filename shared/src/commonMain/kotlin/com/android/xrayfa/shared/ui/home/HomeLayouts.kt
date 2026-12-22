@@ -194,7 +194,7 @@ private fun HomeSessionBundleCard(
                 .padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
         if (state.selectedNode?.isJsonConfig == true) {
-            Text(stringResource(if (state.selectedNode?.isManagedXDrive == true) Res.string.xdrive_stats_unavailable else Res.string.json_config_stats_unavailable), Modifier.padding(16.dp))
+            Text(stringResource(if (state.selectedNode.isManagedXDrive) Res.string.xdrive_stats_unavailable else Res.string.json_config_stats_unavailable), Modifier.padding(16.dp))
         } else {
             HomeTrafficStatusCard(
                 isConnected = state.isConnected,

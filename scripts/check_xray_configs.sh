@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Run after :domain:testDebugUnitTest. Uses the source dependency, not an existing AAR.
+# Run after :domain:testAndroidHostTest. Uses the source dependency, not an existing AAR.
 project_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 fixtures="${1:-$project_root/domain/build/generated/xray-config-fixtures}"
 if [[ ! -d "$fixtures" ]]; then
-    echo "Generate fixtures first: ./gradlew :domain:testDebugUnitTest -PenableIosTargets=false" >&2
+    echo "Generate fixtures first: ./gradlew :domain:testAndroidHostTest -PenableIosTargets=false" >&2
     exit 1
 fi
 fixtures="$(cd "$fixtures" && pwd)"
