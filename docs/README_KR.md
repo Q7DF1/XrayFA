@@ -189,7 +189,7 @@ KEY_PASSWORD
 Android/JVM 단위 테스트:
 
 ```bash
-./gradlew :common:testDebugUnitTest :domain:testDebugUnitTest :core:datastore:testDebugUnitTest
+./gradlew :common:testAndroidHostTest :domain:testAndroidHostTest :core:datastore:testAndroidHostTest
 ```
 
 일부 모듈은 테스트 전에 네이티브 AAR을 준비해야 합니다.

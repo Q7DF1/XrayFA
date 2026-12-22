@@ -83,7 +83,7 @@ The iOS host weak-links UIKit in `iosApp/iosApp.xcconfig`: Kotlin/Native class i
 ./gradlew assembleDebug
 ./gradlew assembleRelease          # minify + shrink; unsigned if no keystore
 ./gradlew :androidApp:compileDebugKotlin
-./gradlew :shared:compileDebugKotlin
+./gradlew :shared:compileAndroidMain
 ```
 
 KMP `iosArm64` / `iosSimulatorArm64` / `iosX64` targets are registered **only on macOS** (Linux / F-Droid skip Kotlin/Native). Force with `-PenableIosTargets=true|false`.
@@ -101,19 +101,19 @@ KMP `iosArm64` / `iosSimulatorArm64` / `iosX64` targets are registered **only on
 ## 4. Testing
 
 ```bash
-./gradlew :common:testDebugUnitTest
-./gradlew :domain:testDebugUnitTest          # parser goldens + kotlinx JSON + Agent catalog
-./gradlew :core:datastore:testDebugUnitTest
-./gradlew :domain:iosX64Test                 # Native stand-in on Intel Macs
-./gradlew :domain:iosSimulatorArm64Test      # Apple Silicon simulator
-./gradlew test                               # JVM/Android unit tests (needs aar for some modules)
+./gradlew :common:testAndroidHostTest
+./gradlew :domain:testAndroidHostTest          # parser goldens + kotlinx JSON + Agent catalog
+./gradlew :core:datastore:testAndroidHostTest
+./gradlew :domain:iosX64Test                   # Native stand-in on Intel Macs
+./gradlew :domain:iosSimulatorArm64Test        # Apple Silicon simulator
+./gradlew test                                 # JVM/Android unit tests (needs aar for some modules)
 ```
 
-- Shared business logic belongs in **`commonTest`**, not `androidUnitTest`. Gson parity stays on Android (Gson is JVM-only).
+- Shared business logic belongs in **`commonTest`**, not `androidHostTest`. Gson parity stays on Android (Gson is JVM-only).
 - Parser / config goldens: `domain/src/commonTest/kotlin/com/android/xrayfa/parser/` (`ProtocolParserGoldenTest`, `AbstractConfigParserGoldenTest`).
 - Agent catalog: `domain/src/commonTest/kotlin/com/android/xrayfa/agent/XrayAgentCatalogTest.kt` (node/subscription summaries must not leak URLs or node JSON).
 - Native delay mapping: `core/native-bridge/.../DecodeNativeDelayMsTest.kt`.
-- GeoLite country flags: `common/src/commonTest/.../CountryFlagEmojiTest.kt`, `GeoIpCountryDisplayTest.kt`, `MmdbCountryLookupTest.kt` (MaxMind `GeoIP2-Country-Test.mmdb` fixture in `androidUnitTest/resources`).
+- GeoLite country flags: `common/src/commonTest/.../CountryFlagEmojiTest.kt`, `GeoIpCountryDisplayTest.kt`, `MmdbCountryLookupTest.kt` (MaxMind `GeoIP2-Country-Test.mmdb` fixture in `androidHostTest/resources`).
 - City map: `common/src/commonTest/.../MmdbCityLookupTest.kt` covers coordinates, localization, IPv4/IPv6, missing records and invalid databases; Android `MmdbCityFixtureTest` uses the official MaxMind City test fixture. `ConnectMapOriginSettingsTest` verifies saved origins and invalid values; shared `MapViewportTest` checks picker coordinates and map margins.
 - GeoLite download: `common/src/commonTest/.../GeoLiteInstallerTest.kt`. `AtomicAssetInstallerTest` and `GeoLiteInstallerTest` verify cancellation, partial-file cleanup, and preservation of installed geodata. Android `AssetDownloadCancellationTest` verifies real temporary-file deletion and stream closure for GeoIP, GeoSite, and Country downloads. GeoIP, GeoSite, Country, and City downloads all use `AtomicAssetInstaller`: stage to `<target>.download`, validate, check cancellation, then atomically replace. Each download has its own cancel action; do not swallow `CancellationException`, publish a partial file, set install flags on failure, or restart the VPN after cancellation. Country installation lives in the shared settings component; Android supplies GeoIP/GeoSite platform controls. Startup removes stale download files (including older random GeoIP/GeoSite temporary names). The iOS settings download button is disabled (`geoLiteDownloadSupported` = false; the host cannot reach SOCKS inside the Network Extension); Android uses its local SOCKS endpoint.
 - Delay probe (home live vs outbound fallback): `common/src/commonTest/.../DelayProbeTest.kt`.
@@ -224,7 +224,7 @@ Logs & Diagnostics (`SharedAppLogScreen.kt` + thin Android wrapper `LogcatScreen
 
 | Workflow | Trigger | What it actually runs |
 |----------|---------|------------------------|
-| `kmp-unit-tests.yml` | push/PR `main` + `feat/**` | `:common` / `:domain` / `:core:datastore` `testDebugUnitTest` + `:core:data:compileDebugKotlinAndroid` |
+| `kmp-unit-tests.yml` | push/PR `main` + `feat/**` | `:common` / `:domain` / `:core:datastore` `testAndroidHostTest` + `:core:data:compileAndroidMain` |
 | `ios-shared.yml` | push/PR `main` + `feat/**` | `:domain:iosSimulatorArm64Test`; cache/build xcframework; `:shared:compileKotlinIosSimulatorArm64` |
 | `android.yml` | push `main` / tag `v*` / PR to `main` | NDK + gomobile + `./gradlew test` + `assembleRelease` + GitHub Release on tag. **Does not run on `feat/**`** |
 | `google-play.yml` | unused | Play variant kept disabled |

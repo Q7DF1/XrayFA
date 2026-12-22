@@ -191,7 +191,7 @@ KEY_PASSWORD=私钥密码
 运行 Android／JVM 单元测试：
 
 ```bash
-./gradlew :common:testDebugUnitTest :domain:testDebugUnitTest :core:datastore:testDebugUnitTest
+./gradlew :common:testAndroidHostTest :domain:testAndroidHostTest :core:datastore:testAndroidHostTest
 ```
 
 部分模块测试需要先准备原生 AAR。

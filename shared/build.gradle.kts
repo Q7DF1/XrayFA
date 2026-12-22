@@ -3,22 +3,29 @@ plugins {
     alias(libs.plugins.compose.multiplatform)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
-    alias(libs.plugins.android.library)
+    alias(libs.plugins.android.kotlin.multiplatform.library)
 }
 
 val enableIosTargets = rootProject.extra["enableIosTargets"] as Boolean
 
 kotlin {
-    androidTarget {
-        compilations.all {
-            compileTaskProvider.configure {
-                compilerOptions {
-                    jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11)
-                }
-            }
+    android {
+        namespace = "com.android.xrayfa.shared"
+        compileSdk = 37
+        minSdk = 28
+
+        compilerOptions {
+            jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11)
         }
+
+        androidResources {
+            enable = true
+        }
+
+        withHostTest {}
     }
-    if (enableIosTargets) listOf(iosArm64(), iosSimulatorArm64(), iosX64()).forEach { target ->
+    // Compose Multiplatform 1.11+ dropped iosX64 UI artifacts; keep Apple Silicon simulator + device.
+    if (enableIosTargets) listOf(iosArm64(), iosSimulatorArm64()).forEach { target ->
         target.binaries.framework {
             baseName = "XrayFAShared"
             isStatic = true
@@ -88,23 +95,10 @@ kotlin {
         commonTest.dependencies {
             implementation(kotlin("test"))
         }
-        androidUnitTest.dependencies {
+        getByName("androidHostTest").dependencies {
             implementation(libs.junit)
             implementation(kotlin("test"))
         }
-    }
-}
-
-android {
-    namespace = "com.android.xrayfa.shared"
-    compileSdk = 37
-
-    defaultConfig {
-        minSdk = 28
-    }
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_11
-        targetCompatibility = JavaVersion.VERSION_11
     }
 }
 

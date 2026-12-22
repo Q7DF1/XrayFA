@@ -25,8 +25,8 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew \
-            :common:testDebugUnitTest \
-            :domain:testDebugUnitTest \
-            :core:datastore:testDebugUnitTest \
-            :core:data:compileDebugKotlinAndroid \
+            :common:testAndroidHostTest \
+            :domain:testAndroidHostTest \
+            :core:datastore:testAndroidHostTest \
+            :core:data:compileAndroidMain \
             --no-daemon

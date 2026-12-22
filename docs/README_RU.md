@@ -189,7 +189,7 @@ KEY_PASSWORD
 Тесты Android/JVM:
 
 ```bash
-./gradlew :common:testDebugUnitTest :domain:testDebugUnitTest :core:datastore:testDebugUnitTest
+./gradlew :common:testAndroidHostTest :domain:testAndroidHostTest :core:datastore:testAndroidHostTest
 ```
 
 Некоторым модулям перед тестированием нужен нативный AAR.
