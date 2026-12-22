@@ -28,7 +28,7 @@ fun V2rayForAndroidUITheme(
     )
 }
 
-/** The Android UI, notifications, and RemoteViews widgets resolve the same theme tokens. */
+/** The Android UI and RemoteViews widgets must resolve exactly the same theme tokens. */
 internal fun resolveAndroidColorScheme(
     context: Context,
     darkTheme: Boolean,

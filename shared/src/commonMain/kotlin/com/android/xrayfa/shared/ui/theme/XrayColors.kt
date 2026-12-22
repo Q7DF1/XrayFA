@@ -75,9 +75,9 @@ internal val ErrorContainerDark = Color(0xFF93000A)
 internal val OnErrorContainerDark = Color(0xFFFFDAD6)
 
 /**
- * Semantic design tokens for destructive / high-risk actions (e.g. deleting nodes or subscriptions,
- * disconnecting from a notification). Backed by Material 3 error roles so they automatically adapt
- * to light/dark themes and Android dynamic colors.
+ * Semantic design tokens for destructive / high-risk actions (e.g. deleting nodes or subscriptions).
+ * Backed by Material 3 error roles so they automatically adapt to light/dark themes and Android
+ * dynamic colors.
  */
 @Immutable
 data class DangerColors(
