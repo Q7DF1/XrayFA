@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import com.android.xrayfa.shared.ui.theme.AppRadius
+import com.android.xrayfa.shared.ui.theme.danger
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
@@ -18,6 +19,8 @@ import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -213,10 +216,15 @@ internal fun ConfigTabScreen(
                         },
                         onClick = { dismiss(); onOpenJsonConfig(0) },
                     )
+                    val danger = MaterialTheme.colorScheme.danger
                     DropdownMenuItem(
-                        text = { Text(configLabels.deleteAllLabel) },
+                        text = { Text(configLabels.deleteAllLabel, color = danger.content) },
                         leadingIcon = {
-                            Icon(Icons.Outlined.DeleteForever, contentDescription = null)
+                            Icon(
+                                Icons.Outlined.DeleteForever,
+                                contentDescription = null,
+                                tint = danger.content,
+                            )
                         },
                         onClick = {
                             dismiss()
@@ -268,12 +276,16 @@ internal fun ConfigTabScreen(
         )
     }
     configState.deleteTarget?.let { node ->
+        val danger = MaterialTheme.colorScheme.danger
         AlertDialog(
             onDismissRequest = component::onDismissDeleteNode,
             title = { Text(configLabels.deleteNodeTitle) },
             text = { Text(node.remark?.ifBlank { node.url } ?: node.url) },
             confirmButton = {
-                TextButton(onClick = component::onConfirmDeleteNode) {
+                TextButton(
+                    onClick = component::onConfirmDeleteNode,
+                    colors = ButtonDefaults.textButtonColors(contentColor = danger.content),
+                ) {
                     Text(configLabels.deleteLabel)
                 }
             },
@@ -286,12 +298,19 @@ internal fun ConfigTabScreen(
     }
 
     if (configState.pendingDeleteAll) {
+        val danger = MaterialTheme.colorScheme.danger
         AlertDialog(
             onDismissRequest = component::onDismissDeleteAll,
             title = { Text(configLabels.deleteAllTitle) },
             text = { Text(configLabels.deleteAllConfirm) },
             confirmButton = {
-                TextButton(onClick = component::onConfirmDeleteAll) {
+                Button(
+                    onClick = component::onConfirmDeleteAll,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = danger.container,
+                        contentColor = danger.onContainer,
+                    ),
+                ) {
                     Text(configLabels.deleteLabel)
                 }
             },

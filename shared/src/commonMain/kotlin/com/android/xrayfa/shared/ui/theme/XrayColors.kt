@@ -1,5 +1,7 @@
 package com.android.xrayfa.shared.ui.theme
 
+import androidx.compose.material3.ColorScheme
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 
 internal val PrimaryLight = Color(0xFF0061A4)
@@ -64,8 +66,44 @@ internal val SurfaceContainerHighestDark = Color(0xFF33353A)
 
 internal val ErrorLight = Color(0xFFBA1A1A)
 internal val OnErrorLight = Color(0xFFFFFFFF)
+internal val ErrorContainerLight = Color(0xFFFFDAD6)
+internal val OnErrorContainerLight = Color(0xFF410002)
+
 internal val ErrorDark = Color(0xFFFFB4AB)
 internal val OnErrorDark = Color(0xFF690005)
+internal val ErrorContainerDark = Color(0xFF93000A)
+internal val OnErrorContainerDark = Color(0xFFFFDAD6)
+
+/**
+ * Semantic design tokens for destructive / high-risk actions (e.g. deleting nodes or subscriptions,
+ * disconnecting from a notification). Backed by Material 3 error roles so they automatically adapt
+ * to light/dark themes and Android dynamic colors.
+ */
+@Immutable
+data class DangerColors(
+    /** High-contrast red for text labels, icons, and text buttons on neutral surfaces. */
+    val content: Color,
+    /** Solid red background for high-emphasis destructive actions. */
+    val container: Color,
+    /** Foreground text/icon color on [container]. */
+    val onContainer: Color,
+    /** Tonal red background for destructive cards, badges, or medium-emphasis buttons. */
+    val tonalContainer: Color,
+    /** Foreground text/icon color on [tonalContainer]. */
+    val onTonalContainer: Color,
+    /** Soft red tint for action-sheet rows and subtle danger highlights, paired with [content]. */
+    val subtleContainer: Color,
+)
+
+val ColorScheme.danger: DangerColors
+    get() = DangerColors(
+        content = error,
+        container = error,
+        onContainer = onError,
+        tonalContainer = errorContainer,
+        onTonalContainer = onErrorContainer,
+        subtleContainer = errorContainer.copy(alpha = 0.35f),
+    )
 
 /** Guard Cat launcher palette — stays brand-blue even when dynamic color is on. */
 object XrayBrand {

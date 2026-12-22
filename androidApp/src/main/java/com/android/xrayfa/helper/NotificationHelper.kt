@@ -9,8 +9,13 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.os.Build
 import android.os.SystemClock
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -20,6 +25,8 @@ import com.android.xrayfa.common.core.VpnStartupStateStore
 import com.android.xrayfa.core.XrayBaseService
 import com.android.xrayfa.core.XrayCoreManager
 import com.android.xrayfa.datastore.SettingsRepository
+import com.android.xrayfa.shared.ui.theme.danger
+import com.android.xrayfa.ui.theme.resolveAndroidColorScheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -155,7 +162,7 @@ class NotificationHelper(
             .setRequestPromotedOngoing(promoted)
             .setShortCriticalText(if (hasTraffic) formatNotificationChip(traffic.downloadBytesPerSecond) else "XrayFA")
             .setShowWhen(false)
-            .addAction(0, context.getString(R.string.notification_disconnect), stop)
+            .addAction(0, styledDangerActionLabel(context.getString(R.string.notification_disconnect)), stop)
             .addAction(0, context.getString(R.string.notification_switch_node), activityIntent(3, MainActivity.ACTION_WIDGET_NODES))
         if (session != null && !pending && traffic.startedAtElapsed > 0) {
             builder.setWhen(System.currentTimeMillis() - (SystemClock.elapsedRealtime() - traffic.startedAtElapsed))
@@ -166,4 +173,18 @@ class NotificationHelper(
         builder.setDeleteIntent(demote)
         return builder.build()
     }
+
+    private fun styledDangerActionLabel(label: String): CharSequence {
+        // Notification shade follows system night mode, not the app's in-app theme override.
+        val systemDark =
+            (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                Configuration.UI_MODE_NIGHT_YES
+        val dangerArgb = resolveAndroidColorScheme(context, darkTheme = systemDark).danger.content.toArgb()
+        return styleDangerNotificationAction(label, dangerArgb)
+    }
 }
+
+internal fun styleDangerNotificationAction(label: CharSequence, colorArgb: Int): SpannableString =
+    SpannableString(label).apply {
+        setSpan(ForegroundColorSpan(colorArgb), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    }

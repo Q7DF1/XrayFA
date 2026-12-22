@@ -119,7 +119,7 @@ fun EditTextDialog(
                 if (error != null) {
                     Text(
                         text = error ?: "",
-                        color = androidx.compose.ui.graphics.Color.Red,
+                        color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.padding(top = 6.dp)
                     )
                 }

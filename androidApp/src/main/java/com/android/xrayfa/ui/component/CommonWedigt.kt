@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.zIndex
 import com.android.xrayfa.R
+import com.android.xrayfa.shared.ui.theme.danger
 
 
 @Composable
@@ -78,15 +79,17 @@ fun DeleteDialog(
 
                     Spacer(modifier = Modifier.width(8.dp))
 
+                    val danger = MaterialTheme.colorScheme.danger
                     Button(
                         onClick = {
                             deleteClick()
                         },
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.error
+                            containerColor = danger.container,
+                            contentColor = danger.onContainer,
                         )
                     ) {
-                        Text(stringResource(R.string.delete), color = Color.White)
+                        Text(stringResource(R.string.delete))
                     }
                 }
             }

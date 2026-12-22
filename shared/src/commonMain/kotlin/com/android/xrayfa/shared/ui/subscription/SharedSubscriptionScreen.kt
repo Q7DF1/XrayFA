@@ -36,9 +36,11 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import com.android.xrayfa.shared.ui.nav.ProvideFloatingNavBackdrop
 import com.android.xrayfa.shared.ui.nav.FloatingNavBackdropSource
+import com.android.xrayfa.shared.ui.theme.danger
 import com.android.xrayfa.shared.ui.widgets.SharedGlassFloatingActionButton
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -283,12 +285,16 @@ fun SharedSubscriptionScreen(
     }
 
     state.deleteTarget?.let {
+        val danger = MaterialTheme.colorScheme.danger
         AlertDialog(
             onDismissRequest = component::dismissDeleteDialog,
             title = { Text(labels.delete) },
             text = { Text(it.mark.ifEmpty { it.url }) },
             confirmButton = {
-                TextButton(onClick = component::confirmDelete) {
+                TextButton(
+                    onClick = component::confirmDelete,
+                    colors = ButtonDefaults.textButtonColors(contentColor = danger.content),
+                ) {
                     Text(labels.delete)
                 }
             },
@@ -408,7 +414,7 @@ private fun SharedSubscriptionCard(
                                 Icons.Outlined.Delete,
                                 contentDescription = labels.delete,
                                 modifier = Modifier.size(20.dp),
-                                tint = MaterialTheme.colorScheme.error,
+                                tint = MaterialTheme.colorScheme.danger.content,
                             )
                         }
                     }
