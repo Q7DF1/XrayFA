@@ -26,10 +26,11 @@ internal actual fun PlatformGlassFloatingActionButton(
     contentDescription: String,
     modifier: Modifier,
     nativeSystemImage: String?,
+    showShadow: Boolean,
 ) {
     val major = UIDevice.currentDevice.systemVersion.substringBefore(".").toIntOrNull() ?: 0
     if (major < 26 || nativeSystemImage == null) {
-        FloatingNavSearchChrome(onClick = onClick, modifier = modifier, nativeSystemImage = null, nativeContentDescription = contentDescription) {
+        FloatingNavSearchChrome(onClick = onClick, modifier = modifier, nativeSystemImage = null, nativeContentDescription = contentDescription, showShadow = showShadow) {
             Icon(icon, contentDescription, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.onSurface)
         }
         return

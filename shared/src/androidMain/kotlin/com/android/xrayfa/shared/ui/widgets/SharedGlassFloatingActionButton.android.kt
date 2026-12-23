@@ -21,6 +21,7 @@ internal actual fun PlatformGlassFloatingActionButton(
     contentDescription: String,
     modifier: Modifier,
     nativeSystemImage: String?,
+    showShadow: Boolean,
 ) {
     if (!isRuntimeShaderSupported()) {
         Surface(
@@ -29,7 +30,7 @@ internal actual fun PlatformGlassFloatingActionButton(
             shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.primary,
             contentColor = MaterialTheme.colorScheme.onPrimary,
-            shadowElevation = 3.dp,
+            shadowElevation = if (showShadow) 3.dp else 0.dp,
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(icon, contentDescription, Modifier.size(26.dp))
@@ -37,7 +38,7 @@ internal actual fun PlatformGlassFloatingActionButton(
         }
         return
     }
-    FloatingNavSearchChrome(onClick = onClick, modifier = modifier) {
+    FloatingNavSearchChrome(onClick = onClick, modifier = modifier, showShadow = showShadow) {
         Icon(icon, contentDescription, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.onSurface)
     }
 }
