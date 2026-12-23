@@ -45,6 +45,7 @@ expect fun FloatingNavSearchChrome(
     nativeSystemImage: String? = null,
     nativeContentDescription: String = "",
     modifier: Modifier = Modifier,
+    showShadow: Boolean = true,
     content: @Composable () -> Unit,
 )
 

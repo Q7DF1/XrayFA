@@ -31,6 +31,7 @@ import androidx.camera.viewfinder.core.ImplementationMode
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
@@ -43,7 +44,6 @@ import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -78,6 +78,9 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.android.xrayfa.R
+import com.android.xrayfa.shared.ui.nav.FloatingNavBackdropSource
+import com.android.xrayfa.shared.ui.nav.ProvideFloatingNavBackdrop
+import com.android.xrayfa.shared.ui.widgets.SharedGlassFloatingActionButton
 import com.android.xrayfa.utils.BarcodeUtils
 import com.android.xrayfa.utils.ZxingCppQrScanner
 import java.util.concurrent.Executors
@@ -100,6 +103,7 @@ private const val DEFAULT_INITIAL_ZOOM_RATIO = 1.3f
 private const val INITIAL_ZOOM_MIN_MAX_RATIO = 2.0f
 private const val MAX_PINCH_ZOOM_RATIO = 4.0f
 private const val ZOOM_DELTA_THRESHOLD = 0.01f
+private val SCANNER_GLASS_SURFACE = Color(0xFF121212)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -172,94 +176,113 @@ fun QRCodeScannerScreen(onBack: () -> Unit, onResult: (String) -> Unit) {
         }
     }
 
-    Scaffold(
-        containerColor = Color.Black, // 设置背景为黑色，防止白闪
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = {
-                    if (!isDecodingGallery && !isProcessed.get()) {
-                        galleryLauncher.launch("image/*")
+    ProvideFloatingNavBackdrop {
+        Scaffold(
+            containerColor = Color.Black, // 设置背景为黑色，防止白闪
+            floatingActionButton = {
+                Box(modifier = Modifier.padding(bottom = 32.dp, end = 8.dp)) { // 额外增加底部间距以避开导航栏
+                    // Force dark glass chrome over the always-dark viewfinder regardless of app theme,
+                    // and disable the outer drop shadow to avoid a dark halo ring on the dimmed camera preview.
+                    MaterialTheme(
+                        colorScheme = MaterialTheme.colorScheme.copy(
+                            surface = SCANNER_GLASS_SURFACE,
+                            onSurface = Color.White,
+                        ),
+                    ) {
+                        SharedGlassFloatingActionButton(
+                            onClick = {
+                                if (!isDecodingGallery && !isProcessed.get()) {
+                                    galleryLauncher.launch("image/*")
+                                }
+                            },
+                            icon = Icons.Default.PhotoLibrary,
+                            contentDescription = "Select from Gallery",
+                            showShadow = false,
+                        )
                     }
-                },
-                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f),
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.padding(bottom = 32.dp, end = 8.dp) // 额外增加底部间距以避开导航栏
-            ) {
-                Icon(Icons.Default.PhotoLibrary, contentDescription = "Select from Gallery")
-            }
-        }
-    ) { _ ->
-        Box(
-            modifier = Modifier.fillMaxSize()
-        ) {
-            if (hasCameraPermission) {
-                CameraPreview(
-                    isProcessed = isProcessed,
-                    onResult = handleResult,
-                    isTorchOn = isTorchOn,
-                    onFlashUnitAvailabilityChanged = { available ->
-                        hasFlashUnit = available
-                        if (!available) isTorchOn = false
-                    },
-                    onFocusTap = { offset ->
-                        focusTapOffset = offset
-                        focusTapToken += 1L
-                    },
-                )
-                ScannerOverlay()
-                FocusRingOverlay(
-                    tapOffset = focusTapOffset,
-                    tapToken = focusTapToken,
-                )
-            } else {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(
-                        text = stringResource(R.string.scan_qr_permission_desc),
-                        color = Color.White
-                    )
                 }
             }
-
-            IconButton(
-                onClick = onBack,
-                modifier = Modifier
-                    .statusBarsPadding()
-                    .padding(8.dp)
-                    .align(Alignment.TopStart)
+        ) { _ ->
+            Box(
+                modifier = Modifier.fillMaxSize()
             ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back",
-                    tint = Color.White
-                )
-            }
+                FloatingNavBackdropSource(modifier = Modifier.fillMaxSize()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black)
+                    ) {
+                        if (hasCameraPermission) {
+                            CameraPreview(
+                                isProcessed = isProcessed,
+                                onResult = handleResult,
+                                isTorchOn = isTorchOn,
+                                onFlashUnitAvailabilityChanged = { available ->
+                                    hasFlashUnit = available
+                                    if (!available) isTorchOn = false
+                                },
+                                onFocusTap = { offset ->
+                                    focusTapOffset = offset
+                                    focusTapToken += 1L
+                                },
+                            )
+                            ScannerOverlay()
+                            FocusRingOverlay(
+                                tapOffset = focusTapOffset,
+                                tapToken = focusTapToken,
+                            )
+                        } else {
+                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = stringResource(R.string.scan_qr_permission_desc),
+                                    color = Color.White
+                                )
+                            }
+                        }
+                    }
+                }
 
-            // 闪光灯按钮
-            if (hasFlashUnit) {
                 IconButton(
-                    onClick = { isTorchOn = !isTorchOn },
+                    onClick = onBack,
                     modifier = Modifier
                         .statusBarsPadding()
                         .padding(8.dp)
-                        .align(Alignment.TopEnd)
+                        .align(Alignment.TopStart)
                 ) {
                     Icon(
-                        imageVector = if (isTorchOn) Icons.Default.FlashOn else Icons.Default.FlashOff,
-                        contentDescription = "Toggle Torch",
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back",
                         tint = Color.White
                     )
                 }
-            }
 
-            Text(
-                text = stringResource(R.string.scan_qr_title),
-                color = Color.White,
-                modifier = Modifier
-                    .statusBarsPadding()
-                    .padding(top = 12.dp)
-                    .align(Alignment.TopCenter),
-                style = MaterialTheme.typography.titleLarge
-            )
+                // 闪光灯按钮
+                if (hasFlashUnit) {
+                    IconButton(
+                        onClick = { isTorchOn = !isTorchOn },
+                        modifier = Modifier
+                            .statusBarsPadding()
+                            .padding(8.dp)
+                            .align(Alignment.TopEnd)
+                    ) {
+                        Icon(
+                            imageVector = if (isTorchOn) Icons.Default.FlashOn else Icons.Default.FlashOff,
+                            contentDescription = "Toggle Torch",
+                            tint = Color.White
+                        )
+                    }
+                }
+
+                Text(
+                    text = stringResource(R.string.scan_qr_title),
+                    color = Color.White,
+                    modifier = Modifier
+                        .statusBarsPadding()
+                        .padding(top = 12.dp)
+                        .align(Alignment.TopCenter),
+                    style = MaterialTheme.typography.titleLarge
+                )
+            }
         }
     }
 }

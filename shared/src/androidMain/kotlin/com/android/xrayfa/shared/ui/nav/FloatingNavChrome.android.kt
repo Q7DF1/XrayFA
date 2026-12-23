@@ -53,6 +53,7 @@ import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.isRuntimeShaderSupported
+import com.kyant.backdrop.shadow.Shadow
 import com.kyant.shapes.Capsule
 import kotlin.math.roundToInt
 
@@ -190,6 +191,7 @@ actual fun FloatingNavSearchChrome(
     nativeSystemImage: String?,
     nativeContentDescription: String,
     modifier: Modifier,
+    showShadow: Boolean,
     content: @Composable () -> Unit,
 ) {
     val backdrop = liquidNavBackdropOrNull()
@@ -200,7 +202,7 @@ actual fun FloatingNavSearchChrome(
             shape = CircleShape,
             color = MaterialTheme.colorScheme.surfaceContainerLowest,
             border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-            shadowElevation = 3.dp,
+            shadowElevation = if (showShadow) 3.dp else 0.dp,
         ) {
             Box(contentAlignment = Alignment.Center) { content() }
         }
@@ -235,6 +237,7 @@ actual fun FloatingNavSearchChrome(
                     lens(24f.dp.toPx(), 24f.dp.toPx())
                 },
                 highlight = { Highlight.Default.copy(alpha = 0.35f + pressOverlay * 3f) },
+                shadow = if (showShadow) ({ Shadow.Default }) else null,
                 onDrawSurface = {
                     drawRect(containerColor)
                     if (pressOverlay > 0f) {

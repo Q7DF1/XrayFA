@@ -14,8 +14,9 @@ fun SharedGlassFloatingActionButton(
     contentDescription: String,
     modifier: Modifier = Modifier,
     nativeSystemImage: String? = null,
+    showShadow: Boolean = true,
 ) {
-    PlatformGlassFloatingActionButton(onClick, icon, contentDescription, modifier.size(56.dp), nativeSystemImage)
+    PlatformGlassFloatingActionButton(onClick, icon, contentDescription, modifier.size(56.dp), nativeSystemImage, showShadow)
 }
 
 @Composable
@@ -25,4 +26,5 @@ internal expect fun PlatformGlassFloatingActionButton(
     contentDescription: String,
     modifier: Modifier,
     nativeSystemImage: String?,
+    showShadow: Boolean,
 )

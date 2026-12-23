@@ -313,6 +313,7 @@ actual fun FloatingNavSearchChrome(
     nativeSystemImage: String?,
     nativeContentDescription: String,
     modifier: Modifier,
+    showShadow: Boolean,
     content: @Composable () -> Unit,
 ) {
     if (UIDevice.currentDevice.systemVersion.substringBefore(".").toIntOrNull()?.let { it >= 26 } == true && nativeSystemImage != null) {
