@@ -37,6 +37,27 @@ class KmpSubscriptionRepositoryTest {
     private val parserFactory = createParserFactory()
 
     @Test
+    fun parseSubscriptionNodes_acceptsPlainTextVmessLinesWithoutOuterBase64() = runBlocking {
+        val vmessJson1 = """{"v":"2","ps":"Notice 1","add":"example.com","port":"10086","id":"00000000-0000-0000-0000-000000000001","aid":"0","net":"tcp","type":"none","tls":""}"""
+        val vmessJson2 = """{"v":"2","ps":"Notice 2","add":"example.com","port":"10086","id":"00000000-0000-0000-0000-000000000002","aid":"0","net":"tcp","type":"none","tls":""}"""
+        val plainPayload = listOf(
+            "vmess://${Base64Compat.encode(vmessJson1.encodeToByteArray())}",
+            "vmess://${Base64Compat.encode(vmessJson2.encodeToByteArray())}",
+        ).joinToString("\n")
+
+        val nodes = parseSubscriptionNodes(
+            content = plainPayload,
+            subscriptionId = 9,
+            subscriptionParser = subscriptionParser,
+            parserFactory = parserFactory,
+        )
+
+        assertEquals(2, nodes.size)
+        assertEquals(listOf("Notice 1", "Notice 2"), nodes.map { it.remark })
+        assertEquals(listOf("vmess", "vmess"), nodes.map { it.protocolPrefix })
+    }
+
+    @Test
     fun parseSubscriptionNodes_preservesSsrInfoNodesAndSkipsOtherUnsupportedProtocols() = runBlocking {
         val raw = listOf(
             "ssr://MTk4LjUxLjEwMC4zOjQ0MzpvcmlnaW46YWVzLTI1Ni1jZmI6cGxhaW46Y0dGemMzZHZjbVF6",

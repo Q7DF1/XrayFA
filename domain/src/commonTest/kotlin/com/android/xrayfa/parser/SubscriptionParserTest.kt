@@ -3,6 +3,7 @@ package com.android.xrayfa.parser
 import com.android.xrayfa.common.utils.Base64Compat
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 
 class SubscriptionParserTest {
 
@@ -25,5 +26,31 @@ class SubscriptionParserTest {
             listOf("trojan://pass?sni=a~b#节点_1", "vless://id@192.0.2.1:443#节点?2"),
             parser.parseUrl(wrapped),
         )
+    }
+
+    @Test
+    fun parseUrl_acceptsPlainTextUriLinesWithBomCrlfAndSpacedFragment() {
+        val plain = "\uFEFF  vmess://eyJ2IjoiMiJ9\r\n\r\nvless://id@example.com:443#美国 CDN\nanytls://pass@example.com:443#AnyTLS  \n"
+        assertEquals(
+            listOf(
+                "vmess://eyJ2IjoiMiJ9",
+                "vless://id@example.com:443#美国 CDN",
+                "anytls://pass@example.com:443#AnyTLS",
+            ),
+            parser.parseUrl(plain),
+        )
+    }
+
+    @Test
+    fun parseUrl_rejectsHtmlYamlAndMalformedPlainText() {
+        assertFailsWith<IllegalArgumentException> {
+            parser.parseUrl("<html><body><a href=\"https://example.com\">err</a></body></html>")
+        }
+        assertFailsWith<IllegalArgumentException> {
+            parser.parseUrl("proxies:\n  - name: test\n")
+        }
+        assertFailsWith<IllegalArgumentException> {
+            parser.parseUrl("vmess://eyJ2IjoiMiJ9\nnot-a-uri-line")
+        }
     }
 }
