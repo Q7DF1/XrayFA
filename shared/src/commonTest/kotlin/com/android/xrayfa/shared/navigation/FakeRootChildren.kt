@@ -22,6 +22,8 @@ class FakeHomeComponent : HomeComponent {
 }
 
 class FakeConfigComponent : ConfigComponent {
+    val importedQrLinks = mutableListOf<String>()
+
     override fun onSaveJsonConfig(id: Int, name: String, text: String, inboundTag: String?, onDone: (String?) -> Unit) = Unit
     override fun onDismissConfigError() = Unit
     override fun onDismissAllowInsecureNotice() = Unit
@@ -31,7 +33,14 @@ class FakeConfigComponent : ConfigComponent {
     override fun onSelectNode(nodeId: Int, onSelected: () -> Unit) = onSelected()
     override fun onToggleFavorite(nodeId: Int, favorite: Boolean) = Unit
     override fun onImportFromClipboard() = Unit
-    override fun onImportFromLink(link: String) = Unit
+    override fun onImportFromQr(link: String) {
+        importedQrLinks += link
+    }
+    override fun onExportShareLink(
+        nodeId: Int,
+        expectedLink: String,
+        onDone: () -> Unit,
+    ) = onDone()
     override fun onSaveNodeEdit(
         nodeId: Int,
         form: NodeEditForm,
@@ -89,6 +98,8 @@ class FakeSettingsComponent : SettingsComponent {
 }
 
 class FakeSubscriptionComponent : SubscriptionComponent {
+    val scannedQrResults = mutableListOf<String>()
+
     override val state: Value<SubscriptionState> = MutableValue(SubscriptionState())
     override fun openAddSheet() = Unit
     override fun openEditSheet(subscriptionId: Int) = Unit
@@ -98,6 +109,10 @@ class FakeSubscriptionComponent : SubscriptionComponent {
     override fun confirmDelete() = Unit
     override fun addOrUpdateSubscription(subscription: Subscription) = Unit
     override fun refreshSubscription(subscription: Subscription) = Unit
+    override fun onQrScanResult(rawText: String) {
+        scannedQrResults += rawText
+    }
+    override fun dismissScanError() = Unit
 }
 
 fun testRootComponent(): DefaultRootComponent =

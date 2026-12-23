@@ -62,6 +62,7 @@ import com.android.xrayfa.model.Node
 import com.android.xrayfa.shared.config.NodeFormEditor
 import com.android.xrayfa.shared.navigation.ConfigComponent
 import com.android.xrayfa.shared.navigation.ConfigFilterIds
+import com.android.xrayfa.shared.navigation.QrScanTarget
 import com.android.xrayfa.shared.navigation.RootComponent
 import com.android.xrayfa.shared.navigation.RootStackConfig
 import com.android.xrayfa.shared.navigation.RootTab
@@ -80,6 +81,9 @@ import com.android.xrayfa.shared.resources.russia_routing_recommendation_accept
 import com.android.xrayfa.shared.resources.russia_routing_recommendation_decline
 import com.android.xrayfa.shared.resources.russia_routing_recommendation_message
 import com.android.xrayfa.shared.resources.russia_routing_recommendation_title
+import com.android.xrayfa.shared.resources.scan_node_qr_title
+import com.android.xrayfa.shared.resources.scan_qr_permission_desc
+import com.android.xrayfa.shared.resources.scan_subscription_qr_title
 import com.android.xrayfa.shared.resources.subscription_failed_notice
 import com.android.xrayfa.shared.resources.subscription_title
 import com.android.xrayfa.shared.resources.subscription_updated_notice
@@ -235,7 +239,7 @@ fun RootContent(
                                 component = instance.component,
                                 onBack = component::navigateBack,
                                 labels = rememberSubscriptionUiLabels(),
-                                onScanQr = component::openQrScanner,
+                                onScanQr = { component.openQrScanner(QrScanTarget.Subscription) },
                                 modifier =
                                     Modifier.sharedContainer(
                                         destination = TransitionDestinations.SUBSCRIPTIONS,
@@ -245,23 +249,28 @@ fun RootContent(
                                     )
                                     .fillMaxSize(),
                             )
-                        RootComponent.StackChild.QrScanner ->
+                        is RootComponent.StackChild.QrScanner -> {
+                            val scannerTitle = when (instance.target) {
+                                QrScanTarget.Subscription -> stringResource(Res.string.scan_subscription_qr_title)
+                                QrScanTarget.Node -> stringResource(Res.string.scan_node_qr_title)
+                            }
+                            val scannerModifier = if (instance.target == QrScanTarget.Node) {
+                                Modifier.sharedContainer(
+                                    destination = TransitionDestinations.QR,
+                                    shape = rememberDestinationShape(startCorner = 20.dp),
+                                    containerColor = MaterialTheme.colorScheme.background,
+                                ).fillMaxSize()
+                            } else {
+                                Modifier.fillMaxSize()
+                            }
                             platformHooks.QrScannerScreen(
-                                onResult = { result ->
-                                    configComponent?.onImportFromLink(result)
-                                    component.navigateBack()
-                                },
+                                onResult = { rawText -> component.onQrScanResult(instance.target, rawText) },
                                 onBack = component::navigateBack,
-                                title = settingsLabels.qrScannerTitle,
-                                permissionRequiredMessage = settingsLabels.qrPermissionRequired,
-                                modifier =
-                                    Modifier.sharedContainer(
-                                        destination = TransitionDestinations.QR,
-                                        shape = rememberDestinationShape(startCorner = 20.dp),
-                                        containerColor = MaterialTheme.colorScheme.background,
-                                    )
-                                    .fillMaxSize(),
+                                title = scannerTitle,
+                                permissionRequiredMessage = stringResource(Res.string.scan_qr_permission_desc),
+                                modifier = scannerModifier,
                             )
+                        }
                         RootComponent.StackChild.Apps ->
                             platformHooks.AppsScreen(
                                 component = component.settingsComponent,
@@ -476,8 +485,8 @@ private fun IdleContent(
                         onNodeSelectedNavigateHome = { component.selectTab(RootTab.Home) },
                         onOpenNodeEdit = component::openNodeEdit,
                         onOpenSearch = component::openSearch,
-                        onOpenQrScanner = component::openQrScanner,
-                            onOpenJsonConfig = component::openJsonConfigEdit,
+                        onOpenQrScanner = { component.openQrScanner(QrScanTarget.Node) },
+                        onOpenJsonConfig = component::openJsonConfigEdit,
                     )
             }
         }

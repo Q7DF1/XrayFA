@@ -6,6 +6,8 @@ import com.android.xrayfa.repository.NodeRepository
 import com.android.xrayfa.repository.SubscriptionRepository
 import com.android.xrayfa.shared.subscription.SaveSubscriptionResult
 import com.android.xrayfa.shared.subscription.SubscriptionErrorKind
+import com.android.xrayfa.shared.subscription.SubscriptionShareCodec
+import com.android.xrayfa.shared.subscription.SubscriptionShareParseResult
 import com.android.xrayfa.shared.subscription.SubscriptionSyncManager
 import com.arkivanov.decompose.ComponentContext
 import com.arkivanov.decompose.value.MutableValue
@@ -70,7 +72,13 @@ class DefaultSubscriptionComponent(
     override fun openAddSheet() {
         openSheetJob?.cancel()
         openSheetJob = null
-        _state.update { it.copy(sheetSubscription = EmptySubscription, sheetErrorKind = null) }
+        _state.update {
+            it.copy(
+                sheetSubscription = EmptySubscription,
+                sheetOpenedFromScan = false,
+                sheetErrorKind = null,
+            )
+        }
     }
 
     override fun openEditSheet(subscriptionId: Int) {
@@ -79,7 +87,13 @@ class DefaultSubscriptionComponent(
             val subscription =
                 subscriptionRepository.getSubscriptionById(subscriptionId).first()
                     ?: return@launch
-            _state.update { it.copy(sheetSubscription = subscription, sheetErrorKind = null) }
+            _state.update {
+                it.copy(
+                    sheetSubscription = subscription,
+                    sheetOpenedFromScan = false,
+                    sheetErrorKind = null,
+                )
+            }
         }
     }
 
@@ -87,7 +101,13 @@ class DefaultSubscriptionComponent(
         if (_state.value.savingSheet) return
         openSheetJob?.cancel()
         openSheetJob = null
-        _state.update { it.copy(sheetSubscription = null, sheetErrorKind = null) }
+        _state.update {
+            it.copy(
+                sheetSubscription = null,
+                sheetOpenedFromScan = false,
+                sheetErrorKind = null,
+            )
+        }
     }
 
     override fun showDeleteDialog(subscription: Subscription) {
@@ -127,7 +147,13 @@ class DefaultSubscriptionComponent(
             try {
                 when (subscriptionSyncManager.saveSubscription(subscription)) {
                     SaveSubscriptionResult.Saved -> {
-                        _state.update { it.copy(sheetSubscription = null, sheetErrorKind = null) }
+                        _state.update {
+                            it.copy(
+                                sheetSubscription = null,
+                                sheetOpenedFromScan = false,
+                                sheetErrorKind = null,
+                            )
+                        }
                     }
                     SaveSubscriptionResult.DuplicateMark -> {
                         _state.update { it.copy(sheetErrorKind = SubscriptionErrorKind.DUPLICATE) }
@@ -144,5 +170,43 @@ class DefaultSubscriptionComponent(
 
     override fun refreshSubscription(subscription: Subscription) {
         subscriptionSyncManager.refresh(subscription)
+    }
+
+    override fun onQrScanResult(rawText: String) {
+        openSheetJob?.cancel()
+        openSheetJob = null
+        when (val parsed = SubscriptionShareCodec.parse(rawText)) {
+            is SubscriptionShareParseResult.Parsed -> {
+                _state.update {
+                    it.copy(
+                        sheetSubscription = EmptySubscription.copy(
+                            mark = parsed.mark,
+                            url = parsed.url,
+                        ),
+                        sheetOpenedFromScan = true,
+                        sheetErrorKind = null,
+                        scanError = null,
+                    )
+                }
+            }
+            SubscriptionShareParseResult.MismatchedNodeLink -> {
+                logger.i(
+                    "Subscription",
+                    "Subscription QR scan rejected: entryMode=subscription, detectedFormat=node_link, failureReason=mismatched_node_link, payloadBytes=${rawText.encodeToByteArray().size}",
+                )
+                _state.update { it.copy(scanError = SubscriptionScanError.MismatchedNodeLink) }
+            }
+            SubscriptionShareParseResult.Invalid -> {
+                logger.i(
+                    "Subscription",
+                    "Subscription QR scan rejected: entryMode=subscription, detectedFormat=invalid, failureReason=invalid_link, payloadBytes=${rawText.encodeToByteArray().size}",
+                )
+                _state.update { it.copy(scanError = SubscriptionScanError.InvalidLink) }
+            }
+        }
+    }
+
+    override fun dismissScanError() {
+        _state.update { it.copy(scanError = null) }
     }
 }

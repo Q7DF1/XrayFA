@@ -25,5 +25,7 @@ fun defaultConfigComponentFactory(
             xrayCore = koin.get(),
             parserFactory = koin.get(),
             jsonEditor = koin.get(),
+            clipboardWriter = koin.get(),
+            logger = koin.get(),
         )
     }

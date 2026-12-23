@@ -384,6 +384,14 @@
     <string name="share_qr_expand">點按以放大 QR Code</string>
     <string name="share_qr_preview">分享 QR Code</string>
     <string name="share_qr_close">關閉 QR Code 預覽</string>
+    <string name="qr_generate_unavailable">無法為此連結產生 QR Code，請使用下方匯出按鈕複製。</string>
+    <string name="scan_subscription_qr_title">掃描訂閱 QR Code</string>
+    <string name="scan_node_qr_title">掃描節點 QR Code</string>
+    <string name="scan_error_mismatched_node_link">此 QR Code 為代理節點連結，請前往「設定檔」分頁掃描匯入。</string>
+    <string name="scan_error_invalid_subscription_link">此 QR Code 不包含有效的 HTTP 或 HTTPS 訂閱連結。</string>
+    <string name="scan_error_mismatched_subscription_link">此 QR Code 看起來是訂閱連結，請前往訂閱頁掃描匯入。</string>
+    <string name="scan_error_unsupported_node_link">此 QR Code 不包含受支援的代理節點連結。</string>
+    <string name="scan_error_invalid_node_link">無法解析此代理節點連結。</string>
     <string name="node_actions">節點動作</string>
     <string name="home_connect_action">連接網路</string>
     <string name="home_disconnect_action">中斷連線</string>

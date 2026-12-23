@@ -1,6 +1,9 @@
 package com.android.xrayfa.shared.navigation
 
 import com.android.xrayfa.agent.AgentScreen
+import com.arkivanov.decompose.DefaultComponentContext
+import com.arkivanov.essenty.lifecycle.LifecycleRegistry
+import com.arkivanov.essenty.lifecycle.resume
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -78,12 +81,108 @@ class DefaultRootComponentStackTest {
     fun qrOnSubscriptionsDoesNotClearSubscriptions() {
         val root = testRootComponent()
         root.openSubscriptions()
-        root.openQrScanner()
+        root.openQrScanner(QrScanTarget.Subscription)
         assertEquals(
-            listOf(RootStackConfig.Idle, RootStackConfig.Subscriptions, RootStackConfig.QrScanner),
+            listOf(
+                RootStackConfig.Idle,
+                RootStackConfig.Subscriptions,
+                RootStackConfig.QrScanner(QrScanTarget.Subscription),
+            ),
             configs(root),
         )
         assertEquals(RootTab.Config, root.pages.value.items[root.pages.value.selectedIndex].configuration)
+    }
+
+    @Test
+    fun subscriptionQrFromNonSubscriptionsOrPriorNodeScannerPreservesSubscriptions() {
+        val root = testRootComponent()
+        // Opening Subscription QR directly from Idle synthesizes Subscriptions underneath.
+        root.openQrScanner(QrScanTarget.Subscription)
+        assertEquals(
+            listOf(
+                RootStackConfig.Idle,
+                RootStackConfig.Subscriptions,
+                RootStackConfig.QrScanner(QrScanTarget.Subscription),
+            ),
+            configs(root),
+        )
+
+        // Prior Node scanner on stack followed by Subscriptions -> Subscription QR must NOT drop Subscriptions.
+        root.openQrScanner(QrScanTarget.Node)
+        root.openSubscriptions()
+        root.openQrScanner(QrScanTarget.Subscription)
+        assertEquals(
+            listOf(
+                RootStackConfig.Idle,
+                RootStackConfig.Subscriptions,
+                RootStackConfig.QrScanner(QrScanTarget.Subscription),
+            ),
+            configs(root),
+        )
+    }
+
+    @Test
+    fun nodeQrScannerClearsSubscriptionsAndSettingsStack() {
+        val root = testRootComponent()
+        root.openSubscriptions()
+        root.openQrScanner(QrScanTarget.Node)
+        assertEquals(
+            listOf(RootStackConfig.Idle, RootStackConfig.QrScanner(QrScanTarget.Node)),
+            configs(root),
+        )
+
+        root.openSettings()
+        root.openQrScanner(QrScanTarget.Node)
+        assertEquals(
+            listOf(RootStackConfig.Idle, RootStackConfig.QrScanner(QrScanTarget.Node)),
+            configs(root),
+        )
+        assertEquals(RootTab.Config, root.pages.value.items[root.pages.value.selectedIndex].configuration)
+    }
+
+    @Test
+    fun qrScanResultRoutesToSubscriptionOrConfigAndIgnoresStaleAndCrossModeCallbacks() {
+        val fakeConfig = FakeConfigComponent()
+        val fakeSub = FakeSubscriptionComponent()
+        val root = DefaultRootComponent(
+            componentContext = DefaultComponentContext(
+                lifecycle = LifecycleRegistry().also { it.resume() },
+            ),
+            homeComponentFactory = { FakeHomeComponent() },
+            configComponentFactory = { fakeConfig },
+            settingsComponentFactory = { FakeSettingsComponent() },
+            subscriptionComponentFactory = { fakeSub },
+        )
+
+        root.openSubscriptions()
+        root.openQrScanner(QrScanTarget.Subscription)
+        // Cross-mode callback (Node) while active scanner is Subscription must be ignored.
+        root.onQrScanResult(QrScanTarget.Node, "vless://00000000-0000-0000-0000-000000000001@example.com:443#Node")
+        assertEquals(emptyList(), fakeConfig.importedQrLinks)
+        assertEquals(RootStackConfig.QrScanner(QrScanTarget.Subscription), active(root))
+
+        root.onQrScanResult(QrScanTarget.Subscription, "https://sub.example.com/api#Demo")
+        assertEquals(listOf("https://sub.example.com/api#Demo"), fakeSub.scannedQrResults)
+        assertEquals(listOf(RootStackConfig.Idle, RootStackConfig.Subscriptions), configs(root))
+
+        // Late/stale callback after QrScanner is already popped must not pop Subscriptions or re-deliver.
+        root.onQrScanResult(QrScanTarget.Subscription, "https://sub.example.com/stale")
+        assertEquals(listOf("https://sub.example.com/api#Demo"), fakeSub.scannedQrResults)
+        assertEquals(listOf(RootStackConfig.Idle, RootStackConfig.Subscriptions), configs(root))
+
+        // Switching live Subscription scanner to Node scanner ignores late Subscription callback.
+        root.openQrScanner(QrScanTarget.Subscription)
+        root.openQrScanner(QrScanTarget.Node)
+        root.onQrScanResult(QrScanTarget.Subscription, "https://sub.example.com/race")
+        assertEquals(listOf("https://sub.example.com/api#Demo"), fakeSub.scannedQrResults)
+        assertEquals(RootStackConfig.QrScanner(QrScanTarget.Node), active(root))
+
+        root.onQrScanResult(QrScanTarget.Node, "vless://00000000-0000-0000-0000-000000000001@example.com:443#Node")
+        assertEquals(
+            listOf("vless://00000000-0000-0000-0000-000000000001@example.com:443#Node"),
+            fakeConfig.importedQrLinks,
+        )
+        assertEquals(listOf(RootStackConfig.Idle), configs(root))
     }
 
     @Test
@@ -148,7 +247,7 @@ class DefaultRootComponentStackTest {
     fun qrScannerBackReturnsToSubscriptions() {
         val root = testRootComponent()
         root.openSubscriptions()
-        root.openQrScanner()
+        root.openQrScanner(QrScanTarget.Subscription)
         root.navigateBack()
         assertEquals(RootStackConfig.Subscriptions, active(root))
         assertEquals(
@@ -237,10 +336,14 @@ class DefaultRootComponentStackTest {
     }
 
     @Test
-    fun connectMapDestinationCanBeRestored() {
+    fun connectMapAndQrScannerDestinationsCanBeRestored() {
         val json = kotlinx.serialization.json.Json
         val encoded = json.encodeToString(RootStackConfig.serializer(), RootStackConfig.ConnectMap)
         assertEquals(RootStackConfig.ConnectMap, json.decodeFromString(RootStackConfig.serializer(), encoded))
+
+        val subScanner = RootStackConfig.QrScanner(QrScanTarget.Subscription)
+        val encodedScanner = json.encodeToString(RootStackConfig.serializer(), subScanner)
+        assertEquals(subScanner, json.decodeFromString(RootStackConfig.serializer(), encodedScanner))
     }
 
 }

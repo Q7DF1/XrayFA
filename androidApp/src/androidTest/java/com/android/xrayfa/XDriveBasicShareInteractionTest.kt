@@ -5,19 +5,25 @@ import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.android.xrayfa.config.XDriveForm
 import com.android.xrayfa.model.*
 import com.android.xrayfa.repository.NodeRepository
 import com.android.xrayfa.shared.config.*
+import com.android.xrayfa.shared.navigation.ConfigComponent
+import com.android.xrayfa.shared.navigation.defaultConfigComponentFactory
+import com.android.xrayfa.shared.platform.qr.encodeQrImageBitmap
 import com.android.xrayfa.shared.ui.config.SharedEditScreen
-import com.android.xrayfa.ui.AndroidPlatformRootHooks
+import com.android.xrayfa.shared.ui.qr.AsyncShareQrDialog
 import com.android.xrayfa.utils.ZxingCppQrScanner
-import com.android.xrayfa.viewmodel.*
+import com.arkivanov.decompose.DefaultComponentContext
+import com.arkivanov.essenty.lifecycle.LifecycleRegistry
+import com.arkivanov.essenty.lifecycle.destroy
+import com.arkivanov.essenty.lifecycle.resume
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -49,28 +55,42 @@ class XDriveBasicShareInteractionTest {
         var draft: Node? by mutableStateOf(null)
         var shareVisible by mutableStateOf(true)
         var submitted: NodeEditForm? = null
-        lateinit var vm: XrayViewmodel
+        val shareLink = requireNotNull(source.configurationShareLink())
+        val lifecycle = LifecycleRegistry()
+        lateinit var configComponent: ConfigComponent
         compose.runOnUiThread {
-            vm = ViewModelProvider(compose.activity, koin.get<XrayViewmodelFactory>())[XrayViewmodel::class.java]
+            lifecycle.resume()
+            configComponent = defaultConfigComponentFactory()(DefaultComponentContext(lifecycle))
         }
         try {
             compose.setContent {
-                val settings = ViewModelProvider(compose.activity, koin.get<SettingsViewmodelFactory>())[SettingsViewmodel::class.java]
-                val apps = ViewModelProvider(compose.activity, koin.get<AppsViewmodelFactory>())[AppsViewmodel::class.java]
                 MaterialTheme {
                     val editing = draft
                     if (editing != null) {
                         SharedEditScreen(editing.id, editing.protocolPrefix, editing.jsonData, editing.remark,
                             editor, onBack = {}, onSave = { submitted = it })
                     } else if (shareVisible) {
-                        AndroidPlatformRootHooks(settings, apps, vm).ShareNode(source) { shareVisible = false }
+                        AsyncShareQrDialog(
+                            contents = shareLink,
+                            title = source.remark,
+                            showStorageHint = source.isManagedXDrive,
+                            copyLabel = context.getString(R.string.clipboard_export),
+                            onCopy = {
+                                configComponent.onExportShareLink(source.id, shareLink) {
+                                    shareVisible = false
+                                }
+                            },
+                            onDismiss = { shareVisible = false },
+                        )
                     }
                 }
             }
-            compose.waitUntil(10_000) { vm.qrBitmap.value != null }
-            val bitmap = requireNotNull(vm.qrBitmap.value)
+            compose.waitUntil(10_000) {
+                compose.onAllNodesWithContentDescription("Tap to enlarge QR code").fetchSemanticsNodes().isNotEmpty()
+            }
+            val bitmap = requireNotNull(encodeQrImageBitmap(shareLink)).asAndroidBitmap()
             val qrText = requireNotNull(ZxingCppQrScanner.decodeBitmap(bitmap))
-            assertEquals(source.configurationShareLink(), qrText)
+            assertEquals(shareLink, qrText)
             assertFalse(qrText.contains("private"))
             compose.onNodeWithText(context.getString(R.string.clipboard_export)).performClick()
             compose.waitUntil(10_000) { !shareVisible }
@@ -79,7 +99,8 @@ class XDriveBasicShareInteractionTest {
                 assertEquals(qrText, clipboard.primaryClip?.getItemAt(0)?.text?.toString())
             }
             val imported = runBlocking {
-                koin.get<ConfigLinkImporter>().addLink(qrText)
+                val result = koin.get<ConfigLinkImporter>().importSingleLink(qrText)
+                assertTrue(result is SingleLinkImportResult.Imported)
                 repository.allNodes.first().single { it.remark == remark && it.id != source.id }
             }
             assertTrue(imported.requiresXDriveSetup)
@@ -110,6 +131,7 @@ class XDriveBasicShareInteractionTest {
                 assertEquals("9000", reopened.port)
             }
         } finally {
+            compose.runOnUiThread { lifecycle.destroy() }
             runBlocking { repository.allNodes.first().filter { it.remark == remark }.forEach { repository.deleteLink(it) } }
         }
     }

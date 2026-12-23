@@ -7,7 +7,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.android.xrayfa.model.Node
@@ -32,8 +31,6 @@ import com.arkivanov.decompose.DefaultComponentContext
 import com.arkivanov.essenty.lifecycle.LifecycleRegistry
 import com.arkivanov.essenty.lifecycle.destroy
 import com.arkivanov.essenty.lifecycle.resume
-import com.android.xrayfa.ui.AndroidPlatformRootHooks
-import com.android.xrayfa.viewmodel.*
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -220,27 +217,44 @@ class XDriveSharingInteractionTest {
             repository.allNodes.first().single { it.remark == remark }
         }
         var visible by mutableStateOf(true)
+        val lifecycle = LifecycleRegistry()
+        lateinit var configComponent: com.android.xrayfa.shared.navigation.ConfigComponent
+        compose.runOnUiThread {
+            lifecycle.resume()
+            configComponent = defaultConfigComponentFactory()(
+                DefaultComponentContext(lifecycle),
+            )
+        }
         try {
-            lateinit var vm: XrayViewmodel
-            compose.runOnUiThread {
-                vm = ViewModelProvider(compose.activity, koin.get<XrayViewmodelFactory>())[XrayViewmodel::class.java]
-            }
             compose.setContent {
-                val settings = ViewModelProvider(compose.activity, koin.get<SettingsViewmodelFactory>())[SettingsViewmodel::class.java]
-                val apps = ViewModelProvider(compose.activity, koin.get<AppsViewmodelFactory>())[AppsViewmodel::class.java]
                 MaterialTheme {
-                    if (visible) AndroidPlatformRootHooks(settings, apps, vm).ShareNode(node) { visible = false }
+                    if (visible) {
+                        com.android.xrayfa.shared.ui.qr.AsyncShareQrDialog(
+                            contents = url,
+                            title = remark,
+                            showStorageHint = false,
+                            copyLabel = context.getString(R.string.clipboard_export),
+                            onCopy = {
+                                configComponent.onExportShareLink(node.id, url) {
+                                    visible = false
+                                }
+                            },
+                            onDismiss = { visible = false },
+                        )
+                    }
                 }
             }
-            compose.waitUntil(10_000) { vm.qrBitmap.value != null }
+            compose.waitUntil(10_000) {
+                compose.onAllNodesWithContentDescription("Tap to enlarge QR code").fetchSemanticsNodes().isNotEmpty()
+            }
             compose.onNodeWithText(context.getString(R.string.clipboard_export)).performClick()
             compose.waitUntil(10_000) { !visible }
             compose.runOnIdle {
                 val clipboard = compose.activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 assertEquals(url, clipboard.primaryClip?.getItemAt(0)?.text?.toString())
-                assertNull(vm.qrBitmap.value)
             }
         } finally {
+            compose.runOnUiThread { lifecycle.destroy() }
             runBlocking { repository.deleteLink(node) }
         }
     }

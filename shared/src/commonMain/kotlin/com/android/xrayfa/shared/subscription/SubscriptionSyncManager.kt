@@ -144,7 +144,7 @@ class SubscriptionSyncManager(
     private suspend fun saveSubscriptionLocked(subscription: Subscription): SaveSubscriptionResult {
         return try {
             val trimmedMark = subscription.mark.trim()
-            val trimmedUrl = subscription.url.trim()
+            val trimmedUrl = SubscriptionShareCodec.stripFragment(subscription.url)
             val latestSubscriptions = subscriptionRepository.allSubscriptions.first()
             val duplicate = trimmedMark.isNotEmpty() && latestSubscriptions.any { existing ->
                 existing.id != subscription.id && existing.mark.trim() == trimmedMark
@@ -168,8 +168,8 @@ class SubscriptionSyncManager(
             } else {
                 val existing = latestSubscriptions.firstOrNull { it.id == subscription.id }
                     ?: return SaveSubscriptionResult.Failed
-                val urlChanged = existing.url.trim() != trimmedUrl
-                if (urlChanged) {
+                val baseUrlChanged = SubscriptionShareCodec.stripFragment(existing.url) != trimmedUrl
+                if (baseUrlChanged) {
                     cancelAndJoinRefresh(subscription.id)
                 }
                 // Merge onto the latest row so background-fetched metadata is never clobbered.
@@ -179,12 +179,12 @@ class SubscriptionSyncManager(
                     preNodeId = subscription.preNodeId,
                     nextNodeId = subscription.nextNodeId,
                 )
-                val toSave = if (urlChanged) merged.clearMeta() else merged
-                if (urlChanged) {
+                val toSave = if (baseUrlChanged) merged.clearMeta() else merged
+                if (baseUrlChanged) {
                     nodeRepository.deleteLinkBySubscriptionId(subscription.id)
                 }
                 subscriptionRepository.updateSubscription(toSave)
-                if (urlChanged) {
+                if (baseUrlChanged) {
                     clearSubscriptionState(subscription.id)
                     startRefreshIfIdle(toSave)
                 }

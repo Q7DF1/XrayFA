@@ -78,8 +78,6 @@ data class SettingsUiLabels(
     val socksLengthExceeded: String = "Credential exceeds 255 bytes",
     val socksInvalidChars: String = "Invalid characters in credential",
     val scanQrLabel: String = "Scan QR code",
-    val qrScannerTitle: String = "Scan QR code",
-    val qrPermissionRequired: String = "Camera permission is required to scan QR codes",
     val aboutSectionTitle: String = "About",
     val appVersionTitle: String = "App version",
     val hwidTitle: String = "HWID",

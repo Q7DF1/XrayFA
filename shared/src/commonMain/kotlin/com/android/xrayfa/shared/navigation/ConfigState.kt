@@ -8,6 +8,12 @@ data class ConfigFilterOption(
     val label: String,
 )
 
+enum class LinkImportErrorKind {
+    MismatchedSubscription,
+    UnsupportedScheme,
+    InvalidLink,
+}
+
 /** Config tab presentation state owned by [ConfigComponent]. */
 data class ConfigState(
     val nodes: List<Node> = emptyList(),
@@ -22,6 +28,6 @@ data class ConfigState(
     val searchQuery: String = "",
     val pendingDeleteAll: Boolean = false,
     val configError: String? = null,
-    val linkImportError: String? = null,
+    val linkImportErrorKind: LinkImportErrorKind? = null,
     val allowInsecureStrippedCount: Int = 0,
 )

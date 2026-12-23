@@ -278,8 +278,7 @@ dependencies {
     implementation(libs.androidx.material3)
     implementation(libs.androidx.material.icons.extended)
     implementation(libs.androidx.compose.adaptive)
-    // QR encode (Project Nayuki ~25KB MIT, ISO/IEC 18004) & native QR decode (ZXing-C++)
-    implementation(libs.nayuki.qrcodegen)
+    // Native QR decode (ZXing-C++); QR encode lives in :shared androidMain
     implementation(libs.zxing.cpp.android)
     // CameraX Essential
     implementation(libs.androidx.camera.core)

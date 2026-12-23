@@ -374,6 +374,14 @@
     <string name="share_qr_expand">탭하여 QR 코드 확대</string>
     <string name="share_qr_preview">공유 QR 코드</string>
     <string name="share_qr_close">QR 코드 미리보기 닫기</string>
+    <string name="qr_generate_unavailable">이 링크의 QR 코드를 생성할 수 없습니다. 아래 내보내기 버튼으로 복사하세요.</string>
+    <string name="scan_subscription_qr_title">구독 QR 코드 스캔</string>
+    <string name="scan_node_qr_title">노드 QR 코드 스캔</string>
+    <string name="scan_error_mismatched_node_link">이 QR 코드는 프록시 노드 링크입니다. 구성 탭에서 스캔하세요.</string>
+    <string name="scan_error_invalid_subscription_link">이 QR 코드에는 유효한 HTTP 또는 HTTPS 구독 URL이 포함되어 있지 않습니다.</string>
+    <string name="scan_error_mismatched_subscription_link">이 QR 코드는 구독 URL로 보입니다. 구독 화면에서 스캔하세요.</string>
+    <string name="scan_error_unsupported_node_link">이 QR 코드에는 지원되는 프록시 노드 링크가 포함되어 있지 않습니다.</string>
+    <string name="scan_error_invalid_node_link">이 프록시 노드 링크를 구문 분석하지 못했습니다.</string>
     <string name="subscription_traffic_unlimited">무제한</string>
     <string name="subscription_used_prefix">사용</string>
     <string name="subscription_expire_prefix">만료</string>

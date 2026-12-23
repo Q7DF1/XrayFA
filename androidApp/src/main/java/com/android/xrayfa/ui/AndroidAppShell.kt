@@ -10,6 +10,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import com.android.xrayfa.shared.navigation.QrScanTarget
 import com.android.xrayfa.shared.navigation.RootComponent
 import com.android.xrayfa.shared.navigation.RootStackConfig
 import com.android.xrayfa.shared.navigation.createRootComponent
@@ -99,7 +100,7 @@ fun AndroidAppShell(
         rootActionCoordinator.collectActions { action ->
             when (action) {
                 AndroidRootAction.OpenQrScan -> {
-                    resolvedRoot.openQrScanner()
+                    resolvedRoot.openQrScanner(QrScanTarget.Node)
                     rootActionCoordinator.consume()
                 }
                 is AndroidRootAction.OpenScreen -> {

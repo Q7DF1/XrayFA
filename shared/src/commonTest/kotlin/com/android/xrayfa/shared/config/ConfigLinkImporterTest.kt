@@ -51,7 +51,7 @@ class ConfigLinkImporterTest {
     }
 
     @Test
-    fun addLink_stripsLegacyAllowInsecureAndPersistsCleanUrl() = runBlocking {
+    fun importSingleLink_stripsLegacyAllowInsecureAndPersistsCleanUrl() = runBlocking {
         val repo = InMemoryNodeRepository()
         val importer = ConfigLinkImporter(
             nodeRepository = repo,
@@ -60,11 +60,11 @@ class ConfigLinkImporterTest {
             logger = noopLogger,
         )
 
-        val stripped = importer.addLink(
-            "  trojan://pw@hk.example.com:443?security=tls&AllowInsecure=1&sni=hk.example.com#HK  ",
+        val result = importer.importSingleLink(
+            "  \uFEFFtrojan://pw@hk.example.com:443?security=tls&AllowInsecure=1&sni=hk.example.com#HK  ",
         )
 
-        assertTrue(stripped)
+        assertEquals(SingleLinkImportResult.Imported(strippedAllowInsecure = true), result)
         val saved = repo.nodes.value.single()
         assertFalse(saved.url.contains("AllowInsecure", ignoreCase = true))
         assertTrue(saved.url.contains("sni=hk.example.com"))
@@ -88,9 +88,90 @@ class ConfigLinkImporterTest {
         val result = importer.importFromClipboard()
 
         assertEquals(1, result.strippedAllowInsecureCount)
-        assertNotNull(result.error)
+        assertTrue(result.parseFailed)
         assertEquals(2, repo.nodes.value.size)
         assertTrue(repo.nodes.value.none { it.url.contains("allowInsecure", ignoreCase = true) })
+    }
+
+    @Test
+    fun importSingleLink_classifiesSubscriptionsUnsupportedSchemesAndHttpProxies() = runBlocking {
+        val repo = InMemoryNodeRepository()
+        val logs = mutableListOf<String>()
+        val recordingLogger = object : Logger {
+            override fun i(tag: String, message: String) { logs += message }
+            override fun e(tag: String, message: String, throwable: Throwable?) { logs += message }
+        }
+        val importer = ConfigLinkImporter(
+            nodeRepository = repo,
+            parserFactory = testParserFactory(),
+            clipboardReader = object : ClipboardReader { override fun readText() = "" },
+            logger = recordingLogger,
+        )
+
+        assertEquals(
+            SingleLinkImportResult.MismatchedSubscription,
+            importer.importSingleLink("https://sub.example.com/api?token=topsecret#Sub"),
+        )
+        assertEquals(
+            SingleLinkImportResult.MismatchedSubscription,
+            importer.importSingleLink("http://sub.example.com/api/sub?token=topsecret"),
+        )
+        assertEquals(
+            SingleLinkImportResult.UnsupportedScheme,
+            importer.importSingleLink("raw-bearer-secret-without-scheme"),
+        )
+        assertEquals(
+            SingleLinkImportResult.UnsupportedScheme,
+            importer.importSingleLink("https://"),
+        )
+        assertEquals(
+            SingleLinkImportResult.UnsupportedScheme,
+            importer.importSingleLink("https://bad host/sub"),
+        )
+        assertEquals(
+            SingleLinkImportResult.ParseFailed,
+            importer.importSingleLink("http://bad host/api/sub"),
+        )
+        assertEquals(
+            SingleLinkImportResult.UnsupportedScheme,
+            importer.importSingleLink("customscheme://secret-token-value"),
+        )
+        assertTrue(logs.none { "topsecret" in it || "raw-bearer-secret" in it || "secret-token-value" in it })
+        assertTrue(repo.nodes.value.isEmpty())
+
+        assertEquals(
+            SingleLinkImportResult.Imported(strippedAllowInsecure = false),
+            importer.importSingleLink("HTTP://user:pass@127.0.0.1:8080#LocalProxy"),
+        )
+        assertEquals(
+            SingleLinkImportResult.Imported(strippedAllowInsecure = false),
+            importer.importSingleLink("SOCKS5://127.0.0.1:1080#LocalSocks"),
+        )
+        assertEquals(2, repo.nodes.value.size)
+        assertEquals("http", repo.nodes.value[0].protocolPrefix)
+        assertEquals("socks", repo.nodes.value[1].protocolPrefix)
+    }
+
+    @Test
+    fun importFromClipboard_skipsProseAndHttpSubscriptionUrlsWithoutCreatingBrokenNodes() = runBlocking {
+        val repo = InMemoryNodeRepository()
+        val clipboard = listOf(
+            "Check out https://sub.example.com/sub?token=abc",
+            "Also http://sub.example.com/api/sub?token=def",
+            "vless://00000000-0000-0000-0000-000000000001@jp.example.com:443?security=tls&encryption=none#JP",
+        ).joinToString("\n")
+        val importer = ConfigLinkImporter(
+            nodeRepository = repo,
+            parserFactory = testParserFactory(),
+            clipboardReader = object : ClipboardReader { override fun readText() = clipboard },
+            logger = noopLogger,
+        )
+
+        val result = importer.importFromClipboard()
+
+        assertFalse(result.parseFailed)
+        assertEquals(1, repo.nodes.value.size)
+        assertEquals("vless", repo.nodes.value.single().protocolPrefix)
     }
 
     @Test

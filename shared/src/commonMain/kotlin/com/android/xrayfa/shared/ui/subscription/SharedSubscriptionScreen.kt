@@ -21,14 +21,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.QrCode
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.outlined.Campaign
-import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.SupportAgent
 import androidx.compose.material.icons.outlined.Title
 import androidx.compose.foundation.text.KeyboardOptions
@@ -62,9 +62,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -76,7 +79,9 @@ import com.android.xrayfa.model.Node
 import com.android.xrayfa.model.isJsonConfig
 import com.android.xrayfa.model.Subscription
 import com.android.xrayfa.shared.navigation.SubscriptionComponent
+import com.android.xrayfa.shared.navigation.SubscriptionScanError
 import com.android.xrayfa.shared.ui.chrome.SharedListScaffold
+import com.android.xrayfa.shared.ui.qr.AsyncShareQrDialog
 import com.android.xrayfa.shared.ui.widgets.SharedModalBottomSheet
 import com.android.xrayfa.shared.ui.widgets.SharedOptionPickerField
 import com.android.xrayfa.shared.platform.ClipboardWriter
@@ -84,9 +89,12 @@ import com.android.xrayfa.shared.platform.currentEpochSeconds
 import com.android.xrayfa.shared.resources.Res
 import com.android.xrayfa.shared.resources.*
 import com.android.xrayfa.shared.subscription.SubscriptionErrorKind
+import com.android.xrayfa.shared.subscription.SubscriptionShareCodec
+import com.android.xrayfa.shared.subscription.SubscriptionShareParseResult
 import com.android.xrayfa.shared.subscription.formatEpochDate
 import com.android.xrayfa.shared.subscription.formatTrafficBytes
 import com.android.xrayfa.shared.subscription.isSafeHttpUrl
+import com.android.xrayfa.shared.subscription.sanitizeNoticeLabel
 import com.android.xrayfa.shared.subscription.validateSubscriptionUrl
 import com.arkivanov.decompose.extensions.compose.subscribeAsState
 import org.jetbrains.compose.resources.stringResource
@@ -124,6 +132,15 @@ fun SharedSubscriptionScreen(
     val uriHandler = LocalUriHandler.current
     var copiedMessage by remember { mutableStateOf<String?>(null) }
     var announcementDialog by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var shareSubscriptionId by remember { mutableStateOf<Int?>(null) }
+    val shareSubscription = remember(shareSubscriptionId, state.subscriptions) {
+        shareSubscriptionId?.let { id -> state.subscriptions.firstOrNull { it.id == id } }
+    }
+    LaunchedEffect(shareSubscriptionId, shareSubscription) {
+        if (shareSubscriptionId != null && shareSubscription == null) {
+            shareSubscriptionId = null
+        }
+    }
 
     ProvideFloatingNavBackdrop {
         SharedListScaffold(
@@ -141,7 +158,7 @@ fun SharedSubscriptionScreen(
             actions = {
                 if (onScanQr != null) {
                     IconButton(onClick = onScanQr) {
-                        Icon(Icons.Filled.QrCode, contentDescription = labels.scanQr)
+                        Icon(Icons.Default.QrCodeScanner, contentDescription = labels.scanQr)
                     }
                 }
             },
@@ -201,8 +218,7 @@ fun SharedSubscriptionScreen(
                                         onEdit = { component.openEditSheet(item.id) },
                                         onDelete = { component.showDeleteDialog(item) },
                                         onShareUrl = {
-                                            clipboardWriter.writeText(item.url)
-                                            copiedMessage = labels.subscriptionUrlCopied
+                                            shareSubscriptionId = item.id
                                         },
                                         onOpenUrl = { targetUrl ->
                                             if (isSafeHttpUrl(targetUrl)) {
@@ -254,6 +270,7 @@ fun SharedSubscriptionScreen(
         }
         SharedSubscriptionEditSheet(
             subscription = sheetSubscription,
+            openedFromScan = state.sheetOpenedFromScan,
             errorMessage = sheetErrorMessage,
             saving = state.savingSheet,
             nodes = state.allNodes,
@@ -264,6 +281,45 @@ fun SharedSubscriptionScreen(
                 component.addOrUpdateSubscription(updated)
             },
         )
+    }
+
+    shareSubscription?.let { subscription ->
+        val shareLink = remember(subscription.url, subscription.mark) {
+            SubscriptionShareCodec.format(subscription.url, subscription.mark)
+        }
+        val dialogTitle = remember(subscription.mark, subscription.url) {
+            subscription.mark.trim()
+                .ifEmpty { sanitizeNoticeLabel(subscription) }
+                .ifBlank { null }
+        }
+        AsyncShareQrDialog(
+            contents = shareLink,
+            title = dialogTitle,
+            showStorageHint = false,
+            copyLabel = labels.clipboardExport,
+            onCopy = {
+                clipboardWriter.writeText(shareLink, sensitive = true)
+                shareSubscriptionId = null
+                copiedMessage = labels.subscriptionUrlCopied
+            },
+            onDismiss = { shareSubscriptionId = null },
+        )
+    }
+
+    state.scanError?.let { scanError ->
+        val message = when (scanError) {
+            SubscriptionScanError.MismatchedNodeLink -> labels.scanErrorMismatchedNodeLink
+            SubscriptionScanError.InvalidLink -> labels.scanErrorInvalidLink
+        }
+        SharedDialog(
+            onDismissRequest = component::dismissScanError,
+            confirmAction = SharedDialogAction(
+                label = labels.close,
+                onClick = component::dismissScanError,
+            ),
+        ) {
+            Text(message)
+        }
     }
 
     announcementDialog?.let { (dialogTitle, dialogBody) ->
@@ -397,7 +453,7 @@ private fun SharedSubscriptionCard(
                     Row {
                         IconButton(onClick = onShareUrl) {
                             Icon(
-                                Icons.Outlined.ContentCopy,
+                                Icons.Outlined.Share,
                                 contentDescription = labels.shareSubscriptionUrl,
                                 modifier = Modifier.size(20.dp),
                             )
@@ -632,6 +688,7 @@ private fun SubscriptionLinkChip(
 @Composable
 private fun SharedSubscriptionEditSheet(
     subscription: Subscription,
+    openedFromScan: Boolean,
     errorMessage: String?,
     saving: Boolean,
     nodes: List<Node>,
@@ -644,12 +701,14 @@ private fun SharedSubscriptionEditSheet(
     var url by remember(subscription) { mutableStateOf(subscription.url) }
     var preNodeId by remember(subscription) { mutableStateOf(subscription.preNodeId) }
     var nextNodeId by remember(subscription) { mutableStateOf(subscription.nextNodeId) }
-    var nameTouched by remember(subscription) { mutableStateOf(false) }
+    var nameTouched by remember(subscription, openedFromScan) { mutableStateOf(openedFromScan) }
     var urlTouched by remember(subscription) { mutableStateOf(false) }
+    val nameFocusRequester = remember { FocusRequester() }
     val resolvedMark = nickName.trim()
     val nameMissing = resolvedMark.isBlank()
     val duplicateName = resolvedMark.isNotBlank() && resolvedMark in existingMarks
-    val validUrl = validateSubscriptionUrl(url.trim())
+    val normalizedUrl = SubscriptionShareCodec.stripFragment(url)
+    val validUrl = validateSubscriptionUrl(normalizedUrl)
     val canConfirm = !saving && !nameMissing && !duplicateName && validUrl
 
     SharedModalBottomSheet(
@@ -663,7 +722,7 @@ private fun SharedSubscriptionEditSheet(
                         onConfirm(
                             subscription.copy(
                                 mark = resolvedMark,
-                                url = url.trim(),
+                                url = normalizedUrl,
                                 preNodeId = preNodeId,
                                 nextNodeId = nextNodeId,
                             ),
@@ -676,6 +735,12 @@ private fun SharedSubscriptionEditSheet(
             ) { Text(labels.confirm) }
         },
     ) {
+        LaunchedEffect(subscription, openedFromScan) {
+            if (openedFromScan && subscription.mark.isBlank()) {
+                withFrameNanos { }
+                runCatching { nameFocusRequester.requestFocus() }
+            }
+        }
         errorMessage?.let {
             Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.fillMaxWidth())
         }
@@ -685,17 +750,39 @@ private fun SharedSubscriptionEditSheet(
             label = { Text(labels.nickName) },
             leadingIcon = { Icon(Icons.Outlined.Title, contentDescription = null) },
             singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-            isError = nameTouched && (nameMissing || duplicateName),
-            supportingText = if (nameTouched && duplicateName) {
-                { Text(labels.duplicateMarkError) }
-            } else null,
+            modifier = Modifier.fillMaxWidth().focusRequester(nameFocusRequester),
+            isError = duplicateName || (nameTouched && nameMissing),
+            supportingText = when {
+                duplicateName -> {
+                    { Text(labels.duplicateMarkError) }
+                }
+                nameTouched && nameMissing -> {
+                    { Text(labels.cannotBeEmpty) }
+                }
+                else -> null
+            },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
             shape = RoundedCornerShape(16.dp),
         )
         OutlinedTextField(
             value = url,
-            onValueChange = { url = it; urlTouched = true },
+            onValueChange = { input ->
+                urlTouched = true
+                val prefix = url.commonPrefixWith(input).length
+                val suffix = url.drop(prefix).commonSuffixWith(input.drop(prefix)).length
+                val insertedLen = input.length - prefix - suffix
+                if (insertedLen > 1 && '#' in input) {
+                    val parsed = SubscriptionShareCodec.parse(input) as? SubscriptionShareParseResult.Parsed
+                    if (parsed != null) {
+                        url = parsed.url
+                        if (nickName.isBlank() && parsed.mark.isNotEmpty()) {
+                            nickName = parsed.mark
+                        }
+                        return@OutlinedTextField
+                    }
+                }
+                url = input
+            },
             label = { Text(labels.subscriptionUrl) },
             placeholder = { Text("https://") },
             leadingIcon = { Icon(Icons.Outlined.Link, contentDescription = null) },

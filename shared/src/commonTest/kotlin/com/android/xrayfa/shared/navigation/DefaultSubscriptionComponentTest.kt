@@ -305,6 +305,107 @@ class DefaultSubscriptionComponentTest {
         backgroundScope.cancel()
     }
 
+    @Test
+    fun onQrScanResult_opensPreFilledSheetWithZeroIdAndSurfacesTypedScanErrors() = runBlocking {
+        val repo = FakeAsyncSubscriptionRepository()
+        val nodes = RecordingNodeRepository()
+        val logs = mutableListOf<String>()
+        val recordingLogger = object : Logger {
+            override fun i(tag: String, message: String) { logs += message }
+            override fun e(tag: String, message: String, throwable: Throwable?) { logs += message }
+        }
+        val backgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val syncManager = SubscriptionSyncManager(repo, nodes, recordingLogger, backgroundScope)
+        val lifecycle = LifecycleRegistry().apply { resume() }
+        val component = DefaultSubscriptionComponent(
+            componentContext = DefaultComponentContext(lifecycle),
+            subscriptionRepository = repo,
+            nodeRepository = nodes,
+            subscriptionSyncManager = syncManager,
+            logger = recordingLogger,
+            mainContext = Dispatchers.Unconfined,
+        )
+
+        component.onQrScanResult("https://sub.example.com/api?token=abc#My%20Airport")
+        val draft = component.state.value.sheetSubscription
+        assertNotNull(draft)
+        assertEquals(0, draft.id)
+        assertEquals("https://sub.example.com/api?token=abc", draft.url)
+        assertEquals("My Airport", draft.mark)
+        assertTrue(component.state.value.sheetOpenedFromScan)
+        assertNull(component.state.value.scanError)
+
+        // Blank fragment leaves title empty with sheetOpenedFromScan=true for required-title prompt.
+        component.onQrScanResult("https://sub.example.com/no-title")
+        val blankDraft = component.state.value.sheetSubscription
+        assertNotNull(blankDraft)
+        assertEquals(0, blankDraft.id)
+        assertEquals("", blankDraft.mark)
+        assertEquals("https://sub.example.com/no-title", blankDraft.url)
+        assertTrue(component.state.value.sheetOpenedFromScan)
+
+        // Confirming inserts new row cleanly and clears sheetOpenedFromScan.
+        component.addOrUpdateSubscription(draft)
+        waitUntil { component.state.value.sheetSubscription == null }
+        assertFalse(component.state.value.sheetOpenedFromScan)
+        assertEquals("https://sub.example.com/api?token=abc", repo.subscriptions.value.single().url)
+
+        // Mismatched node link & invalid link surface typed errors without leaking payload in logs.
+        component.onQrScanResult("vless://secret-uuid-1234@example.com:443#Node")
+        assertEquals(SubscriptionScanError.MismatchedNodeLink, component.state.value.scanError)
+        assertNull(component.state.value.sheetSubscription)
+        component.dismissScanError()
+        assertNull(component.state.value.scanError)
+
+        component.onQrScanResult("plain-secret-invalid-text")
+        assertEquals(SubscriptionScanError.InvalidLink, component.state.value.scanError)
+        component.dismissScanError()
+        assertNull(component.state.value.scanError)
+
+        assertTrue(logs.any { "detectedFormat=node_link" in it })
+        assertTrue(logs.any { "detectedFormat=invalid" in it })
+        assertTrue(logs.none { "secret-uuid-1234" in it || "plain-secret-invalid-text" in it })
+
+        backgroundScope.cancel()
+    }
+
+    @Test
+    fun editMarkOnlyOnLegacyFragmentRow_stripsFragmentWithoutWipingNodesOrMetadata() = runBlocking {
+        val repo = FakeAsyncSubscriptionRepository()
+        val nodes = RecordingNodeRepository()
+        val backgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val syncManager = SubscriptionSyncManager(repo, nodes, noopLogger, backgroundScope)
+        val lifecycle = LifecycleRegistry().apply { resume() }
+        val component = createComponent(lifecycle, repo, nodes, syncManager)
+
+        val legacyId = repo.addSubscription(
+            Subscription(
+                id = 0,
+                mark = "Legacy",
+                url = "https://example.com/good#OldTag",
+                totalBytes = 5000L,
+                announce = "Keep me",
+            ),
+        ).toInt()
+
+        component.openEditSheet(legacyId)
+        waitUntil { component.state.value.sheetSubscription?.id == legacyId }
+        val sheet = component.state.value.sheetSubscription!!
+
+        component.addOrUpdateSubscription(sheet.copy(mark = "RenamedLegacy"))
+        waitUntil { component.state.value.sheetSubscription == null }
+
+        val saved = repo.subscriptions.value.single()
+        assertEquals("RenamedLegacy", saved.mark)
+        assertEquals("https://example.com/good", saved.url)
+        assertEquals(5000L, saved.totalBytes)
+        assertEquals("Keep me", saved.announce)
+        assertTrue(nodes.deletedSubscriptionIds.isEmpty())
+        assertTrue(repo.fetchCalls.isEmpty())
+
+        backgroundScope.cancel()
+    }
+
     private fun createComponent(
         lifecycle: LifecycleRegistry,
         repo: SubscriptionRepository,

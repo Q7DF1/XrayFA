@@ -1,9 +1,7 @@
 package com.android.xrayfa.viewmodel
 
-import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.graphics.Bitmap
 import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.ViewModel
@@ -15,8 +13,6 @@ import com.android.xrayfa.core.AndroidLogcatController
 import com.android.xrayfa.core.LogCaptureEvent
 import com.android.xrayfa.dto.ParseLinkInput
 import com.android.xrayfa.model.Node
-import com.android.xrayfa.model.configurationShareLink
-import com.android.xrayfa.model.canShareConfiguration
 import com.android.xrayfa.model.protocol.protocolsPrefix
 import com.android.xrayfa.parser.ParserFactory
 import com.android.xrayfa.common.core.XrayCore
@@ -25,8 +21,6 @@ import com.android.xrayfa.parser.SubscriptionParser
 import com.android.xrayfa.repository.NodeRepository
 import com.android.xrayfa.vpn.VpnController
 import com.android.xrayfa.vpn.isConnected
-import com.android.xrayfa.utils.BarcodeUtils
-import com.android.xrayfa.utils.ShareQrMatrixEncoder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -170,9 +164,6 @@ class XrayViewmodel(
     private val _isServiceRunning = MutableStateFlow(vpnController.state.value.isConnected)
     val isServiceRunning: StateFlow<Boolean> = _isServiceRunning.asStateFlow()
 
-    private val _qrcodeBitmap = MutableStateFlow<Bitmap?>(null)
-    val qrBitmap: StateFlow<Bitmap?> = _qrcodeBitmap.asStateFlow()
-
     private val _deleteDialog = MutableStateFlow(false)
     val deleteDialog: StateFlow<Boolean> = _deleteDialog.asStateFlow()
 
@@ -208,11 +199,6 @@ class XrayViewmodel(
     val isExportingLog: StateFlow<Boolean> = _isExportingLog.asStateFlow()
 
     private var pendingSavePayload: String? = null
-
-    private var shareUrl = ""
-    private var shareNodeId: Int? = null
-    private var shareJob: Job? = null
-
 
     init {
 
@@ -366,46 +352,6 @@ class XrayViewmodel(
         }
     }
 
-
-
-
-    //barcode
-    fun generateQRCode(id: Int) {
-        dismissDialog()
-        shareNodeId = id
-        shareJob = viewModelScope.launch {
-            val node = repository.loadLinksById(id).first() ?: return@launch
-            if (!node.canShareConfiguration || shareNodeId != id) return@launch
-            shareUrl = node.configurationShareLink() ?: return@launch
-            val bitmap = withContext(Dispatchers.Default) {
-                runCatching {
-                    BarcodeUtils.createBitmap(ShareQrMatrixEncoder.encode(shareUrl))
-                }.getOrNull()
-            }
-            _qrcodeBitmap.value = bitmap
-        }
-    }
-    //export clipboard
-    fun exportConfigToClipboard(context: Context, onDone: () -> Unit = {}) {
-        val id = shareNodeId ?: return
-        val url = shareUrl.takeIf(String::isNotEmpty) ?: return
-        viewModelScope.launch {
-            // Recheck persistence at export time; a previously opened dialog is not authorization
-            // to export a record that was deleted, changed, or replaced with a JSON profile.
-            val node = repository.loadLinksById(id).first()
-            if (shareNodeId != id || shareUrl != url) return@launch
-            if (node == null || !node.canShareConfiguration || node.configurationShareLink() != url) {
-                dismissDialog()
-                onDone()
-                return@launch
-            }
-            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            clipboard.setPrimaryClip(ClipData.newPlainText("label", url))
-            dismissDialog()
-            onDone()
-        }
-    }
-
     //delete dialog
     fun showDeleteDialog(id: Int = DELETE_ALL) {
         _deleteDialog.value = true
@@ -429,14 +375,6 @@ class XrayViewmodel(
     fun deleteNodeFromDialog() {
         deleteNode(id = deleteLinkId)
         hideDeleteDialog()
-    }
-
-    fun dismissDialog() {
-        shareJob?.cancel()
-        shareJob = null
-        shareNodeId = null
-        shareUrl = ""
-        _qrcodeBitmap.value = null
     }
 
     fun measureDelay(context: Context) {

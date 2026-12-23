@@ -40,6 +40,8 @@ fun rememberAndroidConfigComponent(filterLabels: ConfigFilterLabels): ConfigComp
             settingsRepository = koin.get(),
             xrayCore = koin.get(),
             parserFactory = koin.get(),
+            clipboardWriter = koin.get(),
+            logger = koin.get(),
         )
     }
 }

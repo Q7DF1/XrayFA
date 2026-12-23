@@ -13,25 +13,7 @@ import android.util.Log
 object BarcodeUtils {
     const val TAG = "BarcodeUtils"
 
-    const val BG_COLOR: Int = 0xFFFFFFFF.toInt()
-    const val FG_COLOR: Int = 0xFF000000.toInt()
-
     private const val GALLERY_MAX_PIXELS = 4_000_000L
-
-    internal fun createBitmap(matrix: QrBitMatrix): Bitmap {
-        val width = matrix.width
-        val height = matrix.height
-        val pixels = IntArray(width * height)
-        for (y in 0 until height) {
-            val offset = y * width
-            for (x in 0 until width) {
-                pixels[offset + x] = if (matrix[x, y]) FG_COLOR else BG_COLOR
-            }
-        }
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        bitmap.setPixels(pixels, 0, width, 0, 0, width, height)
-        return bitmap
-    }
 
     /**
      * Decodes a QR code from a gallery image URI using native ZXing-C++.
