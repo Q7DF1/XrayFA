@@ -21,12 +21,16 @@ class ParserFactoryTest {
         assertNotNull(factory.getParserOrNull("socks5://example.com:1080"))
         assertNotNull(factory.getParserOrNull("ssr://abc"))
         assertNotNull(factory.getParserOrNull("SSR://abc"))
+        assertNotNull(factory.getParserOrNull("anytls://pass@example.com:443"))
+        assertNotNull(factory.getParserOrNull("ANYTLS://pass@example.com:443"))
+        assertNotNull(factory.getParserOrNull("tuic://uuid:pass@example.com:443"))
+        assertNotNull(factory.getParserOrNull("TUIC://uuid:pass@example.com:443"))
     }
 
     @Test
     fun getParserOrNull_returnsNullForUnsupportedOrMissingScheme() {
-        assertNull(factory.getParserOrNull("tuic://abc"))
-        assertNull(factory.getParserOrNull("anytls://abc"))
+        assertNull(factory.getParserOrNull("juicity://abc"))
+        assertNull(factory.getParserOrNull("snell://abc"))
         assertNull(factory.getParserOrNull("plain-text-without-scheme"))
         assertNull(factory.getParserOrNull("://missing-scheme"))
     }
@@ -34,7 +38,7 @@ class ParserFactoryTest {
     @Test
     fun getParser_throwsForUnsupportedScheme() {
         assertFailsWith<IllegalArgumentException> {
-            factory.getParser("tuic://abc")
+            factory.getParser("juicity://abc")
         }
     }
 

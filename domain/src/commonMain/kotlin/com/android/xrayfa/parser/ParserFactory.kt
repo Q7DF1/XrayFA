@@ -1,7 +1,9 @@
 package com.android.xrayfa.parser
 
+import com.android.xrayfa.model.ANYTLS_PROTOCOL_PREFIX
 import com.android.xrayfa.model.OutboundObject
 import com.android.xrayfa.model.SSR_PROTOCOL_PREFIX
+import com.android.xrayfa.model.TUIC_PROTOCOL_PREFIX
 import com.android.xrayfa.model.protocol.Protocol
 
 /**
@@ -20,6 +22,11 @@ class ParserFactory(
         shadowSocksConfigParser.geoIpProvider,
         shadowSocksConfigParser.configEncoder,
     ),
+    val unsupportedUriConfigParser: UnsupportedUriConfigParser = UnsupportedUriConfigParser(
+        shadowSocksConfigParser.settingsProvider,
+        shadowSocksConfigParser.geoIpProvider,
+        shadowSocksConfigParser.configEncoder,
+    ),
 ) {
 
     fun getParserOrNull(url: String): AbstractConfigParser<*, *>? {
@@ -32,6 +39,7 @@ class ParserFactory(
             Protocol.TROJAN.protocolType -> trojanConfigParser
             Protocol.SHADOWSOCKS.protocolType -> shadowSocksConfigParser
             SSR_PROTOCOL_PREFIX -> ssrConfigParser
+            ANYTLS_PROTOCOL_PREFIX, TUIC_PROTOCOL_PREFIX -> unsupportedUriConfigParser
             Protocol.HYSTERIA2.protocolType, "hy2" -> hysteria2ConfigParser
             Protocol.SOCKS.protocolType -> socksConfigParser
             "socks5" -> socksConfigParser

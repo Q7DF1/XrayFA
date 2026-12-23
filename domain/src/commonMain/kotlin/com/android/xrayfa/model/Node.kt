@@ -24,7 +24,15 @@ data class Node(
 )
 
 const val SSR_PROTOCOL_PREFIX = "ssr"
+const val ANYTLS_PROTOCOL_PREFIX = "anytls"
+const val TUIC_PROTOCOL_PREFIX = "tuic"
 
-/** Protocols parsed only to preserve display metadata (e.g. subscription info nodes) and not runnable by Xray-core. */
+val UNSUPPORTED_PROTOCOL_PREFIXES: Set<String> = setOf(
+    SSR_PROTOCOL_PREFIX,
+    ANYTLS_PROTOCOL_PREFIX,
+    TUIC_PROTOCOL_PREFIX,
+)
+
+/** Protocols parsed only to preserve display metadata (e.g. subscription info or unsupported nodes) and not runnable by Xray-core. */
 val Node.isUnsupportedProtocol: Boolean
-    get() = protocolPrefix.equals(SSR_PROTOCOL_PREFIX, ignoreCase = true)
+    get() = protocolPrefix.lowercase() in UNSUPPORTED_PROTOCOL_PREFIXES
