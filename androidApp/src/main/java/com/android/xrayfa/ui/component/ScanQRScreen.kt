@@ -107,7 +107,12 @@ private val SCANNER_GLASS_SURFACE = Color(0xFF121212)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun QRCodeScannerScreen(onBack: () -> Unit, onResult: (String) -> Unit) {
+fun QRCodeScannerScreen(
+    onBack: () -> Unit,
+    onResult: (String) -> Unit,
+    title: String? = null,
+    permissionRequiredMessage: String? = null,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val currentOnResult by rememberUpdatedState(onResult)
@@ -234,7 +239,7 @@ fun QRCodeScannerScreen(onBack: () -> Unit, onResult: (String) -> Unit) {
                         } else {
                             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 Text(
-                                    text = stringResource(R.string.scan_qr_permission_desc),
+                                    text = permissionRequiredMessage ?: stringResource(R.string.scan_qr_permission_desc),
                                     color = Color.White
                                 )
                             }
@@ -274,7 +279,7 @@ fun QRCodeScannerScreen(onBack: () -> Unit, onResult: (String) -> Unit) {
                 }
 
                 Text(
-                    text = stringResource(R.string.scan_qr_title),
+                    text = title ?: stringResource(R.string.scan_qr_title),
                     color = Color.White,
                     modifier = Modifier
                         .statusBarsPadding()
@@ -316,6 +321,7 @@ private fun CameraPreview(
         val scanner = ZxingCppQrScanner()
         var lastAnalyzeMs = 0L
         var cameraProvider: ProcessCameraProvider? = null
+        var previewUseCase: Preview? = null
         var imageAnalysis: ImageAnalysis? = null
 
         try {
@@ -334,6 +340,7 @@ private fun CameraPreview(
                         surfaceRequest = request
                     }
                 }
+            previewUseCase = preview
 
             val analysisResolutionSelector = ResolutionSelector.Builder()
                 .setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY)
@@ -408,7 +415,12 @@ private fun CameraPreview(
             e.printStackTrace()
         } finally {
             runCatching { imageAnalysis?.clearAnalyzer() }
-            runCatching { cameraProvider?.unbindAll() }
+            runCatching {
+                val boundUseCases = listOfNotNull(previewUseCase, imageAnalysis).toTypedArray()
+                if (boundUseCases.isNotEmpty()) {
+                    cameraProvider?.unbind(*boundUseCases)
+                }
+            }
             analysisExecutor.shutdown()
             surfaceRequest = null
             camera = null

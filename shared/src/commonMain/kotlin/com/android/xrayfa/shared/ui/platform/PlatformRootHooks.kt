@@ -16,7 +16,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import com.android.xrayfa.model.Node
 import com.android.xrayfa.shared.navigation.HomeComponent
 import com.android.xrayfa.shared.navigation.SettingsComponent
 import com.android.xrayfa.shared.resources.*
@@ -87,12 +86,6 @@ interface PlatformRootHooks {
         component: HomeComponent,
         labels: HomeUiLabels,
         modifier: Modifier,
-    )
-
-    @Composable
-    fun ShareNode(
-        node: Node,
-        onDismiss: () -> Unit,
     )
 
     @Composable
@@ -186,14 +179,6 @@ private object DefaultPlatformRootHooks : PlatformRootHooks {
             labels = labels,
             modifier = modifier,
         )
-    }
-
-    @Composable
-    override fun ShareNode(
-        node: Node,
-        onDismiss: () -> Unit,
-    ) {
-        InDevelopmentDialog(onDismiss = onDismiss)
     }
 
     @Composable

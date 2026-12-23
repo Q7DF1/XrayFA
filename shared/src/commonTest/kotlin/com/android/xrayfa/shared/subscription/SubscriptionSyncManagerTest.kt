@@ -150,6 +150,22 @@ class SubscriptionSyncManagerTest {
     }
 
     @Test
+    fun saveSubscription_insertStripsFragmentBeforePersistingAndFetching() = runBlocking {
+        val repo = ScriptedSubscriptionRepository { _, _ -> emptyMeta() }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val manager = SubscriptionSyncManager(repo, EmptyNodes(), noopLogger, scope)
+
+        val result = manager.saveSubscription(
+            Subscription(id = 0, mark = "Airport", url = "https://sub.example.com/api?token=1#My%20Airport"),
+        )
+
+        assertTrue(result is SaveSubscriptionResult.Saved)
+        assertEquals("https://sub.example.com/api?token=1", repo.addedSubscriptions.single().url)
+        assertEquals(listOf(1 to "https://sub.example.com/api?token=1"), repo.fetchCalls)
+        scope.cancel()
+    }
+
+    @Test
     fun cancelledScopeAndInvalidId_doNotLeakRefreshingState() = runBlocking {
         val repo = ScriptedSubscriptionRepository { _, _ -> emptyMeta() }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
@@ -189,10 +205,16 @@ class SubscriptionSyncManagerTest {
         private val onFetch: suspend (url: String, subscriptionId: Int) -> SubscriptionMeta,
     ) : SubscriptionRepository {
         val subscriptions = MutableStateFlow<List<Subscription>>(emptyList())
+        val addedSubscriptions = mutableListOf<Subscription>()
         val fetchCalls = mutableListOf<Pair<Int, String>>()
 
         override val allSubscriptions: Flow<List<Subscription>> = subscriptions
-        override suspend fun addSubscription(subscription: Subscription): Long = 1L
+        override suspend fun addSubscription(subscription: Subscription): Long {
+            val saved = subscription.copy(id = addedSubscriptions.size + 1)
+            addedSubscriptions += saved
+            subscriptions.value = subscriptions.value + saved
+            return saved.id.toLong()
+        }
         override suspend fun deleteSubscription(subscription: Subscription) = Unit
         override suspend fun updateSubscription(subscription: Subscription) = Unit
         override fun getSubscriptionById(id: Int): Flow<Subscription?> =

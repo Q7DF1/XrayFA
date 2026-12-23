@@ -63,7 +63,7 @@ class DefaultRootComponent(
                     RootStackConfig.Settings -> RootComponent.StackChild.Settings
                     RootStackConfig.Subscriptions ->
                         RootComponent.StackChild.Subscriptions(subscriptionComponentFactory(childContext))
-                    RootStackConfig.QrScanner -> RootComponent.StackChild.QrScanner
+                    is RootStackConfig.QrScanner -> RootComponent.StackChild.QrScanner(config.target)
                     RootStackConfig.Apps -> RootComponent.StackChild.Apps
                     RootStackConfig.AppsSearch -> RootComponent.StackChild.AppsSearch
                     RootStackConfig.Logcat -> RootComponent.StackChild.Logcat
@@ -80,6 +80,7 @@ class DefaultRootComponent(
         when {
             a is RootStackConfig.NodeEdit && b is RootStackConfig.NodeEdit -> a.nodeId == b.nodeId
             a is RootStackConfig.NodeEdit || b is RootStackConfig.NodeEdit -> false
+            a is RootStackConfig.QrScanner && b is RootStackConfig.QrScanner -> true
             else -> a == b
         }
 
@@ -134,13 +135,70 @@ class DefaultRootComponent(
         bringOrPush(RootStackConfig.Subscriptions)
         navigation.select(index = RootTab.Config.ordinal)
     }
-    override fun openQrScanner() {
-        val stayOnSubscriptions = isSubscriptionsActive()
-        bringOrPush(RootStackConfig.QrScanner)
-        if (!stayOnSubscriptions) {
-            navigation.select(index = RootTab.Config.ordinal)
+
+    override fun openQrScanner(target: QrScanTarget) {
+        when (target) {
+            QrScanTarget.Node -> {
+                navigation.select(index = RootTab.Config.ordinal)
+                stackNavigation.replaceAll(
+                    RootStackConfig.Idle,
+                    RootStackConfig.QrScanner(QrScanTarget.Node),
+                )
+            }
+            QrScanTarget.Subscription -> {
+                val activeConfig = stack.value.active.configuration
+                val backTopConfig = stack.value.backStack.lastOrNull()?.configuration
+                if (
+                    activeConfig is RootStackConfig.QrScanner &&
+                    activeConfig.target == QrScanTarget.Subscription &&
+                    backTopConfig is RootStackConfig.Subscriptions
+                ) {
+                    // Already scanning in Subscription mode atop Subscriptions.
+                } else if (isSubscriptionsActive()) {
+                    stackNavigation.navigate { current ->
+                        val base =
+                            if (current.firstOrNull() is RootStackConfig.Idle) {
+                                current
+                            } else {
+                                listOf(RootStackConfig.Idle) + current
+                            }
+                        base.filterNot { it is RootStackConfig.QrScanner } +
+                            RootStackConfig.QrScanner(QrScanTarget.Subscription)
+                    }
+                } else {
+                    stackNavigation.replaceAll(
+                        RootStackConfig.Idle,
+                        RootStackConfig.Subscriptions,
+                        RootStackConfig.QrScanner(QrScanTarget.Subscription),
+                    )
+                }
+            }
         }
     }
+
+    override fun onQrScanResult(target: QrScanTarget, rawText: String) {
+        val active = stack.value.active.configuration as? RootStackConfig.QrScanner ?: return
+        if (active.target != target) return
+        navigateBack()
+        when (target) {
+            QrScanTarget.Subscription -> {
+                val subscriptionComponent =
+                    (stack.value.active.instance as? RootComponent.StackChild.Subscriptions)?.component
+                        ?: stack.value.backStack
+                            .lastOrNull { it.instance is RootComponent.StackChild.Subscriptions }
+                            ?.let { (it.instance as? RootComponent.StackChild.Subscriptions)?.component }
+                subscriptionComponent?.onQrScanResult(rawText)
+            }
+            QrScanTarget.Node -> {
+                val configComponent =
+                    pages.value.items.firstNotNullOfOrNull {
+                        (it.instance as? RootComponent.Child.Config)?.component
+                    }
+                configComponent?.onImportFromQr(rawText)
+            }
+        }
+    }
+
     override fun openAppsSearch() = bringOrPush(RootStackConfig.AppsSearch)
     override fun openApps() = pushOnSettingsOrIdle(RootStackConfig.Apps)
     override fun openLogcat() = pushOnSettingsOrIdle(RootStackConfig.Logcat)
@@ -172,7 +230,7 @@ class DefaultRootComponent(
             RootStackConfig.AppsSearch -> openAppsSearch()
             RootStackConfig.ConnectMap -> openConnectMap()
             RootStackConfig.RouteSettings -> openRouteSettings()
-            RootStackConfig.QrScanner -> openQrScanner()
+            is RootStackConfig.QrScanner -> openQrScanner(dest.target)
             RootStackConfig.Logcat -> openLogcat()
             RootStackConfig.Search -> openSearch()
             is RootStackConfig.NodeEdit -> openNodeEdit(dest.nodeId)

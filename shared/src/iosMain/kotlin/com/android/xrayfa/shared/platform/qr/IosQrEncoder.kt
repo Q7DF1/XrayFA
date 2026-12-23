@@ -26,20 +26,24 @@ import platform.CoreImage.CIContext
 import platform.CoreImage.CIFilter
 import platform.CoreImage.createCGImage
 import platform.CoreImage.filterWithName
+import platform.CoreImage.kCIContextUseSoftwareRenderer
 import platform.Foundation.NSData
 import platform.Foundation.dataWithBytes
 import platform.Foundation.setValue
 
-private const val TARGET_QR_SIZE_PX = 1600
 private const val EXTRA_QUIET_ZONE_MODULES = 3
 
+private val qrCiContext: CIContext by lazy {
+    CIContext.contextWithOptions(mapOf(kCIContextUseSoftwareRenderer to true))
+}
+
 /**
- * Host-app QR bitmap for iOS [com.android.xrayfa.shared.ui.platform.IosPlatformRootHooks] ShareNode.
+ * iOS QR bitmap encoder for shared [com.android.xrayfa.shared.ui.qr.AsyncShareQrDialog].
  * Uses native CoreImage `CIQRCodeGenerator` with nearest-neighbor integer scaling and a full
  * four-module white quiet zone (CIQRCodeGenerator includes 1 module; we pad 3 more).
  */
-fun encodeQrImageBitmap(contents: String): ImageBitmap? {
-    if (contents.isEmpty()) return null
+actual fun encodeQrImageBitmap(contents: String, targetSizePx: Int): ImageBitmap? {
+    if (contents.isBlank() || targetSizePx <= 0) return null
     return runCatching {
         val utf8Bytes = contents.encodeToByteArray()
         val messageData = utf8Bytes.usePinned { pinned ->
@@ -55,12 +59,11 @@ fun encodeQrImageBitmap(contents: String): ImageBitmap? {
         val rawH = CGRectGetHeight(extent).toInt()
         if (rawW <= 0 || rawH <= 0) return null
 
-        val ciContext = CIContext.contextWithOptions(null)
-        val cgImage = ciContext.createCGImage(outputImage, fromRect = extent) ?: return null
+        val cgImage = qrCiContext.createCGImage(outputImage, fromRect = extent) ?: return null
         try {
             val totalW = rawW + EXTRA_QUIET_ZONE_MODULES * 2
             val totalH = rawH + EXTRA_QUIET_ZONE_MODULES * 2
-            val scale = (TARGET_QR_SIZE_PX / maxOf(totalW, totalH)).coerceAtLeast(1)
+            val scale = (targetSizePx / maxOf(totalW, totalH)).coerceAtLeast(1)
             val outW = totalW * scale
             val outH = totalH * scale
 

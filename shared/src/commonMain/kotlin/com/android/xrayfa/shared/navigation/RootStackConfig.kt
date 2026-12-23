@@ -4,11 +4,17 @@ import com.android.xrayfa.agent.AgentScreen
 import kotlinx.serialization.Serializable
 
 @Serializable
+enum class QrScanTarget {
+    Node,
+    Subscription,
+}
+
+@Serializable
 sealed interface RootStackConfig {
     @Serializable data object Idle : RootStackConfig
     @Serializable data object Settings : RootStackConfig
     @Serializable data object Subscriptions : RootStackConfig
-    @Serializable data object QrScanner : RootStackConfig
+    @Serializable data class QrScanner(val target: QrScanTarget = QrScanTarget.Node) : RootStackConfig
     @Serializable data object Apps : RootStackConfig
     @Serializable data object AppsSearch : RootStackConfig
     @Serializable data object Logcat : RootStackConfig

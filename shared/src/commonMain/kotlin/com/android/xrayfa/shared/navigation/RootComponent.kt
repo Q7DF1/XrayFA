@@ -26,7 +26,9 @@ interface RootComponent : BackHandlerOwner {
 
     fun openSubscriptions()
 
-    fun openQrScanner()
+    fun openQrScanner(target: QrScanTarget = QrScanTarget.Node)
+
+    fun onQrScanResult(target: QrScanTarget, rawText: String)
 
     fun openAppsSearch()
 
@@ -57,7 +59,7 @@ interface RootComponent : BackHandlerOwner {
         data object Idle : StackChild()
         data object Settings : StackChild()
         class Subscriptions(val component: SubscriptionComponent) : StackChild()
-        data object QrScanner : StackChild()
+        class QrScanner(val target: QrScanTarget) : StackChild()
         data object Apps : StackChild()
         data object AppsSearch : StackChild()
         data object Logcat : StackChild()

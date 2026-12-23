@@ -4,20 +4,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.window.core.layout.WindowWidthSizeClass
-import com.android.xrayfa.R
-import com.android.xrayfa.model.Node
-import com.android.xrayfa.model.isJsonConfig
-import com.android.xrayfa.model.isManagedXDrive
-import com.android.xrayfa.model.canShareConfiguration
 import com.android.xrayfa.shared.navigation.HomeComponent
 import com.android.xrayfa.shared.navigation.SettingsComponent
 import com.android.xrayfa.shared.ui.home.HomeUiLabels
@@ -27,7 +15,6 @@ import com.android.xrayfa.ui.component.AndroidAppsScreen
 import com.android.xrayfa.ui.component.AndroidLogcatScreen
 import com.android.xrayfa.ui.component.AndroidSettingsGeneralViewModelExtras
 import com.android.xrayfa.ui.component.AndroidSettingsNetworkViewModelExtras
-import com.android.xrayfa.shared.ui.qr.ShareQrDialog
 import com.android.xrayfa.shared.ui.settings.SharedBugReport
 import com.android.xrayfa.ui.component.CompactHomeContent
 import com.android.xrayfa.ui.component.ExpandedHomeContent
@@ -101,7 +88,12 @@ internal class AndroidPlatformRootHooks(
         modifier: Modifier,
     ) {
         Box(modifier = modifier) {
-            QRCodeScannerScreen(onBack = onBack, onResult = onResult)
+            QRCodeScannerScreen(
+                onBack = onBack,
+                onResult = onResult,
+                title = title,
+                permissionRequiredMessage = permissionRequiredMessage,
+            )
         }
     }
 
@@ -121,35 +113,6 @@ internal class AndroidPlatformRootHooks(
             } else {
                 CompactHomeContent(homeComponent = component)
             }
-        }
-    }
-
-    @Composable
-    override fun ShareNode(
-        node: Node,
-        onDismiss: () -> Unit,
-    ) {
-        if (!node.canShareConfiguration) return
-
-        val context = LocalContext.current
-        val qrBitMap by xrayViewmodel.qrBitmap.collectAsState()
-        LaunchedEffect(node.id) {
-            xrayViewmodel.generateQRCode(node.id)
-        }
-        DisposableEffect(node.id) {
-            onDispose { xrayViewmodel.dismissDialog() }
-        }
-        qrBitMap?.let { bitmap ->
-            ShareQrDialog(
-                bitmap = bitmap.asImageBitmap(),
-                showStorageHint = node.isManagedXDrive,
-                copyLabel = stringResource(R.string.clipboard_export),
-                onCopy = { xrayViewmodel.exportConfigToClipboard(context, onDone = onDismiss) },
-                onDismiss = {
-                    xrayViewmodel.dismissDialog()
-                    onDismiss()
-                },
-            )
         }
     }
 

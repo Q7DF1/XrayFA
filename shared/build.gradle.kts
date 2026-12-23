@@ -82,6 +82,7 @@ kotlin {
             implementation(libs.androidx.activity.compose)
             implementation("io.github.kyant0:backdrop:2.0.1")
             implementation("io.github.kyant0:shapes:1.2.1")
+            implementation(libs.nayuki.qrcodegen)
             implementation(libs.koin.core)
             implementation(libs.koin.compose)
             implementation(libs.koin.android)
@@ -94,10 +95,12 @@ kotlin {
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
+            implementation(libs.androidx.datastore.preferences.core)
         }
         getByName("androidHostTest").dependencies {
             implementation(libs.junit)
             implementation(kotlin("test"))
+            implementation(libs.zxing.core)
         }
     }
 }

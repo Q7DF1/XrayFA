@@ -21,7 +21,18 @@ interface ConfigComponent {
 
     fun onImportFromClipboard()
 
-    fun onImportFromLink(link: String)
+    fun onImportFromQr(link: String)
+
+    /**
+     * Re-verifies persisted node state before exporting [expectedLink] to the system clipboard
+     * with sensitive-content protection, then invokes [onDone] on completion.
+     */
+    fun onExportShareLink(
+        nodeId: Int,
+        expectedLink: String,
+        onDone: () -> Unit = {},
+    )
+
     fun onSaveJsonConfig(id: Int, name: String, text: String, inboundTag: String?, onDone: (String?) -> Unit)
     fun onDismissConfigError()
     fun onDismissAllowInsecureNotice()

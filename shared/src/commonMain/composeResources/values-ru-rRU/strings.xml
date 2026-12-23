@@ -373,6 +373,14 @@
     <string name="share_qr_expand">Нажмите, чтобы увеличить QR-код</string>
     <string name="share_qr_preview">QR-код для отправки</string>
     <string name="share_qr_close">Закрыть QR-код</string>
+    <string name="qr_generate_unavailable">Не удалось создать QR-код для этой ссылки. Используйте экспорт для копирования.</string>
+    <string name="scan_subscription_qr_title">Сканировать QR подписки</string>
+    <string name="scan_node_qr_title">Сканировать QR узла</string>
+    <string name="scan_error_mismatched_node_link">Этот QR-код содержит ссылку узла. Отсканируйте его на вкладке «Конфигурация».</string>
+    <string name="scan_error_invalid_subscription_link">Этот QR-код не содержит корректный URL подписки HTTP или HTTPS.</string>
+    <string name="scan_error_mismatched_subscription_link">Этот QR-код похож на ссылку подписки. Отсканируйте его на экране «Подписка».</string>
+    <string name="scan_error_unsupported_node_link">Этот QR-код не содержит поддерживаемую ссылку прокси-узла.</string>
+    <string name="scan_error_invalid_node_link">Не удалось разобрать эту ссылку прокси-узла.</string>
     <string name="subscription_traffic_unlimited">Безлимит</string>
     <string name="subscription_used_prefix">Использовано</string>
     <string name="subscription_expire_prefix">До</string>

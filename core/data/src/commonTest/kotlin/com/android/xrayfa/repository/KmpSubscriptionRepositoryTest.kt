@@ -37,11 +37,34 @@ class KmpSubscriptionRepositoryTest {
     private val parserFactory = createParserFactory()
 
     @Test
-    fun parseSubscriptionNodes_preservesSsrInfoNodesAndSkipsOtherUnsupportedProtocols() = runBlocking {
+    fun parseSubscriptionNodes_acceptsPlainTextVmessLinesWithoutOuterBase64() = runBlocking {
+        val vmessJson1 = """{"v":"2","ps":"Notice 1","add":"example.com","port":"10086","id":"00000000-0000-0000-0000-000000000001","aid":"0","net":"tcp","type":"none","tls":""}"""
+        val vmessJson2 = """{"v":"2","ps":"Notice 2","add":"example.com","port":"10086","id":"00000000-0000-0000-0000-000000000002","aid":"0","net":"tcp","type":"none","tls":""}"""
+        val plainPayload = listOf(
+            "vmess://${Base64Compat.encode(vmessJson1.encodeToByteArray())}",
+            "vmess://${Base64Compat.encode(vmessJson2.encodeToByteArray())}",
+        ).joinToString("\n")
+
+        val nodes = parseSubscriptionNodes(
+            content = plainPayload,
+            subscriptionId = 9,
+            subscriptionParser = subscriptionParser,
+            parserFactory = parserFactory,
+        )
+
+        assertEquals(2, nodes.size)
+        assertEquals(listOf("Notice 1", "Notice 2"), nodes.map { it.remark })
+        assertEquals(listOf("vmess", "vmess"), nodes.map { it.protocolPrefix })
+    }
+
+    @Test
+    fun parseSubscriptionNodes_preservesSsrAnytlsAndTuicUnsupportedNodesAndSkipsOtherUnknownProtocols() = runBlocking {
         val raw = listOf(
             "ssr://MTk4LjUxLjEwMC4zOjQ0MzpvcmlnaW46YWVzLTI1Ni1jZmI6cGxhaW46Y0dGemMzZHZjbVF6",
             "trojan://password@192.0.2.1:443?peer=example.com#T1",
             "tuic://user:pass@192.0.2.9:443#TUIC",
+            "anytls://pass@192.0.2.10:443#AnyTLS",
+            "juicity://user:pass@192.0.2.11:443#Juicity",
             "trojan://password@192.0.2.2:443?peer=example.com#T2",
         ).joinToString("\n")
         val encoded = Base64Compat.encode(raw.encodeToByteArray())
@@ -53,17 +76,17 @@ class KmpSubscriptionRepositoryTest {
             parserFactory = parserFactory,
         )
 
-        assertEquals(3, nodes.size)
-        assertEquals(listOf(null, "T1", "T2"), nodes.map { it.remark })
-        assertEquals(listOf("ssr", "trojan", "trojan"), nodes.map { it.protocolPrefix })
-        assertEquals(listOf(7, 7, 7), nodes.map { it.subscriptionId })
+        assertEquals(5, nodes.size)
+        assertEquals(listOf(null, "T1", "TUIC", "AnyTLS", "T2"), nodes.map { it.remark })
+        assertEquals(listOf("ssr", "trojan", "tuic", "anytls", "trojan"), nodes.map { it.protocolPrefix })
+        assertEquals(listOf(7, 7, 7, 7, 7), nodes.map { it.subscriptionId })
     }
 
     @Test
-    fun parseSubscriptionNodes_throwsWhenAllNodesUseUnsupportedProtocols() = runBlocking {
+    fun parseSubscriptionNodes_throwsWhenAllNodesUseUnknownProtocols() = runBlocking {
         val raw = listOf(
-            "tuic://user:pass@192.0.2.9:443#TUIC",
-            "anytls://pass@192.0.2.10:443#AnyTLS",
+            "juicity://user:pass@192.0.2.9:443#Juicity",
+            "snell://pass@192.0.2.10:443#Snell",
         ).joinToString("\n")
         val encoded = Base64Compat.encode(raw.encodeToByteArray())
 
@@ -79,7 +102,7 @@ class KmpSubscriptionRepositoryTest {
         assertEquals("parse_node", error.step)
         assertEquals(1, error.nodeIndex)
         assertEquals("unknown", error.protocol)
-        assertEquals("Unsupported protocol: tuic", error.cause?.message)
+        assertEquals("Unsupported protocol: juicity", error.cause?.message)
     }
 
     @Test

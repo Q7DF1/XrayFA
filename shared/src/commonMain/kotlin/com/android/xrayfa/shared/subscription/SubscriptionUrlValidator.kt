@@ -4,6 +4,7 @@ package com.android.xrayfa.shared.subscription
 fun validateSubscriptionUrl(url: String): Boolean {
     val trimmed = url.trim()
     if (trimmed.isBlank()) return false
+    if (trimmed.any { ch -> ch.isWhitespace() || ch.code <= 0x1F || ch.code == 0x7F }) return false
 
     val match =
         Regex(

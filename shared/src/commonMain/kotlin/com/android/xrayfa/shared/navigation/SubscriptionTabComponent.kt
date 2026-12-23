@@ -21,6 +21,10 @@ interface SubscriptionComponent {
     fun addOrUpdateSubscription(subscription: Subscription)
 
     fun refreshSubscription(subscription: Subscription)
+
+    fun onQrScanResult(rawText: String)
+
+    fun dismissScanError()
 }
 
 /** Typealias for tab naming consistency with other Decompose components. */

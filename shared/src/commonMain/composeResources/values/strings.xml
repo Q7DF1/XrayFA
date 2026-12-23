@@ -392,6 +392,14 @@
     <string name="share_qr_expand">Tap to enlarge QR code</string>
     <string name="share_qr_preview">Share QR code</string>
     <string name="share_qr_close">Close QR preview</string>
+    <string name="qr_generate_unavailable">Unable to generate QR code for this link. Use Export to copy it.</string>
+    <string name="scan_subscription_qr_title">Scan subscription QR</string>
+    <string name="scan_node_qr_title">Scan node QR</string>
+    <string name="scan_error_mismatched_node_link">This QR code contains a proxy node link. Scan it from the Config tab instead.</string>
+    <string name="scan_error_invalid_subscription_link">This QR code does not contain a valid HTTP or HTTPS subscription URL.</string>
+    <string name="scan_error_mismatched_subscription_link">This QR code looks like a subscription URL. Scan it from the Subscriptions screen instead.</string>
+    <string name="scan_error_unsupported_node_link">This QR code does not contain a supported proxy node link.</string>
+    <string name="scan_error_invalid_node_link">Failed to parse this proxy node link.</string>
     <string name="node_actions">Node actions</string>
     <string name="home_connect_action">Connect network</string>
     <string name="home_disconnect_action">Disconnect</string>

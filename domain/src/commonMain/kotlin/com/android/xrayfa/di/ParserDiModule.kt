@@ -7,6 +7,7 @@ import com.android.xrayfa.parser.ShadowSocksConfigParser
 import com.android.xrayfa.parser.SocksConfigParser
 import com.android.xrayfa.parser.SsrConfigParser
 import com.android.xrayfa.parser.TrojanConfigParser
+import com.android.xrayfa.parser.UnsupportedUriConfigParser
 import com.android.xrayfa.parser.VLESSConfigParser
 import com.android.xrayfa.parser.VMESSConfigParser
 import org.koin.core.module.Module
@@ -27,8 +28,10 @@ fun parserDiModule(): Module = module {
     single { SocksConfigParser(get(), get(), get()) }
     single { HttpConfigParser(get(), get(), get()) }
     single { SsrConfigParser(get(), get(), get()) }
+    single { UnsupportedUriConfigParser(get(), get(), get()) }
     single {
         ParserFactory(
+            get(),
             get(),
             get(),
             get(),

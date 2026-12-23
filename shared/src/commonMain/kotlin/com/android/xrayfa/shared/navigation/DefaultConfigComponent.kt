@@ -4,21 +4,25 @@ import com.android.xrayfa.common.core.DelayMeasurement
 import com.android.xrayfa.common.core.DelayProbe
 import com.android.xrayfa.common.core.XrayCore
 import com.android.xrayfa.common.core.configDelayTestAllEnabled
+import com.android.xrayfa.common.utils.Logger
 import com.android.xrayfa.datastore.SettingsRepository
 import com.android.xrayfa.model.Node
+import com.android.xrayfa.model.canShareConfiguration
+import com.android.xrayfa.model.configurationShareLink
 import com.android.xrayfa.model.isJsonConfig
 import com.android.xrayfa.model.isUnsupportedProtocol
 import com.android.xrayfa.config.JsonConfigException
 import com.android.xrayfa.shared.config.JsonConfigEditor
+import com.android.xrayfa.shared.platform.ClipboardWriter
 import com.android.xrayfa.shared.vpn.prepareJsonVpn
 import com.android.xrayfa.parser.ParserFactory
 import com.android.xrayfa.repository.NodeRepository
 import com.android.xrayfa.repository.SubscriptionRepository
 import com.android.xrayfa.shared.config.ConfigLinkImporter
-import com.android.xrayfa.shared.config.LinkImportBatchResult
 import com.android.xrayfa.shared.config.NodeEditForm
 import com.android.xrayfa.shared.config.NodeEditor
 import com.android.xrayfa.shared.config.NodeFormEditor
+import com.android.xrayfa.shared.config.SingleLinkImportResult
 import com.android.xrayfa.shared.vpn.createDelayProbe
 import com.android.xrayfa.shared.vpn.measureNodeWithOptions
 import com.android.xrayfa.shared.vpn.VpnStartOptionsResolver
@@ -28,6 +32,7 @@ import com.arkivanov.decompose.value.MutableValue
 import com.arkivanov.decompose.value.Value
 import com.arkivanov.decompose.value.update
 import com.arkivanov.essenty.lifecycle.coroutines.coroutineScope
+import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -50,9 +55,12 @@ class DefaultConfigComponent(
     xrayCore: XrayCore,
     parserFactory: ParserFactory,
     private val jsonEditor: JsonConfigEditor = JsonConfigEditor(nodeRepository),
+    private val clipboardWriter: ClipboardWriter? = null,
+    private val logger: Logger? = null,
+    mainContext: CoroutineContext = Dispatchers.Main.immediate,
 ) : ConfigComponent,
     ComponentContext by componentContext {
-    private val scope = coroutineScope()
+    private val scope = coroutineScope(mainContext)
     private val delayProbe: DelayProbe = createDelayProbe(xrayCore, parserFactory)
     private val startOptionsResolver = VpnStartOptionsResolver(nodeRepository, subscriptionRepository, parserFactory)
     private val configMutex = kotlinx.coroutines.sync.Mutex()
@@ -65,6 +73,7 @@ class DefaultConfigComponent(
     private var nodeIdsCache: Set<Int> = emptySet()
     private var favoritesCache: List<Node> = emptyList()
     private var refreshJob: Job? = null
+    private var exportShareJob: Job? = null
     private var selectedFilterId: Int = ConfigFilterIds.SUB_ALL
     private var searchQuery: String = ""
 
@@ -126,7 +135,9 @@ class DefaultConfigComponent(
         }
     }
 
-    override fun onDismissConfigError() { _state.update { it.copy(configError = null, linkImportError = null) } }
+    override fun onDismissConfigError() {
+        _state.update { it.copy(configError = null, linkImportErrorKind = null) }
+    }
 
     override fun onSaveJsonConfig(id: Int, name: String, text: String, inboundTag: String?, onDone: (String?) -> Unit) {
         scope.launch {
@@ -156,16 +167,84 @@ class DefaultConfigComponent(
 
     override fun onImportFromClipboard() {
         scope.launch {
-            importShareLinks { configLinkImporter.importFromClipboard() }
+            _state.update { it.copy(linkImportErrorKind = null) }
+            try {
+                val result = configLinkImporter.importFromClipboard()
+                if (result.strippedAllowInsecureCount > 0) {
+                    _state.update {
+                        it.copy(
+                            allowInsecureStrippedCount =
+                                it.allowInsecureStrippedCount + result.strippedAllowInsecureCount,
+                        )
+                    }
+                }
+                if (result.parseFailed) {
+                    _state.update { it.copy(linkImportErrorKind = LinkImportErrorKind.InvalidLink) }
+                }
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                _state.update { it.copy(linkImportErrorKind = LinkImportErrorKind.InvalidLink) }
+            }
         }
     }
 
-    override fun onImportFromLink(link: String) {
+    override fun onImportFromQr(link: String) {
         scope.launch {
-            importShareLinks {
-                LinkImportBatchResult(
-                    strippedAllowInsecureCount = if (configLinkImporter.addLink(link)) 1 else 0,
-                )
+            _state.update { it.copy(linkImportErrorKind = null) }
+            when (val result = configLinkImporter.importSingleLink(link)) {
+                is SingleLinkImportResult.Imported -> {
+                    if (result.strippedAllowInsecure) {
+                        _state.update {
+                            it.copy(allowInsecureStrippedCount = it.allowInsecureStrippedCount + 1)
+                        }
+                    }
+                }
+                SingleLinkImportResult.MismatchedSubscription -> {
+                    logger?.i(
+                        TAG,
+                        "Node QR scan rejected: entryMode=node, failureReason=mismatched_subscription, payloadBytes=${link.encodeToByteArray().size}",
+                    )
+                    _state.update { it.copy(linkImportErrorKind = LinkImportErrorKind.MismatchedSubscription) }
+                }
+                SingleLinkImportResult.UnsupportedScheme -> {
+                    logger?.i(
+                        TAG,
+                        "Node QR scan rejected: entryMode=node, failureReason=unsupported_scheme, payloadBytes=${link.encodeToByteArray().size}",
+                    )
+                    _state.update { it.copy(linkImportErrorKind = LinkImportErrorKind.UnsupportedScheme) }
+                }
+                SingleLinkImportResult.ParseFailed -> {
+                    logger?.i(
+                        TAG,
+                        "Node QR scan rejected: entryMode=node, failureReason=invalid_link, payloadBytes=${link.encodeToByteArray().size}",
+                    )
+                    _state.update { it.copy(linkImportErrorKind = LinkImportErrorKind.InvalidLink) }
+                }
+            }
+        }
+    }
+
+    override fun onExportShareLink(
+        nodeId: Int,
+        expectedLink: String,
+        onDone: () -> Unit,
+    ) {
+        if (exportShareJob?.isActive == true) return
+        exportShareJob = scope.launch {
+            try {
+                if (nodeId > 0 && expectedLink.isNotBlank()) {
+                    val node = nodeRepository.loadLinksById(nodeId).first()
+                    if (node != null && node.canShareConfiguration && node.configurationShareLink() == expectedLink) {
+                        clipboardWriter?.writeText(expectedLink, sensitive = true)
+                    }
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logger?.e(TAG, "Node share export failed: errorType=${e::class.simpleName}")
+            } finally {
+                exportShareJob = null
+                onDone()
             }
         }
     }
@@ -173,28 +252,6 @@ class DefaultConfigComponent(
     override fun onDismissAllowInsecureNotice() {
         _state.update { it.copy(allowInsecureStrippedCount = 0) }
     }
-
-    private suspend fun importShareLinks(import: suspend () -> LinkImportBatchResult) {
-        _state.update { it.copy(linkImportError = null) }
-        try {
-            val result = import()
-            if (result.strippedAllowInsecureCount > 0) {
-                _state.update {
-                    it.copy(allowInsecureStrippedCount = it.allowInsecureStrippedCount + result.strippedAllowInsecureCount)
-                }
-            }
-            result.error?.let { e ->
-                _state.update { it.copy(linkImportError = sanitizeLinkImportError(e)) }
-            }
-        } catch (e: Exception) {
-            if (e is kotlinx.coroutines.CancellationException) throw e
-            _state.update { it.copy(linkImportError = sanitizeLinkImportError(e)) }
-        }
-    }
-
-    private fun sanitizeLinkImportError(error: Exception): String =
-        // Some URI errors include the full link, including its credential.
-        error.message?.takeUnless { it.contains("://") } ?: "Invalid share link"
 
     override fun onSaveNodeEdit(
         nodeId: Int,
@@ -361,6 +418,7 @@ class DefaultConfigComponent(
     }
 
     private companion object {
+        const val TAG = "DefaultConfigComponent"
         const val CONFIG_DELAY_CONCURRENCY = 32
     }
 }

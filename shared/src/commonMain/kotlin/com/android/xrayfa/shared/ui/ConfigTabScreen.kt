@@ -35,12 +35,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.dp
-import com.android.xrayfa.model.Node
+import com.android.xrayfa.model.canShareConfiguration
+import com.android.xrayfa.model.configurationShareLink
 import com.android.xrayfa.model.isJsonConfig
 import com.android.xrayfa.model.isManagedXDrive
-import com.android.xrayfa.model.canShareConfiguration
 import com.android.xrayfa.shared.ui.config.jsonConfigErrorText
 import com.android.xrayfa.shared.navigation.ConfigComponent
+import com.android.xrayfa.shared.navigation.LinkImportErrorKind
 import com.android.xrayfa.shared.resources.*
 import com.android.xrayfa.shared.ui.chrome.SharedListScaffold
 import com.android.xrayfa.shared.ui.config.ConfigTabChromeState
@@ -49,7 +50,7 @@ import com.android.xrayfa.shared.ui.config.SharedConfigImportMenu
 import com.android.xrayfa.shared.ui.config.SharedConfigSection
 import com.android.xrayfa.shared.ui.config.shouldCommitOverlayScroll
 import com.android.xrayfa.shared.ui.nav.rememberFloatingNavClearance
-import com.android.xrayfa.shared.ui.platform.LocalPlatformRootHooks
+import com.android.xrayfa.shared.ui.qr.AsyncShareQrDialog
 import com.android.xrayfa.shared.ui.transitions.TransitionDestinations
 import com.android.xrayfa.shared.ui.transitions.sharedContainer
 import com.android.xrayfa.shared.ui.transitions.sharedIcon
@@ -71,13 +72,24 @@ internal fun ConfigTabScreen(
     onOpenQrScanner: () -> Unit,
     onOpenJsonConfig: (Int) -> Unit,
 ) {
-    val platformHooks = LocalPlatformRootHooks.current
     val configLabels = rememberConfigUiLabels()
     val settingsLabels = rememberSettingsUiLabels()
     val configState by component.state.subscribeAsState()
     val configBottomClearance = rememberFloatingNavClearance()
-    var shareNode by remember { mutableStateOf<Node?>(null) }
+    var shareNodeId by remember { mutableStateOf<Int?>(null) }
     var showSortMenu by remember { mutableStateOf(false) }
+    val shareTarget = remember(shareNodeId, configState.nodes, configState.subscriptions) {
+        shareNodeId?.let { id ->
+            val node = component.nodeById(id)?.takeIf { it.canShareConfiguration }
+            val link = node?.configurationShareLink()?.takeIf { it.isNotBlank() }
+            if (node != null && link != null) node to link else null
+        }
+    }
+    LaunchedEffect(shareNodeId, shareTarget) {
+        if (shareNodeId != null && shareTarget == null) {
+            shareNodeId = null
+        }
+    }
 
     val selectedIndex = configState.nodes.indexOfFirst { it.selected }
     LaunchedEffect(selectedIndex, configState.nodes) {
@@ -258,7 +270,7 @@ internal fun ConfigTabScreen(
             onEmptyAddClick = { onOpenNodeEdit(0) },
             onEditNode = { node -> if (node.isJsonConfig && !node.isManagedXDrive) onOpenJsonConfig(node.id) else onOpenNodeEdit(node.id) },
             onDeleteNode = component::onShowDeleteNode,
-            onShareNode = { node -> if (node.canShareConfiguration) shareNode = node },
+            onShareNode = { node -> if (node.canShareConfiguration) shareNodeId = node.id },
         )
     }
 
@@ -273,11 +285,16 @@ internal fun ConfigTabScreen(
             Text(jsonConfigErrorText(reason))
         }
     }
-    configState.linkImportError?.let { message ->
+    configState.linkImportErrorKind?.let { kind ->
+        val message = when (kind) {
+            LinkImportErrorKind.MismatchedSubscription -> configLabels.scanErrorMismatchedSubscription
+            LinkImportErrorKind.UnsupportedScheme -> configLabels.scanErrorUnsupportedNodeLink
+            LinkImportErrorKind.InvalidLink -> configLabels.scanErrorInvalidNodeLink
+        }
         SharedDialog(
             onDismissRequest = component::onDismissConfigError,
             confirmAction = SharedDialogAction(
-                label = configLabels.cancelLabel,
+                label = configLabels.closeLabel,
                 onClick = component::onDismissConfigError,
             ),
         ) {
@@ -322,7 +339,23 @@ internal fun ConfigTabScreen(
         }
     }
 
-    shareNode?.takeIf { it.canShareConfiguration }?.let { node ->
-        platformHooks.ShareNode(node = node, onDismiss = { shareNode = null })
+    shareTarget?.let { (node, shareLink) ->
+        val dialogTitle = remember(node.remark, node.address) {
+            node.remark?.trim()?.ifEmpty { null } ?: node.address.trim().ifEmpty { null }
+        }
+        AsyncShareQrDialog(
+            contents = shareLink,
+            title = dialogTitle,
+            showStorageHint = node.isManagedXDrive,
+            copyLabel = configLabels.shareLabel,
+            onCopy = {
+                component.onExportShareLink(node.id, shareLink) {
+                    if (shareNodeId == node.id) {
+                        shareNodeId = null
+                    }
+                }
+            },
+            onDismiss = { shareNodeId = null },
+        )
     }
 }
