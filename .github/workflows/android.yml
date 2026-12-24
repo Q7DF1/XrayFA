@@ -59,7 +59,7 @@ jobs:
       run: chmod +x gradlew
     - name: Run unit tests
       working-directory: /home/vagrant/build/com.android.xrayfa
-      run: ./gradlew test --max-workers=1 --no-daemon
+      run: ./gradlew test --no-daemon
 
     # Gradle reads release signing settings during configuration, even for tests.
     # Create the keystore only after tests, in the checkout used for packaging.

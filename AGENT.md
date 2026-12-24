@@ -86,7 +86,7 @@ The iOS host weak-links UIKit in `iosApp/iosApp.xcconfig`: Kotlin/Native class i
 ./gradlew :shared:compileAndroidMain
 ```
 
-KMP `iosArm64` / `iosSimulatorArm64` / `iosX64` targets are registered **only on macOS** (Linux / F-Droid skip Kotlin/Native). Force with `-PenableIosTargets=true|false`.
+KMP `iosArm64` / `iosSimulatorArm64` / `iosX64` targets are registered by default **only on Apple Silicon macOS** (Linux / F-Droid / Intel Mac skip Kotlin/Native). Force with `-PenableIosTargets=true|false` (Xcode and iOS CI pass `-PenableIosTargets=true`).
 
 - Signing: `KEYSTORE_PASSWORD` / `KEY_ALIAS` / `KEY_PASSWORD` + `androidApp/xrayfa.jks`
 - Override applicationId with `-PAPPLICATION_ID=`

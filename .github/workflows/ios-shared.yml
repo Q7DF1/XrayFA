@@ -52,4 +52,4 @@ jobs:
       - name: Run domain iOS tests and compile shared iOS target
         run: |
           chmod +x gradlew
-          ./gradlew :domain:iosSimulatorArm64Test :shared:compileKotlinIosSimulatorArm64 --no-daemon
+          ./gradlew :domain:iosSimulatorArm64Test :shared:compileKotlinIosSimulatorArm64 -PenableIosTargets=true --no-daemon
