@@ -1,10 +1,6 @@
 package com.android.xrayfa.shared.ui.settings
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.Apps
-import androidx.compose.material.icons.outlined.BugReport
-import androidx.compose.material.icons.outlined.Route
+import com.android.xrayfa.shared.ui.icons.Icons
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 

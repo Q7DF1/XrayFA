@@ -23,11 +23,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.ErrorOutline
+import com.android.xrayfa.shared.ui.icons.Icons
 import com.android.xrayfa.shared.ui.config.SelectedNodeViewport
 import com.android.xrayfa.shared.ui.widgets.SharedDialog
 import com.android.xrayfa.shared.ui.widgets.SharedDialogAction

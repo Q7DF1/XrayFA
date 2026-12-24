@@ -284,7 +284,6 @@ dependencies {
     implementation(libs.androidx.ui.graphics)
     implementation(libs.androidx.ui.tooling.preview)
     implementation(libs.androidx.material3)
-    implementation(libs.androidx.material.icons.extended)
     implementation(libs.androidx.compose.adaptive)
     // Native QR decode (ZXing-C++); QR encode lives in :shared androidMain
     implementation(libs.zxing.cpp.android)

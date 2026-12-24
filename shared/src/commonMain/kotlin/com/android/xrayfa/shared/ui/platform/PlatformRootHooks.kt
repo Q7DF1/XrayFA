@@ -2,10 +2,7 @@ package com.android.xrayfa.shared.ui.platform
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Language
-import androidx.compose.material.icons.outlined.Public
-import androidx.compose.material.icons.outlined.Security
+import com.android.xrayfa.shared.ui.icons.Icons
 import androidx.compose.material3.Text
 import com.android.xrayfa.shared.ui.widgets.SharedDialog
 import com.android.xrayfa.shared.ui.widgets.SharedDialogAction

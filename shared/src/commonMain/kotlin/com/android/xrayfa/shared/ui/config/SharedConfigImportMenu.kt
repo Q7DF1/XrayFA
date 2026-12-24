@@ -1,11 +1,7 @@
 package com.android.xrayfa.shared.ui.config
 
 import com.android.xrayfa.shared.ui.theme.AppRadius
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material.icons.outlined.Subscriptions
+import com.android.xrayfa.shared.ui.icons.Icons
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
