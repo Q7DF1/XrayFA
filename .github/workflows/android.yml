@@ -22,16 +22,37 @@ jobs:
       with:
         submodules: recursive
     - name: set up JDK 17
-      uses: actions/setup-java@v4
+      uses: actions/setup-java@v5
       with:
         java-version: '17'
         distribution: 'temurin'
-        cache: gradle
+
+    - name: Setup Gradle
+      uses: gradle/actions/setup-gradle@v6
+      with:
+        cache-provider: basic
+
+    - name: Read native build versions
+      id: native-versions
+      run: |
+        echo "go=$(grep '^GO_VERSION=' gradle.properties | cut -d= -f2- | tr -d '\r')" >> "$GITHUB_OUTPUT"
+        echo "geoip=$(grep '^GEO_IP_VERSION=' gradle.properties | cut -d= -f2- | tr -d '\r')" >> "$GITHUB_OUTPUT"
+        echo "geosite=$(grep '^GEO_SITE_VERSION=' gradle.properties | cut -d= -f2- | tr -d '\r')" >> "$GITHUB_OUTPUT"
+
+    - name: Cache libv2ray.aar
+      id: xray-aar
+      if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+      uses: actions/cache@v4
+      with:
+        path: androidApp/libs/libv2ray.aar
+        key: libv2ray-android-ndk-r28c-go-${{ steps.native-versions.outputs.go }}-geoip-${{ steps.native-versions.outputs.geoip }}-geosite-${{ steps.native-versions.outputs.geosite }}-${{ hashFiles('AndroidLibXrayLite/*.go', 'AndroidLibXrayLite/go.mod', 'AndroidLibXrayLite/go.sum', 'scripts/fdroid.sh') }}
 
     - name: Setup Golang
+      if: steps.xray-aar.outputs.cache-hit != 'true'
       uses: actions/setup-go@v5.4.0
       with:
         go-version-file: './AndroidLibXrayLite/go.mod'
+        cache-dependency-path: './AndroidLibXrayLite/go.sum'
 
     - name: Setup EXACT NDK for Reproducibility
       run: |
@@ -48,18 +69,22 @@ jobs:
         cp -a . /home/vagrant/build/com.android.xrayfa/
 
     - name: Prepare native AAR
+      if: steps.xray-aar.outputs.cache-hit != 'true'
       working-directory: /home/vagrant/build/com.android.xrayfa
       env:
         ANDROID_NDK_HOME: ${{ env.ANDROID_NDK_HOME }}
       run: |
         bash scripts/fdroid.sh prebuild
         bash scripts/fdroid.sh bind
+        mkdir -p "${{ github.workspace }}/androidApp/libs"
+        cp -f androidApp/libs/libv2ray.aar "${{ github.workspace }}/androidApp/libs/libv2ray.aar"
+
     - name: Grant execute permission for gradlew
       working-directory: /home/vagrant/build/com.android.xrayfa
       run: chmod +x gradlew
     - name: Run unit tests
       working-directory: /home/vagrant/build/com.android.xrayfa
-      run: ./gradlew test --no-daemon
+      run: ./gradlew test -Dorg.gradle.jvmargs="-Xmx8g -XX:+UseParallelGC -Dfile.encoding=UTF-8"
 
     # Gradle reads release signing settings during configuration, even for tests.
     # Create the keystore only after tests, in the checkout used for packaging.
@@ -81,7 +106,7 @@ jobs:
         KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
       run: |
-        ./gradlew assembleRelease --no-daemon
+        ./gradlew assembleRelease -Dorg.gradle.jvmargs="-Xmx8g -XX:+UseParallelGC -Dfile.encoding=UTF-8"
 
     - name: Upload APK
       uses: actions/upload-artifact@v4

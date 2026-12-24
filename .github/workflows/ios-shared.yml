@@ -15,11 +15,15 @@ jobs:
           submodules: recursive
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           java-version: "17"
           distribution: "temurin"
-          cache: gradle
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
 
       - name: Cache LibXrayLite.xcframework
         id: xcframework
@@ -33,6 +37,7 @@ jobs:
         uses: actions/setup-go@v5.4.0
         with:
           go-version-file: ./AndroidLibXrayLite/go.mod
+          cache-dependency-path: ./AndroidLibXrayLite/go.sum
 
       - name: Install gomobile
         if: steps.xcframework.outputs.cache-hit != 'true'
