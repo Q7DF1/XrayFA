@@ -10,12 +10,14 @@ plugins {
 }
 
 val localSigningProperties = Properties().apply {
-    val settingsFile = rootProject.file(".release-signing.properties")
-    if (settingsFile.isFile) settingsFile.inputStream().use { load(it) }
+    val content = providers.fileContents(
+        rootProject.layout.projectDirectory.file(".release-signing.properties"),
+    ).asText.orNull
+    if (content != null) content.reader().use { load(it) }
 }
 
 fun releaseSigningValue(name: String): String =
-    System.getenv(name)?.takeIf { it.isNotBlank() }
+    providers.environmentVariable(name).orNull?.takeIf { it.isNotBlank() }
         ?: localSigningProperties.getProperty(name)?.takeIf { it.isNotBlank() }
         ?: error("Missing release signing setting $name. Set the environment variable or .release-signing.properties.")
 
@@ -135,11 +137,12 @@ androidComponents {
         }
         val variantName = variant.name
         val taskName = "generate${variantName.replaceFirstChar { it.uppercase() }}BuildConfig"
+        val buildConfigFileProvider = layout.buildDirectory.file(
+            "generated/source/buildConfig/$variantName/com/android/xrayfa/BuildConfig.java",
+        )
         tasks.matching { it.name == taskName }.configureEach {
             doLast {
-                val buildConfigFile = layout.buildDirectory.get().asFile.resolve(
-                    "generated/source/buildConfig/$variantName/com/android/xrayfa/BuildConfig.java",
-                )
+                val buildConfigFile = buildConfigFileProvider.get().asFile
                 check(buildConfigFile.isFile) {
                     "BuildConfig.java not found at $buildConfigFile"
                 }
@@ -216,8 +219,10 @@ val verifyXrayNativeLibraries = tasks.register("verifyXrayNativeLibraries") {
     val selectedAbi = providers.gradleProperty("fdroidAbi").orNull?.trim().orEmpty()
     val requiredAbis = if (selectedAbi.isNotEmpty()) listOf(selectedAbi)
         else listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+    val markerFile = layout.buildDirectory.file("intermediates/verifyXrayNativeLibraries/verified.txt")
     inputs.file(xrayAar).optional()
     inputs.property("requiredAbis", requiredAbis)
+    outputs.file(markerFile)
     mustRunAfter("copyXrayLib")
     doLast {
         check(xrayAar.isFile) {
@@ -230,6 +235,9 @@ val verifyXrayNativeLibraries = tasks.register("verifyXrayNativeLibraries") {
             "Xray AAR is missing libgojni.so for ${missing.joinToString()}. " +
                 "Rebuild it with gomobile bind -target=android, or select its ABI with -PfdroidAbi=<abi>."
         }
+        val out = markerFile.get().asFile
+        out.parentFile.mkdirs()
+        out.writeText(requiredAbis.joinToString("\n"))
     }
 }
 
@@ -276,7 +284,6 @@ dependencies {
     implementation(libs.androidx.ui.graphics)
     implementation(libs.androidx.ui.tooling.preview)
     implementation(libs.androidx.material3)
-    implementation(libs.androidx.material.icons.extended)
     implementation(libs.androidx.compose.adaptive)
     // Native QR decode (ZXing-C++); QR encode lives in :shared androidMain
     implementation(libs.zxing.cpp.android)

@@ -40,7 +40,7 @@ targets:
         script: |
           set -e
           cd "$SRCROOT/.."
-          ./gradlew :shared:embedAndSignAppleFrameworkForXcode
+          ./gradlew :shared:embedAndSignAppleFrameworkForXcode -PenableIosTargets=true
     scheme:
       testTargets: []
 

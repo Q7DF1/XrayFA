@@ -86,7 +86,7 @@ The iOS host weak-links UIKit in `iosApp/iosApp.xcconfig`: Kotlin/Native class i
 ./gradlew :shared:compileAndroidMain
 ```
 
-KMP `iosArm64` / `iosSimulatorArm64` / `iosX64` targets are registered **only on macOS** (Linux / F-Droid skip Kotlin/Native). Force with `-PenableIosTargets=true|false`.
+KMP `iosArm64` / `iosSimulatorArm64` / `iosX64` targets are registered by default **only on Apple Silicon macOS** (Linux / F-Droid / Intel Mac skip Kotlin/Native). Force with `-PenableIosTargets=true|false` (Xcode and iOS CI pass `-PenableIosTargets=true`).
 
 - Signing: `KEYSTORE_PASSWORD` / `KEY_ALIAS` / `KEY_PASSWORD` + `androidApp/xrayfa.jks`
 - Override applicationId with `-PAPPLICATION_ID=`
@@ -214,6 +214,7 @@ Logs & Diagnostics (`SharedAppLogScreen.kt` + thin Android wrapper `LogcatScreen
 - **No duplicate common code (R-2)**: after adding `commonMain`, delete the `androidApp` copy.
 - **iOS stubs (R-3)**: no `TODO()`/`error()`/`return false` actuals without listing them in `docs/IOS_STUBS.md` and keeping the gap marked as unresolved.
 - **i18n (R-9)**: UI copy lives in `shared/.../composeResources/values*/strings.xml` (4 locales). New `UiLabels` fields must get a string key in the same PR. Android `res/values/strings.xml` remains for Manifest / notifications / non-Compose.
+- **Icons (R-10)**: Do **not** add `material-icons-core` or `material-icons-extended` (`androidx.compose.material` or `org.jetbrains.compose.material`) to `gradle/libs.versions.toml` or any module (enforced in root `build.gradle.kts`). All Compose UI icons live in `shared/src/commonMain/kotlin/com/android/xrayfa/shared/ui/icons/` and are imported via `import com.android.xrayfa.shared.ui.icons.Icons`. Reuse existing icons first; when a new icon is needed, add a lazy-cached `ImageVector` property to the matching style file (`FilledIcons.kt`, `OutlinedIcons.kt`, `RoundedIcons.kt`, or `AutoMirroredIcons.kt`) using `materialIcon(...)` + `materialPath { ... }` (24dp viewport; set `autoMirror = true` for directional icons in `AutoMirroredIcons.kt`; keep Apache-2.0 attribution when sourced from Google Material Icons).
 - **ProGuard**: Release minify is on. After Koin/Decompose/serialization/JNI changes, run `assembleRelease` and smoke-test. Lint `Instantiatable` is disabled: components are created by `XrayAppCompatFactory`, not a default ctor.
 - **Submodules**: do not edit upstream trees unless the task says so; do not pin unpublished SHAs. Bind `libv2ray.aar` / xcframework from the **pinned** SHA (`git submodule update --init --recursive`) so Kotlin/Swift match CI.
 - Comments: intent/trade-offs only.

@@ -1,13 +1,17 @@
 // Top-level build file where you can add configuration options common to all sub-projects/modules.
 
-// F-Droid / Linux CI only build Android. Kotlin/Native iOS targets would
-// otherwise download the konan toolchain during assembleRelease.
+// F-Droid / Linux CI and Intel Macs default to Android-only (Compose Multiplatform
+// dropped iosX64 and Kotlin/Native macos_x64 host is deprecated).
 // Override: -PenableIosTargets=true|false
 extra["enableIosTargets"] = run {
     when (findProperty("enableIosTargets")?.toString()?.lowercase()) {
         "true" -> true
         "false" -> false
-        else -> System.getProperty("os.name").orEmpty().startsWith("Mac")
+        else -> {
+            val isMac = System.getProperty("os.name").orEmpty().startsWith("Mac")
+            val isArm64 = System.getProperty("os.arch").orEmpty().lowercase() in setOf("aarch64", "arm64")
+            isMac && isArm64
+        }
     }
 }
 
@@ -31,6 +35,19 @@ subprojects {
             group = "verification"
             description = "Runs Android host unit tests."
             dependsOn(tasks.matching { it.name == "testAndroidHostTest" })
+        }
+    }
+
+    // Keep material-icons-core / material-icons-extended off the build graph; inline needed icons
+    // in shared/src/commonMain/kotlin/com/android/xrayfa/shared/ui/icons/ instead.
+    configurations.configureEach {
+        dependencies.configureEach {
+            if (name.startsWith("material-icons-")) {
+                error(
+                    "Do not add $group:$name. Inline needed vector icons in " +
+                        "shared/src/commonMain/kotlin/com/android/xrayfa/shared/ui/icons/ instead.",
+                )
+            }
         }
     }
 }

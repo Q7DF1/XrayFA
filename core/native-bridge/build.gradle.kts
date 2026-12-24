@@ -6,20 +6,24 @@ plugins {
 val enableIosTargets = rootProject.extra["enableIosTargets"] as Boolean
 val libXrayXcframework = rootProject.file("AndroidLibXrayLite/LibXrayLite.xcframework")
 
-gradle.taskGraph.whenReady {
-    val compilingThisIos = allTasks.any { task ->
-        task.project == project &&
-            task.name.contains("Ios", ignoreCase = true) &&
+if (enableIosTargets) {
+    val verifyLibXrayXcframework = tasks.register("verifyLibXrayXcframework") {
+        val xcframeworkDir = libXrayXcframework
+        doLast {
+            check(xcframeworkDir.isDirectory) {
+                "LibXrayLite.xcframework not found. Run ./scripts/build_libxray_ios.sh first."
+            }
+        }
+    }
+    tasks.matching { task ->
+        task.name.contains("Ios", ignoreCase = true) &&
             (
                 task.name.startsWith("compile") ||
                     task.name.startsWith("cinterop") ||
                     task.name.startsWith("link")
                 )
-    }
-    if (compilingThisIos) {
-        check(libXrayXcframework.isDirectory) {
-            "LibXrayLite.xcframework not found. Run ./scripts/build_libxray_ios.sh first."
-        }
+    }.configureEach {
+        dependsOn(verifyLibXrayXcframework)
     }
 }
 

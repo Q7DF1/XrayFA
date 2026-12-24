@@ -10,14 +10,7 @@ import androidx.compose.foundation.layout.size
 import com.android.xrayfa.shared.ui.theme.AppRadius
 import com.android.xrayfa.shared.ui.theme.danger
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.outlined.DeleteForever
-import androidx.compose.material.icons.automirrored.outlined.Sort
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.outlined.Speed
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.UploadFile
+import com.android.xrayfa.shared.ui.icons.Icons
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
