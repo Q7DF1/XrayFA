@@ -4,6 +4,11 @@ import com.android.xrayfa.model.Node
 import com.android.xrayfa.shared.config.NodeEditForm
 import com.arkivanov.decompose.value.Value
 
+data class JsonConfigFailure(
+    val reason: String,
+    val detail: String? = null,
+)
+
 interface ConfigComponent {
     val state: Value<ConfigState>
 
@@ -33,7 +38,9 @@ interface ConfigComponent {
         onDone: () -> Unit = {},
     )
 
-    fun onSaveJsonConfig(id: Int, name: String, text: String, inboundTag: String?, onDone: (String?) -> Unit)
+    fun onSaveJsonConfig(id: Int, name: String, text: String, inboundTag: String?, onDone: (JsonConfigFailure?) -> Unit)
+
+    suspend fun buildEditableJsonForNode(nodeId: Int): Result<Pair<String, String>>
     fun onDismissConfigError()
     fun onDismissAllowInsecureNotice()
 

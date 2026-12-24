@@ -341,7 +341,22 @@ fun RootContent(
                             }
                         }
                         is RootComponent.StackChild.JsonConfigEdit -> {
-                            configComponent?.let { JsonConfigEditScreen(instance.nodeId, it, component::navigateBack, Modifier.fillMaxSize()) }
+                            configComponent?.let {
+                                JsonConfigEditScreen(
+                                    id = instance.nodeId,
+                                    component = it,
+                                    onBack = component::navigateBack,
+                                    modifier = Modifier.fillMaxSize(),
+                                    sourceNodeId = instance.sourceNodeId,
+                                    onSaved = {
+                                        if (instance.sourceNodeId > 0) {
+                                            component.selectTab(RootTab.Config)
+                                        } else {
+                                            component.navigateBack()
+                                        }
+                                    },
+                                )
+                            }
                         }
                         is RootComponent.StackChild.NodeEdit -> {
                             val latestNode = configComponent?.nodeById(instance.nodeId)
@@ -371,6 +386,9 @@ fun RootContent(
                                     }
                                 },
                                 labels = rememberEditUiLabels(),
+                                onEditAsFullJson =
+                                    if (node?.isJsonConfig == true) null
+                                    else { id -> component.openJsonConfigEdit(0, id) },
                                 modifier =
                                     Modifier.sharedContainer(
                                         destination =

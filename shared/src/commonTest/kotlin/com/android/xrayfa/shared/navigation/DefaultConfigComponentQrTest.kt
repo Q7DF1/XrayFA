@@ -6,9 +6,13 @@ import androidx.datastore.preferences.core.emptyPreferences
 import com.android.xrayfa.common.core.CoreStartOptions
 import com.android.xrayfa.common.core.XrayCore
 import com.android.xrayfa.common.utils.Logger
+import com.android.xrayfa.config.JsonVpnConfig
+import com.android.xrayfa.config.JsonVpnTransport
 import com.android.xrayfa.datastore.SettingsRepository
+import com.android.xrayfa.model.JSON_CONFIG_PREFIX
 import com.android.xrayfa.model.Node
 import com.android.xrayfa.model.Subscription
+import com.android.xrayfa.model.jsonConfigIdentifier
 import com.android.xrayfa.repository.NodeRepository
 import com.android.xrayfa.repository.SubscriptionRepository
 import com.android.xrayfa.shared.config.ConfigLinkImporter
@@ -171,6 +175,77 @@ class DefaultConfigComponentQrTest {
         component.onExportShareLink(7, originalUrl) { doneCount++ }
         assertEquals(5, doneCount)
         assertEquals(1, written.size)
+    }
+
+    @Test
+    fun buildEditableJsonForNode_forksOrdinaryNodeAndRejectsJsonXDriveAndUnsupported() = runBlocking {
+        val repo = InMemoryNodeRepository()
+        val vlessNode = Node(
+            id = 1,
+            protocolPrefix = "vless",
+            address = "example.com",
+            port = 443,
+            subscriptionId = -1,
+            remark = "Helsinki",
+            url = "vless://00000000-0000-0000-0000-000000000001@example.com:443?security=tls&sni=example.com#Helsinki",
+        )
+        val jsonNode = Node(
+            id = 2,
+            protocolPrefix = JSON_CONFIG_PREFIX,
+            address = "",
+            port = 0,
+            subscriptionId = -1,
+            remark = "Custom",
+            url = jsonConfigIdentifier("abc", null),
+            jsonData = """{"outbounds":[{"protocol":"freedom"}]}""",
+        )
+        val xdriveNode = Node(
+            id = 3,
+            protocolPrefix = JSON_CONFIG_PREFIX,
+            address = "",
+            port = 0,
+            subscriptionId = -1,
+            remark = "Cloud",
+            url = jsonConfigIdentifier("xdrive-secret", null),
+            jsonData = """{"outbounds":[{"protocol":"vless","streamSettings":{"network":"xdrive"}}]}""",
+        )
+        val unsupportedNode = Node(
+            id = 4,
+            protocolPrefix = "ssr",
+            address = "ssr.example.com",
+            port = 443,
+            subscriptionId = -1,
+            remark = "Legacy",
+            url = "ssr://dGVzdA==",
+        )
+        repo.nodes.value = listOf(vlessNode, jsonNode, xdriveNode, unsupportedNode)
+        val component = createComponent(repo)
+
+        val forked = component.buildEditableJsonForNode(1).getOrThrow()
+        assertEquals("Helsinki (JSON)", forked.first)
+        assertTrue(forked.second.contains("\"vless\""))
+        assertTrue(JsonVpnConfig.prepare(forked.second, JsonVpnTransport()).isNotBlank())
+
+        // Blank remark falls back to server address.
+        repo.nodes.value = repo.nodes.value + vlessNode.copy(id = 5, remark = "  ")
+        assertEquals("example.com (JSON)", component.buildEditableJsonForNode(5).getOrThrow().first)
+
+        assertTrue(component.buildEditableJsonForNode(2).isFailure)
+        assertTrue(component.buildEditableJsonForNode(3).isFailure)
+        assertTrue(component.buildEditableJsonForNode(4).isFailure)
+        assertTrue(component.buildEditableJsonForNode(999).isFailure)
+
+        // onSaveJsonConfig propagates structured failure reason and detail without leaking secrets.
+        var saveFailure: JsonConfigFailure? = null
+        component.onSaveJsonConfig(
+            id = 0,
+            name = "Broken",
+            text = """{"outbounds":[],"outbounds":[{"protocol":"freedom"}]}""",
+            inboundTag = null,
+        ) { saveFailure = it }
+        waitUntil { saveFailure != null }
+        assertEquals("DUPLICATE_KEY", saveFailure?.reason)
+        assertEquals("outbounds", saveFailure?.detail)
     }
 
     private fun createComponent(

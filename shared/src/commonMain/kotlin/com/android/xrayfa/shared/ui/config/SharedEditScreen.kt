@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.android.xrayfa.model.JSON_CONFIG_PREFIX
 import com.android.xrayfa.model.protocol.Protocol
 import com.android.xrayfa.shared.config.NodeEditForm
 import com.android.xrayfa.shared.config.NodeFormEditor
@@ -68,6 +69,7 @@ fun SharedEditScreen(
     initialMuxSettings: String? = null,
     initialPreNodeId: Int? = null,
     subscriptionId: Int = ConfigFilterIds.SUB_MANUAL,
+    onEditAsFullJson: ((Int) -> Unit)? = null,
 ) {
     val formState = remember(nodeId, protocol, initialContent, initialRemark, initialMuxSettings, initialPreNodeId) {
         mutableStateOf(
@@ -117,6 +119,18 @@ fun SharedEditScreen(
                 label = labels.closeLabel,
                 onClick = { preview = null },
             ),
+            dismissAction =
+                if (nodeId > 0 && protocol != JSON_CONFIG_PREFIX && form.network != "xdrive" && onEditAsFullJson != null) {
+                    SharedDialogAction(
+                        label = labels.editAsFullJsonLabel,
+                        onClick = {
+                            preview = null
+                            onEditAsFullJson(nodeId)
+                        },
+                    )
+                } else {
+                    null
+                },
         ) {
             SelectionContainer {
                 Text(

@@ -36,6 +36,7 @@ data class EditUiLabels(
     val advancedLabel: String = "Show advanced settings",
     val hideAdvancedLabel: String = "Hide advanced settings",
     val previewLabel: String = "Preview outbound JSON",
+    val editAsFullJsonLabel: String = "Edit as full JSON",
     val closeLabel: String = "Close",
     val requiredError: String = "Required",
     val invalidError: String = "Invalid value or configuration",
