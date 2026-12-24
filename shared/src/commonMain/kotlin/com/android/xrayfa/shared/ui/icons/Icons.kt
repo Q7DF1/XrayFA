@@ -1,5 +1,13 @@
 // Material icon builder and registry extracted from Google Material Icons (Apache-2.0).
 // Replaces material-icons-core and material-icons-extended with only the icons used by XrayFA.
+//
+// Convention (AGENT.md R-10):
+// - Do NOT re-add material-icons-core or material-icons-extended dependencies.
+// - Import `com.android.xrayfa.shared.ui.icons.Icons` everywhere in :shared and :androidApp.
+// - To add a new icon, add a lazy-cached `ImageVector` property to the matching style file
+//   (FilledIcons.kt, OutlinedIcons.kt, RoundedIcons.kt, or AutoMirroredIcons.kt) using
+//   `materialIcon(...)` + `materialPath { ... }` (24dp viewport; `autoMirror = true` in
+//   AutoMirroredIcons.kt).
 
 package com.android.xrayfa.shared.ui.icons
 

@@ -83,7 +83,7 @@ jobs:
         KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
       run: |
-        ./gradlew bundleRelease -PAPPLICATION_ID=${{ env.PLAY_APPLICATION_ID }} --max-workers=1 --no-daemon
+        ./gradlew bundleRelease -PAPPLICATION_ID=${{ env.PLAY_APPLICATION_ID }} --no-daemon
 
     - name: Build APK for testing
       if: ${{ github.event.inputs.build_type == 'apk' }}
@@ -93,7 +93,7 @@ jobs:
         KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
       run: |
-        ./gradlew assembleRelease -PAPPLICATION_ID=${{ env.PLAY_APPLICATION_ID }} --max-workers=1 --no-daemon
+        ./gradlew assembleRelease -PAPPLICATION_ID=${{ env.PLAY_APPLICATION_ID }} --no-daemon
 
     - name: Upload AAB
       if: ${{ github.event.inputs.build_type == 'aab' }}

@@ -37,4 +37,17 @@ subprojects {
             dependsOn(tasks.matching { it.name == "testAndroidHostTest" })
         }
     }
+
+    // Keep material-icons-core / material-icons-extended off the build graph; inline needed icons
+    // in shared/src/commonMain/kotlin/com/android/xrayfa/shared/ui/icons/ instead.
+    configurations.configureEach {
+        dependencies.configureEach {
+            if (name.startsWith("material-icons-")) {
+                error(
+                    "Do not add $group:$name. Inline needed vector icons in " +
+                        "shared/src/commonMain/kotlin/com/android/xrayfa/shared/ui/icons/ instead.",
+                )
+            }
+        }
+    }
 }
