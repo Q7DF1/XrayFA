@@ -5,13 +5,21 @@ import com.android.xrayfa.common.routing.RegionRoutingPreset
 import com.android.xrayfa.common.routing.Rule
 import com.android.xrayfa.common.routing.RoutingMode
 import com.android.xrayfa.common.routing.encodeRules
+import com.android.xrayfa.config.JsonVpnConfig
+import com.android.xrayfa.config.JsonVpnTransport
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class AbstractConfigParserGoldenTest {
@@ -201,5 +209,88 @@ class AbstractConfigParserGoldenTest {
         }.jsonObject
         assertEquals("udp", udpDirect["network"]?.jsonPrimitive?.content)
         assertTrue("port" !in udpDirect)
+    }
+
+    @Test
+    fun buildEditableJsonTemplate_isImmediatelyPreparableAndSupportsExtraFreedomOutbound() = runBlocking {
+        val template = factory.getParser(ShareLinks.VLESS).buildEditableJsonTemplate(
+            CoreStartOptions(
+                url = ShareLinks.VLESS,
+                preUrl = ShareLinks.SOCKS,
+            ),
+        )
+        val root = json.parseToJsonElement(template).jsonObject
+        assertNull(root["inbounds"])
+        assertNull(root["api"])
+        assertNull(root["dns"])
+
+        val outbounds = root["outbounds"]!!.jsonArray.map { it.jsonObject }
+        assertEquals("proxy", outbounds[0]["tag"]?.jsonPrimitive?.content)
+        assertEquals("pre-node", outbounds[0]["streamSettings"]!!.jsonObject["sockopt"]!!.jsonObject["dialerProxy"]!!.jsonPrimitive.content)
+        assertTrue(outbounds.none { it["tag"]?.jsonPrimitive?.content in setOf("dns-out", "api") })
+
+        val rules = root["routing"]!!.jsonObject["rules"]!!.jsonArray.map { it.jsonObject }
+        assertTrue(rules.none { it["outboundTag"]?.jsonPrimitive?.content in setOf("dns-out", "api") })
+        assertTrue(rules.none { "inboundTag" in it })
+
+        // Template must pass JsonVpnConfig.prepare directly in both SOCKS and native TUN modes.
+        val preparedSocks = JsonVpnConfig.prepare(template, JsonVpnTransport(nativeTun = false))
+        val preparedTun = JsonVpnConfig.prepare(template, JsonVpnTransport(nativeTun = true))
+        assertTrue(preparedSocks.isNotBlank())
+        assertTrue(preparedTun.isNotBlank())
+
+        // Appending an extra custom freedom outbound must continue to validate and prepare cleanly.
+        val extraFreedom = buildJsonObject {
+            put("protocol", "freedom")
+            put("tag", "fragment")
+        }
+        val modified = JsonObject(root + ("outbounds" to JsonArray(outbounds + extraFreedom))).toString()
+        val preparedModified = json.parseToJsonElement(JsonVpnConfig.prepare(modified, JsonVpnTransport())).jsonObject
+        assertTrue(
+            preparedModified["outbounds"]!!.jsonArray.any {
+                it.jsonObject["tag"]?.jsonPrimitive?.content == "fragment" &&
+                    it.jsonObject["protocol"]?.jsonPrimitive?.content == "freedom"
+            },
+        )
+    }
+
+    @Test
+    fun buildEditableJsonTemplate_stripsCustomRulesReferencingInternalTagsAndAddsSockoptOnSocks() = runBlocking {
+        val customFactory = ParserTestFixtures.factory(
+            ParserTestFixtures.settings.copy(
+                routingMode = RoutingMode.ROUTE.code,
+                routingRules = encodeRules(
+                    listOf(
+                        Rule(inboundTag = listOf("tun"), port = "53", outboundTag = "dns-out"),
+                        Rule(inboundTag = listOf("api"), outboundTag = "api"),
+                        Rule(inboundTag = listOf("socks"), domain = listOf("example.com"), outboundTag = "direct"),
+                        Rule(inboundTag = listOf("socks", "custom-in"), domain = listOf("keep.example"), outboundTag = "direct"),
+                        Rule(domain = listOf("geosite:cn"), outboundTag = "direct"),
+                    ),
+                ),
+            ),
+        )
+        val template = customFactory.getParser(ShareLinks.SOCKS).buildEditableJsonTemplate(
+            CoreStartOptions(
+                url = ShareLinks.SOCKS,
+                preUrl = ShareLinks.HTTP,
+                nextUrl = ShareLinks.TROJAN,
+                muxSettings = """{"enabled":true,"concurrency":4}""",
+            ),
+        )
+        val root = json.parseToJsonElement(template).jsonObject
+        val outbounds = root["outbounds"]!!.jsonArray.map { it.jsonObject }
+        val proxy = outbounds[0]
+        assertEquals("proxy", proxy["tag"]?.jsonPrimitive?.content)
+        assertEquals("pre-node", proxy["streamSettings"]!!.jsonObject["sockopt"]!!.jsonObject["dialerProxy"]!!.jsonPrimitive.content)
+        assertEquals(4, proxy["mux"]!!.jsonObject["concurrency"]!!.jsonPrimitive.content.toInt())
+        val next = outbounds.first { it["tag"]?.jsonPrimitive?.content == "next-node" }
+        assertEquals("proxy", next["streamSettings"]!!.jsonObject["sockopt"]!!.jsonObject["dialerProxy"]!!.jsonPrimitive.content)
+
+        val rules = root["routing"]!!.jsonObject["rules"]!!.jsonArray.map { it.jsonObject }
+        assertEquals(2, rules.size)
+        assertEquals(listOf("custom-in"), rules[0]["inboundTag"]!!.jsonArray.map { it.jsonPrimitive.content })
+        assertFalse("inboundTag" in rules[1])
+        assertTrue(JsonVpnConfig.prepare(template, JsonVpnTransport()).isNotBlank())
     }
 }

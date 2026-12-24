@@ -10,8 +10,13 @@ import com.android.xrayfa.common.routing.DomainStrategy
 import com.android.xrayfa.common.routing.RoutingMode
 import com.android.xrayfa.common.routing.decodeRules
 import com.android.xrayfa.common.routing.defaultRoutes
-import com.android.xrayfa.config.withNodeMux
+import com.android.xrayfa.config.JsonVpnConfig
 import com.android.xrayfa.config.XrayConfigEncoder
+import com.android.xrayfa.config.XrayJson
+import com.android.xrayfa.config.withNodeMux
+import com.android.xrayfa.model.stream.StreamSettingsObject
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import com.android.xrayfa.dto.ParseLinkInput
 import com.android.xrayfa.dto.ParsedNode
 import com.android.xrayfa.model.AbsOutboundConfigurationObject
@@ -173,9 +178,13 @@ abstract class AbstractConfigParser<T : AbsOutboundConfigurationObject, P> {
         )
     }
 
-    fun getBaseRoutingObject(settings: ConfigParserSettings, tcpOnlyProxy: Boolean = false): RoutingObject {
+    fun getBaseRoutingObject(
+        settings: ConfigParserSettings,
+        tcpOnlyProxy: Boolean = false,
+        includeInternalRules: Boolean = true,
+    ): RoutingObject {
         var rules: List<RuleObject>? = if (settings.routingMode == RoutingMode.GLOBAL.code) {
-            getGlobalRules()
+            getGlobalRules(includeApiRule = includeInternalRules)
         } else {
             decodeRules(settings.routingRules).toRuleObjects()
         }
@@ -188,21 +197,32 @@ abstract class AbstractConfigParser<T : AbsOutboundConfigurationObject, P> {
             rules = getTcpOnlyProxyRules() + (rules ?: emptyList())
         }
 
-        // Always intercept device DNS before custom/global catch-all rules. The
-        // dns-out outbound forwards these classic port-53 packets to Xray's DNS
-        // module, whose upstreams are selected by the DNS setting above.
         val dnsInboundTags = listOf("tun", "socks")
-        val dnsRule = RuleObject(
-            type = "field",
-            inboundTag = dnsInboundTags,
-            port = "53",
-            outboundTag = "dns-out",
-            ruleTag = "DNS Traffic",
-        )
-        rules = listOf(dnsRule) + (rules ?: emptyList()).filterNot {
+        val existingRules = (rules ?: emptyList()).filterNot {
             it.type == "field" &&
                 (it.inboundTag == listOf("tun") || it.inboundTag == dnsInboundTags) &&
                 it.port == "53" && it.outboundTag == "dns-out"
+        }
+        rules = if (includeInternalRules) {
+            // Always intercept device DNS before custom/global catch-all rules. The
+            // dns-out outbound forwards these classic port-53 packets to Xray's DNS
+            // module, whose upstreams are selected by the DNS setting above.
+            val dnsRule = RuleObject(
+                type = "field",
+                inboundTag = dnsInboundTags,
+                port = "53",
+                outboundTag = "dns-out",
+                ruleTag = "DNS Traffic",
+            )
+            listOf(dnsRule) + existingRules
+        } else {
+            val internalInboundTags = setOf("tun", "socks", "http", "api")
+            existingRules.mapNotNull { rule ->
+                if (rule.outboundTag?.lowercase() in setOf("dns-out", "api")) return@mapNotNull null
+                val rawInbounds = rule.inboundTag ?: return@mapNotNull rule
+                val cleaned = rawInbounds.filterNot { it.lowercase() in internalInboundTags }
+                if (cleaned.isEmpty()) null else rule.copy(inboundTag = cleaned)
+            }
         }
 
         return RoutingObject(
@@ -227,35 +247,47 @@ abstract class AbstractConfigParser<T : AbsOutboundConfigurationObject, P> {
         )
     }
 
-    fun getGlobalRules(): List<RuleObject> {
-        return listOf(
-            RuleObject(
-                type = "field",
-                inboundTag = listOf("api"),
-                outboundTag = "api",
-            ),
-            RuleObject(
-                type = "field",
-                port = "443",
-                network = "udp",
-                outboundTag = "block",
-            ),
-            RuleObject(
-                type = "field",
-                outboundTag = "direct",
-                ip = listOf("geoip:private"),
-            ),
-            RuleObject(
-                type = "field",
-                outboundTag = "direct",
-                domain = listOf("geosite:private"),
-            ),
-            RuleObject(
-                type = "field",
-                port = "0-65535",
-                outboundTag = "proxy",
-            ),
-        )
+    fun getGlobalRules(includeApiRule: Boolean = true): List<RuleObject> {
+        return buildList {
+            if (includeApiRule) {
+                add(
+                    RuleObject(
+                        type = "field",
+                        inboundTag = listOf("api"),
+                        outboundTag = "api",
+                    ),
+                )
+            }
+            add(
+                RuleObject(
+                    type = "field",
+                    port = "443",
+                    network = "udp",
+                    outboundTag = "block",
+                ),
+            )
+            add(
+                RuleObject(
+                    type = "field",
+                    outboundTag = "direct",
+                    ip = listOf("geoip:private"),
+                ),
+            )
+            add(
+                RuleObject(
+                    type = "field",
+                    outboundTag = "direct",
+                    domain = listOf("geosite:private"),
+                ),
+            )
+            add(
+                RuleObject(
+                    type = "field",
+                    port = "0-65535",
+                    outboundTag = "proxy",
+                ),
+            )
+        }
     }
 
     private fun getBaseAPIObject(): ApiObject {
@@ -331,6 +363,59 @@ abstract class AbstractConfigParser<T : AbsOutboundConfigurationObject, P> {
             routing = getBaseRoutingObject(settings, tcpOnlyProxy),
         )
         return configEncoder.encode(xrayConfig)
+    }
+
+    /**
+     * Builds a pretty-printed Xray JSON configuration compatible with [JsonVpnConfig.prepare].
+     * Omits platform-managed inbounds, API, stats, and DNS sections so users can edit and save
+     * directly without port, TUN, or inboundTag conflicts.
+     */
+    suspend fun buildEditableJsonTemplate(startOptions: CoreStartOptions): String {
+        val settings = settingsProvider.getConfigParserSettings()
+        val parsedOutbound = withNodeMux(parseOutbound(startOptions.url), startOptions.muxSettings)
+        val pre = parsePreNodeIfNeeded(startOptions)
+        val next = parseNextNodeIfNeeded(startOptions)
+        val primaryOutbound = if (pre != null) {
+            val stream = parsedOutbound.streamSettings?.copy(sockopt = Sockopt(dialerProxy = pre.tag))
+                ?: StreamSettingsObject(sockopt = Sockopt(dialerProxy = pre.tag))
+            parsedOutbound.copy(streamSettings = stream)
+        } else {
+            parsedOutbound
+        }
+        val chainedNext = if (next != null) {
+            val stream = next.streamSettings?.copy(sockopt = Sockopt(dialerProxy = primaryOutbound.tag))
+                ?: StreamSettingsObject(sockopt = Sockopt(dialerProxy = primaryOutbound.tag))
+            next.copy(streamSettings = stream)
+        } else {
+            null
+        }
+        // Keep the primary proxy outbound at index 0 so unmatched routing traffic never falls back to pre-node.
+        val outbounds = buildList<OutboundObject<*>> {
+            add(primaryOutbound)
+            if (pre != null) add(pre)
+            if (chainedNext != null) add(chainedNext)
+            add(getBaseOutboundConfig())
+            add(
+                OutboundObject(
+                    protocol = "blackhole",
+                    tag = "block",
+                    settings = NoneOutboundConfigurationObject(),
+                ),
+            )
+        }
+        val tcpOnlyProxy = primaryOutbound.protocol == "http" && primaryOutbound.mux?.let {
+            it.enabled && (it.xudpConcurrency > 0 || (it.xudpConcurrency == 0 && it.concurrency >= 0))
+        } != true
+        val editableConfig = XrayConfiguration(
+            log = getBaseLogObject(settings),
+            inbounds = emptyList(),
+            outbounds = outbounds,
+            routing = getBaseRoutingObject(settings, tcpOnlyProxy, includeInternalRules = false),
+        )
+        val encoded = XrayJson.encodeToString(XrayConfiguration.serializer(), editableConfig)
+        val root = Json.parseToJsonElement(encoded) as JsonObject
+        val withoutInbounds = JsonObject(root - "inbounds")
+        return JsonVpnConfig.formatPretty(withoutInbounds.toString())
     }
 
     fun parsePreNodeIfNeeded(startOptions: CoreStartOptions): OutboundObject<*>? {

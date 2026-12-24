@@ -17,6 +17,7 @@ data class ConfigUiLabels(
     val testDelayLabel: String = "Test delay",
     val shareLabel: String = "Export",
     val editLabel: String = "Edit",
+    val copyAsJsonLabel: String = "Copy as JSON",
     val deleteLabel: String = "Delete",
     val editNodeTitle: String = "Edit node",
     val nodeRemarkLabel: String = "Remark",
