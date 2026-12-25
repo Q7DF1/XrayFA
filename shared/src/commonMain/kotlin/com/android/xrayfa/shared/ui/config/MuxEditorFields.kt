@@ -4,7 +4,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.text.input.KeyboardType
-import com.android.xrayfa.model.protocol.Protocol
 import com.android.xrayfa.shared.config.*
 import com.android.xrayfa.shared.resources.*
 import org.jetbrains.compose.resources.stringResource
@@ -34,10 +33,8 @@ internal fun MuxEditorFields(form: NodeEditForm, onChange: (NodeEditForm) -> Uni
     }
     if (mux == null) return
 
-    when {
-        required -> MuxHint(stringResource(Res.string.mux_required_hint))
-        form.selectedProtocol in setOf(Protocol.TROJAN, Protocol.SHADOWSOCKS, Protocol.SOCKS, Protocol.HTTP) ->
-            MuxHint(stringResource(Res.string.mux_server_hint))
+    if (required) {
+        MuxHint(stringResource(Res.string.mux_required_hint))
     }
     if (form.visionMux()) {
         MuxHint(stringResource(Res.string.mux_vision_hint))

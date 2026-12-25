@@ -60,7 +60,6 @@ object OutboundObjectSerializer : KSerializer<OutboundObject<*>> {
             put("tag", JsonPrimitive(value.tag))
             value.streamSettings?.let { put("streamSettings", XrayJson.encodeToJsonElement(StreamSettingsObjectSerializer, it)) }
             value.proxySettings?.let { put("proxySettings", XrayJson.encodeToJsonElement(it)) }
-            value.mux?.let { put("mux", XrayJson.encodeToJsonElement(it)) }
         }
         jsonEncoder.encodeJsonElement(json)
     }

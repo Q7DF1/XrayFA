@@ -147,21 +147,12 @@ internal const val VLESS_FULL_CONFIG_GOLDEN = """
             "sendThrough": "0.0.0.0",
             "protocol": "vless",
             "settings": {
-                "vnext": [
-                    {
-                        "address": "example.com",
-                        "port": 443,
-                        "users": [
-                            {
-                                "id": "00000000-0000-0000-0000-000000000001",
-                                "encryption": "none",
-                                "flow": "",
-                                "level": 0,
-                                "security": "auto"
-                            }
-                        ]
-                    }
-                ]
+                "address": "example.com",
+                "port": 443,
+                "id": "00000000-0000-0000-0000-000000000001",
+                "encryption": "none",
+                "flow": "",
+                "level": 0
             },
             "tag": "proxy",
             "streamSettings": {

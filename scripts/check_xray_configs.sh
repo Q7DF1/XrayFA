@@ -25,6 +25,7 @@ import (
     "path/filepath"
     "strings"
     "github.com/xtls/xray-core/infra/conf/serial"
+    _ "github.com/xtls/xray-core/core"
     _ "github.com/xtls/xray-core/main/distro/all"
 )
 

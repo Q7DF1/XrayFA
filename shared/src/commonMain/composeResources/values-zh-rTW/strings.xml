@@ -361,14 +361,14 @@
     <string name="xdrive_chain_error">選擇 XDRIVE 之前，請先將此節點從訂閱代理鏈中移除。XDRIVE 無法保留訂閱代理鏈。</string>
     <string name="xdrive_limits">XDRIVE 目前無法使用離線延遲測試與訂閱代理鏈。</string>
     <string name="mux_title">Mux 多工</string>
-    <string name="mux_tcp">TCP 並行數（−1 至 128）</string>
-    <string name="mux_udp">XUDP 並行數（−1 至 1024）</string>
+    <string name="mux_tcp">TCP 並行數（0 至 128）</string>
+    <string name="mux_udp">XUDP 並行數（0 至 1024）</string>
     <string name="mux_udp443">UDP/443 策略</string>
     <string name="mux_required_hint">XDRIVE 必須使用，無法停用。</string>
     <string name="mux_server_hint">需要支援 Xray Mux 的伺服器。</string>
     <string name="mux_vision_hint">Vision 僅使用 XUDP。</string>
     <string name="mux_xhttp_hint">XHTTP 使用自己的 XMUX，請在 XHTTP 額外設定中進行設定。</string>
-    <string name="mux_values_hint">0 使用預設行為；−1 會停用該流量的多工。</string>
+    <string name="mux_values_hint">0 會停用該流量的多工。</string>
     <string name="mux_unconfigured">未設定</string>
     <string name="mux_enabled">已啟用</string>
     <string name="mux_udp443_reject">拒絕</string>

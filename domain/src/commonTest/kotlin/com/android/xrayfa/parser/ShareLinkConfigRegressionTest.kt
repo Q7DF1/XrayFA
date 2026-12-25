@@ -22,7 +22,7 @@ class ShareLinkConfigRegressionTest {
         val encoded = factory.vlessConfigParser.encodeProtocol(original)
         val decoded = factory.vlessConfigParser.decodeProtocol(encoded)
         assertEquals(original, decoded)
-        assertEquals("2001:db8::1", outbound(encoded)["settings"]!!.jsonObject["vnext"]!!.jsonArray[0].jsonObject["address"]!!.jsonPrimitive.content)
+        assertEquals("2001:db8::1", outbound(encoded)["settings"]!!.jsonObject["address"]!!.jsonPrimitive.content)
     }
 
     @Test
@@ -49,8 +49,8 @@ class ShareLinkConfigRegressionTest {
     @Test
     fun vlessDefaultsEncryptionAndUsesSniSeparateFromHost() {
         val json = outbound("vless://$id@192.0.2.1:443?type=ws&security=tls&sni=cert.example&host=cdn.example&alpn=h2,http%2F1.1&fp=chrome&pcs=abcd&vcn=cert.example")
-        val user = json["settings"]!!.jsonObject["vnext"]!!.jsonArray[0].jsonObject["users"]!!.jsonArray[0].jsonObject
-        assertEquals("none", user["encryption"]!!.jsonPrimitive.content)
+        val settings = json["settings"]!!.jsonObject
+        assertEquals("none", settings["encryption"]!!.jsonPrimitive.content)
         val stream = json["streamSettings"]!!.jsonObject
         val tls = stream["tlsSettings"]!!.jsonObject
         assertEquals("cert.example", tls["serverName"]!!.jsonPrimitive.content)
@@ -61,6 +61,7 @@ class ShareLinkConfigRegressionTest {
         assertEquals("/", stream["wsSettings"]!!.jsonObject["path"]!!.jsonPrimitive.content)
         assertNull(stream["wsSettings"]!!.jsonObject["headers"])
         assertNull(json["mux"])
+        assertNull(settings["multiplex"])
     }
 
     @Test

@@ -1,8 +1,11 @@
 package com.android.xrayfa.config
 
+import com.android.xrayfa.model.AbsOutboundConfigurationObject
+import com.android.xrayfa.model.MultiplexObject
 import com.android.xrayfa.model.MuxObject
 import com.android.xrayfa.model.OutboundObject
 import com.android.xrayfa.model.VLESSOutboundConfigurationObject
+import com.android.xrayfa.model.VMESSOutboundConfigurationObject
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
@@ -19,19 +22,40 @@ object NodeMuxConfig {
         require(value.xudpConcurrency in -1..1024) { "Invalid XUDP concurrency" }
         require(value.xudpProxyUDP443 in setOf("reject", "allow", "skip")) { "Invalid Mux UDP/443 policy" }
     }
+
+    /** Maps persisted Mux preferences (including legacy -1 disable values) to Xray native multiplex. */
+    fun toMultiplex(value: MuxObject, disableTcp: Boolean = false): MultiplexObject? {
+        val tcp = if (disableTcp) 0 else value.concurrency.coerceAtLeast(0)
+        val udp = value.xudpConcurrency.coerceAtLeast(0)
+        if (tcp == 0 && udp == 0) return null
+        return MultiplexObject(
+            maxInnerConns = tcp,
+            xudpMaxInnerConns = udp,
+            xudpProxyUDP443 = value.xudpProxyUDP443,
+        )
+    }
 }
 
 /** Shared by runtime, delay tests, and the outbound preview. */
-fun <T : com.android.xrayfa.model.AbsOutboundConfigurationObject> withNodeMux(
+@Suppress("UNCHECKED_CAST")
+fun <T : AbsOutboundConfigurationObject> withNodeMux(
     outbound: OutboundObject<T>, settings: String?,
 ): OutboundObject<T> {
     if (settings == null) return outbound
     // Subscription updates can change the transport while retaining a local override.
-    // Keep that override dormant when the refreshed node cannot use ordinary Mux.
-    if (outbound.protocol !in setOf("vmess", "vless", "trojan", "shadowsocks", "socks", "http") ||
-        outbound.streamSettings?.network in setOf("xhttp", "splithttp")) return outbound.copy(mux = null)
+    // Xray-core v26.12.22 native multiplex applies only to VLESS and VMess (not XHTTP).
+    if (outbound.streamSettings?.network in setOf("xhttp", "splithttp")) return outbound
     val configured = NodeMuxConfig.decode(settings)
-    val vision = (outbound.settings as? VLESSOutboundConfigurationObject)?.vnext
-        ?.any { server -> server.users.any { !it.flow.isNullOrEmpty() } } == true
-    return outbound.copy(mux = if (vision) configured.copy(concurrency = -1) else configured)
+    return when (val current = outbound.settings) {
+        is VLESSOutboundConfigurationObject -> {
+            val vision = !current.flow.isNullOrEmpty()
+            val multiplex = NodeMuxConfig.toMultiplex(configured, disableTcp = vision)
+            outbound.copy(settings = current.copy(multiplex = multiplex) as T)
+        }
+        is VMESSOutboundConfigurationObject -> {
+            val multiplex = NodeMuxConfig.toMultiplex(configured)
+            outbound.copy(settings = current.copy(multiplex = multiplex) as T)
+        }
+        else -> outbound
+    }
 }

@@ -7,8 +7,6 @@ import com.android.xrayfa.dto.ParseLinkInput
 import com.android.xrayfa.dto.ParsedNode
 import com.android.xrayfa.dto.VMESSConfig
 import com.android.xrayfa.model.OutboundObject
-import com.android.xrayfa.model.ServerObject
-import com.android.xrayfa.model.UserObject
 import com.android.xrayfa.model.VMESSOutboundConfigurationObject
 import com.android.xrayfa.common.utils.Base64Compat
 import kotlinx.serialization.json.JsonPrimitive
@@ -69,19 +67,11 @@ class VMESSConfigParser(
         return OutboundObject(
             protocol = "vmess",
             settings = VMESSOutboundConfigurationObject(
-                vnext = listOf(
-                    ServerObject(
-                        address = address,
-                        port = json.intValue("port"),
-                        users = listOf(
-                            UserObject(
-                                id = uuid,
-                                level = 8,
-                                security = json.optionalString("scy") ?: "auto",
-                            ),
-                        ),
-                    ),
-                ),
+                address = address,
+                port = json.intValue("port"),
+                id = uuid,
+                security = json.optionalString("scy") ?: "auto",
+                level = 8,
             ),
             streamSettings = shareLinkStreamSettings(
                 json.entries.mapNotNull { (key, value) ->

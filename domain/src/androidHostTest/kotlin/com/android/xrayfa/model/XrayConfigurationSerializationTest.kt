@@ -64,20 +64,16 @@ class XrayConfigurationSerializationTest {
             OutboundObject(
                 protocol = "vless",
                 settings = VLESSOutboundConfigurationObject(
-                    vnext = listOf(
-                        ServerObject(
-                            address = "example.com",
-                            port = 443,
-                            users = listOf(
-                                UserObject(
-                                    id = "00000000-0000-0000-0000-000000000001",
-                                    encryption = "",
-                                    flow = "",
-                                    level = 0,
-                                    security = "auto",
-                                ),
-                            ),
-                        ),
+                    address = "example.com",
+                    port = 443,
+                    id = "00000000-0000-0000-0000-000000000001",
+                    encryption = "none",
+                    flow = "",
+                    level = 0,
+                    multiplex = MultiplexObject(
+                        maxInnerConns = 0,
+                        xudpMaxInnerConns = 8,
+                        xudpProxyUDP443 = "reject",
                     ),
                 ),
                 streamSettings = StreamSettingsObject(
@@ -91,12 +87,6 @@ class XrayConfigurationSerializationTest {
                         shortId = "abcd",
                         show = false,
                     ),
-                ),
-                mux = MuxObject(
-                    concurrency = -1,
-                    enabled = false,
-                    xudpConcurrency = 8,
-                    xudpProxyUDP443 = "",
                 ),
                 tag = "proxy",
             ),

@@ -317,9 +317,7 @@ abstract class AbstractConfigParser<T : AbsOutboundConfigurationObject, P> {
                 settings = NoneOutboundConfigurationObject(),
             ),
         )
-        val tcpOnlyProxy = outbound.protocol == "http" && outbound.mux?.let {
-            it.enabled && (it.xudpConcurrency > 0 || (it.xudpConcurrency == 0 && it.concurrency >= 0))
-        } != true
+        val tcpOnlyProxy = outbound.protocol == "http"
         val xrayConfig = XrayConfiguration(
             stats = emptyMap(),
             api = getBaseAPIObject(),

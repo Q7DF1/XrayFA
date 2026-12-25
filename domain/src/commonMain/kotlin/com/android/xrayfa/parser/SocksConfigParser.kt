@@ -6,8 +6,6 @@ import com.android.xrayfa.config.XrayConfigEncoder
 import com.android.xrayfa.dto.ParseLinkInput
 import com.android.xrayfa.dto.ParsedNode
 import com.android.xrayfa.dto.SocksConfig
-import com.android.xrayfa.model.HttpSocksServerObject
-import com.android.xrayfa.model.HttpSocksUserObject
 import com.android.xrayfa.model.OutboundObject
 import com.android.xrayfa.model.SocksOutboundConfigurationObject
 import com.android.xrayfa.model.stream.StreamSettingsObject
@@ -49,20 +47,15 @@ class SocksConfigParser(
 
     override fun parseOutbound(url: String): OutboundObject<SocksOutboundConfigurationObject> {
         val config = decodeProtocol(url)
-        val users = if (!config.username.isNullOrEmpty()) {
-            listOf(HttpSocksUserObject(user = config.username, pass = config.password ?: ""))
-        } else null
+        val hasAuth = !config.username.isNullOrEmpty()
         return OutboundObject(
             tag = "proxy",
             protocol = "socks",
             settings = SocksOutboundConfigurationObject(
-                servers = listOf(
-                    HttpSocksServerObject(
-                        address = config.server,
-                        port = config.port,
-                        users = users,
-                    ),
-                ),
+                address = config.server,
+                port = config.port,
+                user = if (hasAuth) config.username else null,
+                pass = if (hasAuth) config.password ?: "" else null,
             ),
             streamSettings = StreamSettingsObject(
                 network = "tcp",

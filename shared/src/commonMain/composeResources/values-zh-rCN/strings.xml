@@ -362,14 +362,14 @@
     <string name="xdrive_chain_error">请先取消此节点参与的订阅代理链，再选择 XDRIVE。XDRIVE 暂不支持订阅代理链。</string>
     <string name="xdrive_limits">XDRIVE 暂不支持离线延迟测试和订阅代理链，可单独设置前置节点。</string>
     <string name="mux_title">Mux 多路复用</string>
-    <string name="mux_tcp">TCP 并发（−1 至 128）</string>
-    <string name="mux_udp">XUDP 并发（−1 至 1024）</string>
+    <string name="mux_tcp">TCP 并发（0 至 128）</string>
+    <string name="mux_udp">XUDP 并发（0 至 1024）</string>
     <string name="mux_udp443">UDP/443 策略</string>
     <string name="mux_required_hint">XDRIVE 必须启用，无法关闭。</string>
     <string name="mux_server_hint">需要服务端支持 Xray Mux。</string>
     <string name="mux_vision_hint">Vision 仅使用 XUDP。</string>
     <string name="mux_xhttp_hint">XHTTP 使用自己的 XMUX，请在 XHTTP extra 中配置。</string>
-    <string name="mux_values_hint">0 使用默认行为，−1 表示该类流量不复用。</string>
+    <string name="mux_values_hint">0 表示该类流量不复用。</string>
     <string name="mux_unconfigured">未配置</string>
     <string name="mux_enabled">启用</string>
     <string name="mux_udp443_reject">拒绝</string>

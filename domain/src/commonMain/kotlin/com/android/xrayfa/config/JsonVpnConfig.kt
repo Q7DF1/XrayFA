@@ -86,7 +86,7 @@ object JsonVpnConfig {
 
     fun prepare(text: String, transport: JsonVpnTransport, inboundTag: String? = null): String {
         if (!transport.nativeTun && transport.socksPort !in 1..65535) fail(JsonConfigError.CONFLICT)
-        val source = inspect(text)
+        val source = XDriveForm.migrateLegacyRuntimeOutbounds(inspect(text))
         val originalInbounds = (source["inbounds"] as? JsonArray).orEmpty().map { it as JsonObject }
         val routing = (source["routing"] as? JsonObject) ?: JsonObject(emptyMap())
         val rules = (routing["rules"] as? JsonArray) ?: if (routing["rules"] == null) JsonArray(emptyList()) else fail(JsonConfigError.INVALID_CONFIG)

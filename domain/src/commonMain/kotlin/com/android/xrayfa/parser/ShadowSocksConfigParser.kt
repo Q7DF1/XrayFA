@@ -8,7 +8,6 @@ import com.android.xrayfa.dto.ParsedNode
 import com.android.xrayfa.dto.ShadowSocksConfig
 import com.android.xrayfa.model.OutboundObject
 import com.android.xrayfa.model.ShadowSocksOutboundConfigurationObject
-import com.android.xrayfa.model.ShadowSocksServerObject
 import com.android.xrayfa.model.stream.StreamSettingsObject
 import com.android.xrayfa.common.utils.Base64Compat
 import com.android.xrayfa.common.utils.UrlCodec
@@ -87,14 +86,10 @@ class ShadowSocksConfigParser(
             tag = "proxy",
             protocol = "shadowsocks",
             settings = ShadowSocksOutboundConfigurationObject(
-                servers = listOf(
-                    ShadowSocksServerObject(
-                        address = shadowSocksConfig.server,
-                        method = shadowSocksConfig.method,
-                        password = shadowSocksConfig.password,
-                        port = shadowSocksConfig.port,
-                    ),
-                ),
+                address = shadowSocksConfig.server,
+                port = shadowSocksConfig.port,
+                method = shadowSocksConfig.method,
+                password = shadowSocksConfig.password,
             ),
             streamSettings = StreamSettingsObject(
                 network = "tcp",

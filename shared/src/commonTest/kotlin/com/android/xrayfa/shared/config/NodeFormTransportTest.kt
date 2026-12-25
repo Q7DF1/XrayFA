@@ -127,22 +127,28 @@ class NodeFormTransportTest {
         val reopened = editor.parseForm("vless", saved.url, muxSettings = saved.muxSettings)
         assertEquals(form.mux, reopened.mux)
         val preview = Json.parseToJsonElement(editor.previewOutbound(reopened)).jsonObject
-        assertEquals(4, preview["mux"]!!.jsonObject["concurrency"]!!.jsonPrimitive.int)
+        assertNull(preview["mux"])
+        assertEquals(4, preview["settings"]!!.jsonObject["multiplex"]!!.jsonObject["maxInnerConns"]!!.jsonPrimitive.int)
         assertTrue(editor.saveForm(12, reopened.copy(mux = null)))
         assertNull(nodes.nodes.value.single().muxSettings)
-        assertNull(Json.parseToJsonElement(editor.previewOutbound(reopened.copy(mux = null))).jsonObject["mux"])
+        val cleared = Json.parseToJsonElement(editor.previewOutbound(reopened.copy(mux = null))).jsonObject
+        assertNull(cleared["mux"])
+        assertNull(cleared["settings"]!!.jsonObject["multiplex"])
     }
 
     @Test fun muxValidatesInputAndNormalizesVision() {
         val base = editor.parseForm("vless", "vless://$id@example.com:443?security=tls")
         assertNotNull(editor.validationIssue(base.copy(mux = NodeMuxForm("129"))))
+        assertNotNull(editor.validationIssue(base.copy(mux = NodeMuxForm("-1"))))
         assertNotNull(editor.validationIssue(base.copy(mux = NodeMuxForm(xudpConcurrency = "bad"))))
         assertNotNull(editor.validationIssue(base.copy(network = "xhttp", mux = NodeMuxForm())))
         val vision = base.copy(flow = "xtls-rprx-vision", mux = NodeMuxForm())
         assertNull(editor.validationIssue(vision))
-        val mux = Json.parseToJsonElement(editor.previewOutbound(vision)).jsonObject["mux"]!!.jsonObject
-        assertEquals(-1, mux["concurrency"]!!.jsonPrimitive.int)
-        assertEquals(8, mux["xudpConcurrency"]!!.jsonPrimitive.int)
+        val preview = Json.parseToJsonElement(editor.previewOutbound(vision)).jsonObject
+        assertNull(preview["mux"])
+        val multiplex = preview["settings"]!!.jsonObject["multiplex"]!!.jsonObject
+        assertEquals(0, multiplex["maxInnerConns"]!!.jsonPrimitive.int)
+        assertEquals(8, multiplex["xudpMaxInnerConns"]!!.jsonPrimitive.int)
     }
 
     @Test fun switchingToXdriveAppliesItsMuxAndFlowRequirements() {
@@ -196,7 +202,9 @@ class NodeFormTransportTest {
     @Test fun xdriveMuxRemainsRequiredAndCanBeTuned() {
         val form = xdriveForm().copy(mux = NodeMuxForm("4", "16", "allow"))
         assertNull(editor.validationIssue(form))
-        assertEquals(4, form.xdriveForm().build()["outbounds"]!!.jsonArray[0].jsonObject["mux"]!!.jsonObject["concurrency"]!!.jsonPrimitive.int)
+        val outbound = form.xdriveForm().build()["outbounds"]!!.jsonArray[0].jsonObject
+        assertNull(outbound["mux"])
+        assertEquals(4, outbound["settings"]!!.jsonObject["multiplex"]!!.jsonObject["maxInnerConns"]!!.jsonPrimitive.int)
         assertNotNull(editor.validationIssue(form.copy(mux = NodeMuxForm("-1"))))
         assertNotNull(editor.validationIssue(form.copy(mux = NodeMuxForm(udp443 = "skip"))))
         assertTrue(xdriveForm().xdriveForm().muxConfig().enabled)

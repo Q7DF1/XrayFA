@@ -20,10 +20,35 @@ class XDriveConfigTest {
         val runtime = Json.parseToJsonElement(JsonVpnConfig.prepare(source.toString(), JsonVpnTransport())).jsonObject
         assertEquals(source["outbounds"]!!.jsonArray.first(), runtime["outbounds"]!!.jsonArray.first())
         val outbound = source["outbounds"]!!.jsonArray.first().jsonObject
-        assertTrue(outbound["mux"]!!.jsonObject["enabled"]!!.jsonPrimitive.boolean)
+        assertNull(outbound["mux"])
+        val settings = outbound["settings"]!!.jsonObject
+        assertNull(settings["vnext"])
+        assertEquals(8, settings["multiplex"]!!.jsonObject["maxInnerConns"]!!.jsonPrimitive.int)
         assertEquals("xdrive", outbound["streamSettings"]!!.jsonObject["network"]!!.jsonPrimitive.content)
         assertNull(outbound["streamSettings"]!!.jsonObject["xdriveSettings"]!!.jsonObject["secrets"])
         assertNull(source["inbounds"])
+    }
+
+    @Test fun legacyVnextAndMuxXDriveProfilesReopenAndUpgradeOnPrepare() {
+        val legacy = """{"outbounds":[{"protocol":"vless","tag":"proxy","settings":{"vnext":[{"address":"127.0.0.1","port":443,"users":[{"id":"00000000-0000-0000-0000-000000000001","encryption":"$encryption","flow":""}]}]},"streamSettings":{"network":"xdrive","security":"none","xdriveSettings":{"service":"local","remoteFolder":"/tmp/xdrive-legacy"}},"mux":{"enabled":true,"concurrency":6,"xudpConcurrency":12,"xudpProxyUDP443":"allow"}}]}"""
+        val reopened = assertNotNull(XDriveForm.fromJson(legacy))
+        assertNull(reopened.issue())
+        assertEquals(6, reopened.muxConfig().concurrency)
+        assertEquals(12, reopened.muxConfig().xudpConcurrency)
+        assertEquals("allow", reopened.muxConfig().xudpProxyUDP443)
+        val built = reopened.build()["outbounds"]!!.jsonArray.first().jsonObject
+        assertNull(built["mux"])
+        assertNull(built["settings"]!!.jsonObject["vnext"])
+        assertEquals(6, built["settings"]!!.jsonObject["multiplex"]!!.jsonObject["maxInnerConns"]!!.jsonPrimitive.int)
+
+        val runtime = Json.parseToJsonElement(JsonVpnConfig.prepare(legacy, JsonVpnTransport())).jsonObject
+        val runtimeOut = runtime["outbounds"]!!.jsonArray.first().jsonObject
+        assertNull(runtimeOut["mux"])
+        assertNull(runtimeOut["settings"]!!.jsonObject["vnext"])
+        assertEquals("00000000-0000-0000-0000-000000000001", runtimeOut["settings"]!!.jsonObject["id"]!!.jsonPrimitive.content)
+        assertEquals(6, runtimeOut["settings"]!!.jsonObject["multiplex"]!!.jsonObject["maxInnerConns"]!!.jsonPrimitive.int)
+        assertEquals(12, runtimeOut["settings"]!!.jsonObject["multiplex"]!!.jsonObject["xudpMaxInnerConns"]!!.jsonPrimitive.int)
+        assertEquals("allow", runtimeOut["settings"]!!.jsonObject["multiplex"]!!.jsonObject["xudpProxyUDP443"]!!.jsonPrimitive.content)
     }
 
     @Test fun everyBackendRoundTripsWithoutCreatingAShareLink() {
@@ -72,18 +97,20 @@ class XDriveConfigTest {
     @Test fun unsupportedMuxValuesStayAccessibleInTheRawEditor() {
         val source = form().build()
         val outbound = source["outbounds"]!!.jsonArray.single().jsonObject
+        val settings = outbound["settings"]!!.jsonObject
         assertNotNull(form().editableMuxConfig())
-        for (mux in listOf(
-            """{"enabled":false}""",
-            """{"enabled":true,"concurrency":512}""",
-            """{"enabled":true,"xudpConcurrency":-1}""",
-            """{"enabled":true,"concurrency":{}}""",
+        for (multiplex in listOf(
+            """{"maxInnerConns":-1}""",
+            """{"maxInnerConns":512}""",
+            """{"xudpMaxInnerConns":-1}""",
+            """{"xudpProxyUDP443":"skip"}""",
+            """{"maxInnerConns":{}}""",
             """[]""",
         )) {
-            val changed = JsonObject(outbound + ("mux" to Json.parseToJsonElement(mux)))
+            val changed = JsonObject(outbound + ("settings" to JsonObject(settings + ("multiplex" to Json.parseToJsonElement(multiplex)))))
             val text = JsonObject(source + ("outbounds" to JsonArray(listOf(changed)))).toString()
             val profile = assertNotNull(XDriveForm.fromJson(text))
-            assertNull(profile.editableMuxConfig(), mux)
+            assertNull(profile.editableMuxConfig(), multiplex)
         }
     }
 
@@ -91,7 +118,8 @@ class XDriveConfigTest {
         assertNull(XDriveForm.fromJson("not-json"))
         val config = form().build()
         val outbound = config["outbounds"]!!.jsonArray[0].jsonObject
-        val invalid = JsonObject(outbound + ("mux" to buildJsonObject { put("enabled", false) }))
+        val settings = outbound["settings"]!!.jsonObject
+        val invalid = JsonObject(outbound + ("settings" to JsonObject(settings + ("multiplex" to buildJsonObject { put("maxInnerConns", -1) }))))
         val imported = assertNotNull(XDriveForm.fromJson(JsonObject(config + ("outbounds" to JsonArray(listOf(invalid)))).toString()))
         assertEquals("mux", imported.issue())
         val multiple = JsonObject(config + ("outbounds" to JsonArray(listOf(outbound, outbound))))
@@ -118,22 +146,19 @@ class XDriveConfigTest {
             val source = form("s3").copy(security = "tls").build()
             val out = source["outbounds"]!!.jsonArray[0].jsonObject
             fun JsonObject.extra() = JsonObject(this + ("future" to JsonPrimitive(42)))
-            val settings = out["settings"]!!.jsonObject
-            val server = settings["vnext"]!!.jsonArray[0].jsonObject
-            val user = server["users"]!!.jsonArray[0].jsonObject.extra()
-            val newServer = JsonObject(server.extra() + ("users" to JsonArray(listOf(user))))
+            val settings = out["settings"]!!.jsonObject.extra()
             val stream = out["streamSettings"]!!.jsonObject
             val drive = stream["xdriveSettings"]!!.jsonObject
             val newDrive = JsonObject(drive + ("s3" to drive["s3"]!!.jsonObject.extra()))
             val tls = buildJsonObject { put("serverName", ""); put("alpn", alpn); put("future", 42) }
             val newStream = JsonObject(stream.extra() + mapOf("xdriveSettings" to newDrive, "tlsSettings" to tls))
-            val newOut = JsonObject(out.extra() + mapOf("settings" to JsonObject(settings + ("vnext" to JsonArray(listOf(newServer)))), "streamSettings" to newStream))
+            val newOut = JsonObject(out.extra() + mapOf("settings" to settings, "streamSettings" to newStream))
             val root = JsonObject(source + ("outbounds" to JsonArray(listOf(newOut))))
             val imported = assertNotNull(XDriveForm.fromJson(root.toString()))
             assertEquals(root, imported.build())
             val changed = imported.copy(id = "updated").build()["outbounds"]!!.jsonArray[0].jsonObject
             assertEquals(newStream, changed["streamSettings"])
-            assertEquals(JsonPrimitive(42), changed["settings"]!!.jsonObject["vnext"]!!.jsonArray[0].jsonObject["future"])
+            assertEquals(JsonPrimitive(42), changed["settings"]!!.jsonObject["future"])
         }
     }
 
@@ -141,12 +166,8 @@ class XDriveConfigTest {
         val config = form().build()
         val out = config["outbounds"]!!.jsonArray[0].jsonObject
         val settings = out["settings"]!!.jsonObject
-        val server = settings["vnext"]!!.jsonArray[0].jsonObject
-        val user = server["users"]!!.jsonArray[0].jsonObject
         for ((field, value) in listOf("flow" to JsonPrimitive("xtls-rprx-vision"), "testpre" to JsonPrimitive(1))) {
-            val newUser = JsonObject(user + (field to value))
-            val newServer = JsonObject(server + ("users" to JsonArray(listOf(newUser))))
-            val newOut = JsonObject(out + ("settings" to JsonObject(settings + ("vnext" to JsonArray(listOf(newServer))))))
+            val newOut = JsonObject(out + ("settings" to JsonObject(settings + (field to value))))
             val root = JsonObject(config + ("outbounds" to JsonArray(listOf(newOut))))
             assertEquals(field, assertNotNull(XDriveForm.fromJson(root.toString())).issue())
         }

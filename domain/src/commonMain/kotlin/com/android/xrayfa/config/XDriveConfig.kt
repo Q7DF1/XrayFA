@@ -106,21 +106,42 @@ data class XDriveForm(
         val override = muxOverride
         if (override != null && (runCatching { NodeMuxConfig.validate(override) }.isFailure ||
                 override.concurrency < 0 || override.xudpConcurrency < 0 || override.xudpProxyUDP443 == "skip")) return "mux"
-        val mux = originalOutbound()?.get("mux") as? JsonObject
-        if (original != null && (mux == null || mux["enabled"] != JsonPrimitive(true) ||
-                mux["concurrency"]?.let { (it as? JsonPrimitive)?.intOrNull?.let { n -> n < 0 } ?: true } == true ||
-                mux["xudpConcurrency"]?.let { (it as? JsonPrimitive)?.intOrNull?.let { n -> n < 0 } ?: true } == true ||
-                mux["xudpProxyUDP443"]?.let { it !in listOf(JsonPrimitive("reject"), JsonPrimitive("allow"), JsonPrimitive("")) } == true)) return "mux"
+        if (original != null && override == null && !validImportedMultiplex()) return "mux"
         if (originalUser()?.get("testpre")?.let { (it as? JsonPrimitive)?.intOrNull != 0 } == true) return "testpre"
         return null
+    }
+
+    private fun validImportedMultiplex(): Boolean {
+        val settings = originalOutbound()?.obj("settings").orEmpty()
+        val native = settings["multiplex"]
+        if (native != null) {
+            val obj = native as? JsonObject ?: return false
+            val tcp = obj["maxInnerConns"]?.let { (it as? JsonPrimitive)?.takeIf { p -> !p.isString }?.intOrNull ?: return false } ?: 0
+            val udp = obj["xudpMaxInnerConns"]?.let { (it as? JsonPrimitive)?.takeIf { p -> !p.isString }?.intOrNull ?: return false } ?: 0
+            val maxReuse = obj["maxReuseTimes"]?.let { (it as? JsonPrimitive)?.takeIf { p -> !p.isString }?.intOrNull ?: return false } ?: 0
+            val xudpReuse = obj["xudpMaxReuseTimes"]?.let { (it as? JsonPrimitive)?.takeIf { p -> !p.isString }?.intOrNull ?: return false } ?: 0
+            if (tcp !in 0..128 || udp !in 0..1024 || maxReuse < 0 || xudpReuse < 0) return false
+            val udp443 = obj["xudpProxyUDP443"]
+            if (udp443 != null && udp443 !in listOf(JsonPrimitive("reject"), JsonPrimitive("allow"), JsonPrimitive(""))) return false
+            return true
+        }
+        val legacy = originalOutbound()?.get("mux") ?: return true
+        val mux = legacy as? JsonObject ?: return false
+        if (mux["enabled"] != JsonPrimitive(true)) return false
+        val tcp = mux["concurrency"]?.let { (it as? JsonPrimitive)?.takeIf { p -> !p.isString }?.intOrNull ?: return false } ?: 8
+        val udp = mux["xudpConcurrency"]?.let { (it as? JsonPrimitive)?.takeIf { p -> !p.isString }?.intOrNull ?: return false } ?: 0
+        if (tcp !in 0..128 || udp !in 0..1024) return false
+        val udp443 = mux["xudpProxyUDP443"]
+        if (udp443 != null && udp443 !in listOf(JsonPrimitive("reject"), JsonPrimitive("allow"), JsonPrimitive(""))) return false
+        return true
     }
 
     fun build(): JsonObject {
         require(issue() == null) { "Invalid XDRIVE configuration" }
         val outbound = originalOutbound().orEmpty()
         val settings = outbound.obj("settings")
-        val server = settings["vnext"]?.jsonArray?.firstOrNull()?.jsonObject.orEmpty()
-        val user = originalUser().orEmpty()
+        val legacyServer = settings["vnext"]?.jsonArray?.firstOrNull()?.jsonObject.orEmpty()
+        val legacyUser = legacyServer["users"]?.jsonArray?.firstOrNull()?.jsonObject.orEmpty()
         val stream = outbound.obj("streamSettings")
         val oldDrive = stream.obj("xdriveSettings")
         val extra = Json.parseToJsonElement(advanced).jsonObject
@@ -154,22 +175,39 @@ data class XDriveForm(
                 }))
             } else remove("tlsSettings")
         }
-        val newUser = JsonObject(user + buildJsonObject { put("id", id); put("encryption", encryption); put("flow", flow) })
-        val newServer = JsonObject(server + buildJsonObject {
+        val oldMultiplex = settings.obj("multiplex")
+        val multiplexElement: JsonElement = muxOverride?.let {
+            JsonObject(oldMultiplex + buildJsonObject {
+                put("maxInnerConns", it.concurrency.coerceAtLeast(0))
+                put("xudpMaxInnerConns", it.xudpConcurrency.coerceAtLeast(0))
+                put("xudpProxyUDP443", it.xudpProxyUDP443)
+            })
+        } ?: settings["multiplex"] ?: outbound["mux"]?.let {
+            val raw = it.jsonObject
+            buildJsonObject {
+                put("maxInnerConns", (raw["concurrency"]?.jsonPrimitive?.intOrNull ?: 8).coerceAtLeast(0))
+                put("xudpMaxInnerConns", (raw["xudpConcurrency"]?.jsonPrimitive?.intOrNull ?: 0).coerceAtLeast(0))
+                put("xudpProxyUDP443", raw.str("xudpProxyUDP443").ifBlank { "reject" })
+            }
+        } ?: buildJsonObject {
+            put("maxInnerConns", 8); put("xudpMaxInnerConns", 8); put("xudpProxyUDP443", "reject")
+        }
+        val preservedSettings = (settings - "vnext") +
+            (legacyServer - setOf("address", "port", "users")) +
+            (legacyUser - setOf("id", "encryption", "flow"))
+        val newSettings = JsonObject(preservedSettings + buildJsonObject {
             put("address", address)
             put("port", port)
-            put("users", JsonArray(listOf(newUser)))
+            put("id", id)
+            put("encryption", encryption)
+            put("flow", flow)
+            put("multiplex", multiplexElement)
         })
-        val newOutbound = JsonObject(outbound + buildJsonObject {
+        val newOutbound = JsonObject((outbound - "mux") + buildJsonObject {
             put("protocol", "vless")
             if (!outbound.containsKey("tag")) put("tag", "proxy")
-            put("settings", JsonObject(settings + ("vnext" to JsonArray(listOf(newServer)))))
+            put("settings", newSettings)
             put("streamSettings", JsonObject(newStream))
-            put("mux", muxOverride?.let {
-                JsonObject(outbound.obj("mux") + Json.parseToJsonElement(NodeMuxConfig.encode(it)).jsonObject)
-            } ?: outbound["mux"] ?: buildJsonObject {
-                put("enabled", true); put("concurrency", 8); put("xudpConcurrency", 8); put("xudpProxyUDP443", "reject")
-            })
         })
         val outbounds: MutableList<JsonElement> = (original?.get("outbounds") as? JsonArray)?.toMutableList() ?: mutableListOf(newOutbound)
         outbounds[outboundIndex] = newOutbound
@@ -182,8 +220,16 @@ data class XDriveForm(
         muxConfig().also(NodeMuxConfig::validate)
     }.getOrNull()
 
-    fun muxConfig(): MuxObject = muxOverride ?: originalOutbound()?.get("mux")?.let {
-        // Imported defaults: zero means reuse the TCP tunnel, empty UDP443 means reject.
+    fun muxConfig(): MuxObject = muxOverride ?: originalOutbound()?.obj("settings")?.get("multiplex")?.let {
+        val raw = it.jsonObject
+        MuxObject(
+            enabled = true,
+            concurrency = raw["maxInnerConns"]?.jsonPrimitive?.intOrNull ?: 0,
+            xudpConcurrency = raw["xudpMaxInnerConns"]?.jsonPrimitive?.intOrNull ?: 0,
+            xudpProxyUDP443 = raw.str("xudpProxyUDP443").ifBlank { "reject" },
+        )
+    } ?: originalOutbound()?.get("mux")?.let {
+        // Legacy imported XDRIVE records stored Mux at the outbound root.
         val raw = it.jsonObject
         MuxObject(enabled = raw["enabled"]?.jsonPrimitive?.booleanOrNull ?: false,
             concurrency = raw["concurrency"]?.jsonPrimitive?.intOrNull ?: 8,
@@ -192,8 +238,12 @@ data class XDriveForm(
     } ?: MuxObject(concurrency = 8, xudpConcurrency = 8)
 
     private fun originalOutbound(): JsonObject? = (original?.get("outbounds") as? JsonArray)?.get(outboundIndex) as? JsonObject
-    private fun originalUser(): JsonObject? = originalOutbound()?.obj("settings")?.get("vnext")?.jsonArray?.firstOrNull()?.jsonObject
-        ?.get("users")?.jsonArray?.firstOrNull() as? JsonObject
+    private fun originalUser(): JsonObject? {
+        val settings = originalOutbound()?.obj("settings") ?: return null
+        return settings["vnext"]?.jsonArray?.firstOrNull()?.jsonObject
+            ?.get("users")?.jsonArray?.firstOrNull() as? JsonObject
+            ?: settings
+    }
 
     companion object {
         val services = listOf("google-drive", "s3", "template", "local")
@@ -210,16 +260,25 @@ data class XDriveForm(
             val (index, value) = candidates.single()
             val outbound = value.jsonObject
             if (outbound.str("protocol") != "vless") return null
-            val servers = outbound.obj("settings")["vnext"] as? JsonArray ?: return null
-            if (servers.size != 1) return null
-            val storedServer = servers.single().jsonObject
+            val settings = outbound["settings"] as? JsonObject ?: return null
+            val storedServer: JsonObject
+            val user: JsonObject
+            if (settings.containsKey("vnext")) {
+                if (listOf("address", "port", "id", "encryption", "flow").any(settings::containsKey)) return null
+                val servers = settings["vnext"] as? JsonArray ?: return null
+                if (servers.size != 1) return null
+                storedServer = servers.single().jsonObject
+                val users = storedServer["users"] as? JsonArray ?: return null
+                if (users.size != 1) return null
+                user = users.single().jsonObject
+            } else {
+                storedServer = settings
+                user = settings
+            }
             if (!storedServer.stringFields("address") || storedServer["port"]?.let {
                     val number = it as? JsonPrimitive
                     number == null || number.isString || number.intOrNull == null
                 } == true) return null
-            val users = storedServer["users"] as? JsonArray ?: return null
-            if (users.size != 1) return null
-            val user = users.single().jsonObject
             val stream = outbound.obj("streamSettings")
             val drive = stream["xdriveSettings"] as? JsonObject ?: return null
             // Leave malformed or dormant owned subtrees to the raw editor. Otherwise opening
@@ -253,6 +312,51 @@ data class XDriveForm(
                 verifyPeerCertByName = tls.str("verifyPeerCertByName"), echConfigList = tls.str("echConfigList"),
                 advanced = JsonObject(drive - ownedKeys).toString(), original = root, outboundIndex = index)
         }.getOrNull()
+
+        /** Upgrades legacy vnext/mux XDRIVE outbounds in-place so persisted profiles run on xray-core v26.12.22+. */
+        internal fun migrateLegacyRuntimeOutbounds(root: JsonObject): JsonObject {
+            val outbounds = root["outbounds"] as? JsonArray ?: return root
+            var changed = false
+            val migrated = outbounds.map { element ->
+                val outbound = element as? JsonObject ?: return@map element
+                val stream = outbound["streamSettings"] as? JsonObject ?: return@map element
+                if (outbound.str("protocol") != "vless" || stream.str("network") != "xdrive") return@map element
+                val settings = outbound["settings"] as? JsonObject ?: return@map element
+                val hasLegacyVnext = settings["vnext"] is JsonArray
+                val hasLegacyMux = outbound.containsKey("mux")
+                if (!hasLegacyVnext && !hasLegacyMux) return@map element
+                val newSettings = if (hasLegacyVnext) {
+                    val servers = settings["vnext"] as JsonArray
+                    if (servers.size != 1) return@map element
+                    val server = servers.single() as? JsonObject ?: return@map element
+                    val users = server["users"] as? JsonArray ?: return@map element
+                    if (users.size != 1) return@map element
+                    val user = users.single() as? JsonObject ?: return@map element
+                    (settings - "vnext") + (server - "users") + user
+                } else {
+                    settings
+                }
+                val withMultiplex = if (!newSettings.containsKey("multiplex") && outbound["mux"] is JsonObject) {
+                    val raw = outbound["mux"]!!.jsonObject
+                    if (raw["enabled"] == JsonPrimitive(false)) {
+                        newSettings
+                    } else {
+                        val tcp = (raw["concurrency"] as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull ?: 8
+                        val udp = (raw["xudpConcurrency"] as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull ?: 0
+                        newSettings + ("multiplex" to buildJsonObject {
+                            put("maxInnerConns", tcp.coerceAtLeast(0))
+                            put("xudpMaxInnerConns", udp.coerceAtLeast(0))
+                            put("xudpProxyUDP443", raw.str("xudpProxyUDP443").ifBlank { "reject" })
+                        })
+                    }
+                } else {
+                    newSettings
+                }
+                changed = true
+                JsonObject((outbound - "mux") + ("settings" to JsonObject(withMultiplex)))
+            }
+            return if (changed) JsonObject(root + ("outbounds" to JsonArray(migrated))) else root
+        }
 
         private fun validPath(value: String): Boolean = value.isNotEmpty() &&
             value.none { it.code < 32 || it.code == 127 || it == '\\' } &&

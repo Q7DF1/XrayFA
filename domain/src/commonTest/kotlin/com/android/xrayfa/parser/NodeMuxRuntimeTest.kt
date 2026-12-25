@@ -15,35 +15,46 @@ class NodeMuxRuntimeTest {
     private suspend fun config(options: CoreStartOptions) = Json.parseToJsonElement(factory.getParser(options.url).parse(options)).jsonObject
 
     @Test fun absentMuxIsOmittedAndEachChainHopUsesItsOwnConfiguration() = runBlocking {
-        assertNull(config(CoreStartOptions(link))["outbounds"]!!.jsonArray.first().jsonObject["mux"])
+        val plain = config(CoreStartOptions(link))["outbounds"]!!.jsonArray.first().jsonObject
+        assertNull(plain["mux"])
+        assertNull(plain["settings"]!!.jsonObject["multiplex"])
         val outbounds = config(CoreStartOptions(link, preUrl = link, nextUrl = link,
             muxSettings = mux(4), preMuxSettings = mux(2), nextMuxSettings = mux(16)))["outbounds"]!!.jsonArray
         val byTag = outbounds.associate { it.jsonObject["tag"]!!.jsonPrimitive.content to it.jsonObject }
         for ((tag, expected) in mapOf("proxy" to 4, "pre-node" to 2, "next-node" to 16)) {
-            assertEquals(expected, byTag[tag]!!["mux"]!!.jsonObject["concurrency"]!!.jsonPrimitive.int)
+            assertNull(byTag[tag]!!["mux"])
+            assertEquals(expected, byTag[tag]!!["settings"]!!.jsonObject["multiplex"]!!.jsonObject["maxInnerConns"]!!.jsonPrimitive.int)
         }
         assertNull(byTag["direct"]!!["mux"])
     }
 
     @Test fun visionKeepsXudpAndDisablesTcpMux() = runBlocking {
         val node = "$link&flow=xtls-rprx-vision"
-        val result = config(CoreStartOptions(node, muxSettings = mux(8, 32)))["outbounds"]!!.jsonArray.first().jsonObject["mux"]!!.jsonObject
-        assertTrue(result["enabled"]!!.jsonPrimitive.boolean)
-        assertEquals(-1, result["concurrency"]!!.jsonPrimitive.int)
-        assertEquals(32, result["xudpConcurrency"]!!.jsonPrimitive.int)
+        val outbound = config(CoreStartOptions(node, muxSettings = mux(8, 32)))["outbounds"]!!.jsonArray.first().jsonObject
+        assertNull(outbound["mux"])
+        val result = outbound["settings"]!!.jsonObject["multiplex"]!!.jsonObject
+        assertEquals(0, result["maxInnerConns"]!!.jsonPrimitive.int)
+        assertEquals(32, result["xudpMaxInnerConns"]!!.jsonPrimitive.int)
     }
 
     @Test fun unsupportedTransportAndProtocolDoNotApplyStoredMux() = runBlocking {
-        for (url in listOf("$link&type=xhttp", "hysteria2://password@example.com:443?sni=example.com")) {
-            assertNull(config(CoreStartOptions(url, muxSettings = mux(8)))["outbounds"]!!.jsonArray.first().jsonObject["mux"])
+        for (url in listOf(
+            "$link&type=xhttp",
+            "hysteria2://password@example.com:443?sni=example.com",
+            "trojan://password@example.com:443",
+            "http://example.com:8080",
+        )) {
+            val outbound = config(CoreStartOptions(url, muxSettings = mux(8)))["outbounds"]!!.jsonArray.first().jsonObject
+            assertNull(outbound["mux"])
+            assertNull(outbound["settings"]?.jsonObject?.get("multiplex"))
         }
     }
 
-    @Test fun httpWithMuxUdpDoesNotInstallTcpOnlyBypassRules() = runBlocking {
+    @Test fun httpAlwaysInstallsTcpOnlyBypassRulesWithoutLegacyMux() = runBlocking {
         val settings = ParserTestFixtures.settings
         val parser = ParserTestFixtures.factory(settings).getParser("http://example.com:8080")
         val json = Json.parseToJsonElement(parser.parse(CoreStartOptions("http://example.com:8080", muxSettings = mux(8)))).jsonObject
         val rules = json["routing"]!!.jsonObject["rules"]!!.jsonArray
-        assertFalse(rules.any { it.jsonObject["ruleTag"]?.jsonPrimitive?.content == "UDP Direct (TCP-only proxy)" })
+        assertTrue(rules.any { it.jsonObject["ruleTag"]?.jsonPrimitive?.content == "UDP Direct (TCP-only proxy)" })
     }
 }

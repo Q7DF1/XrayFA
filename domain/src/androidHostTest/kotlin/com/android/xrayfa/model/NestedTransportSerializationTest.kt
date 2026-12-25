@@ -7,19 +7,23 @@ import com.google.gson.Gson
 import kotlinx.serialization.json.*
 import org.junit.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertNull
 
 class NestedTransportSerializationTest {
     @Test
-    fun bothEncodersPreserveJsonTypesAndUseEnabled() {
+    fun bothEncodersPreserveJsonTypesAndNestedMultiplex() {
         val extra = Json.parseToJsonElement("""{"noSSEHeader":true,"xmux":{"maxConnections":3},"headers":{"X-Test":"a=b&c"},"downloadSettings":{"network":"xhttp"}}""").jsonObject
         val mask = Json.parseToJsonElement("""{"password":"secret"}""").jsonObject
         val config = XrayConfiguration(
             inbounds = emptyList(),
             outbounds = listOf(OutboundObject(
-                tag = "proxy", protocol = "vless", settings = NoneOutboundConfigurationObject(),
-                mux = MuxObject(enabled = false),
+                tag = "proxy", protocol = "vless",
+                settings = VLESSOutboundConfigurationObject(
+                    address = "example.com",
+                    port = 443,
+                    id = "00000000-0000-0000-0000-000000000001",
+                    multiplex = MultiplexObject(maxInnerConns = 4, xudpMaxInnerConns = 8),
+                ),
                 streamSettings = StreamSettingsObject(network = "xhttp",
                     xhttpSettings = XHttpSettings(extra = extra),
                     finalMask = FinalMask(udp = listOf(MaskObject("salamander", mask)),
@@ -34,7 +38,7 @@ class NestedTransportSerializationTest {
         val stream = outbound["streamSettings"]!!.jsonObject
         assertEquals(extra, stream["xhttpSettings"]!!.jsonObject["extra"])
         assertEquals(mask, stream["finalMask"]!!.jsonObject["udp"]!!.jsonArray[0].jsonObject["settings"])
-        assertFalse(outbound["mux"]!!.jsonObject["enabled"]!!.jsonPrimitive.boolean)
-        assertNull(outbound["mux"]!!.jsonObject["enable"])
+        assertNull(outbound["mux"])
+        assertEquals(4, outbound["settings"]!!.jsonObject["multiplex"]!!.jsonObject["maxInnerConns"]!!.jsonPrimitive.int)
     }
 }

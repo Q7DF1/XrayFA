@@ -369,14 +369,14 @@
     <string name="xdrive_chain_error">Remove this node from subscription proxy chains before selecting XDRIVE. XDRIVE cannot preserve subscription proxy chains.</string>
     <string name="xdrive_limits">Offline delay tests and subscription proxy chains are currently unavailable for XDRIVE.</string>
     <string name="mux_title">Mux multiplexing</string>
-    <string name="mux_tcp">TCP concurrency (−1 to 128)</string>
-    <string name="mux_udp">XUDP concurrency (−1 to 1024)</string>
+    <string name="mux_tcp">TCP concurrency (0 to 128)</string>
+    <string name="mux_udp">XUDP concurrency (0 to 1024)</string>
     <string name="mux_udp443">UDP/443 policy</string>
     <string name="mux_required_hint">Required by XDRIVE; cannot be disabled.</string>
     <string name="mux_server_hint">Requires a server that supports Xray Mux.</string>
     <string name="mux_vision_hint">Vision uses XUDP only.</string>
     <string name="mux_xhttp_hint">XHTTP uses its own XMUX. Configure it in the XHTTP extra settings.</string>
-    <string name="mux_values_hint">0 uses the default behavior; −1 disables multiplexing for that traffic.</string>
+    <string name="mux_values_hint">0 disables multiplexing for that traffic.</string>
     <string name="mux_unconfigured">Not configured</string>
     <string name="mux_enabled">Enabled</string>
     <string name="mux_udp443_reject">Reject</string>
