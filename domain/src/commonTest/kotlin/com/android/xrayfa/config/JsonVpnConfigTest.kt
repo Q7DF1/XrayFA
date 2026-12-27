@@ -1,5 +1,15 @@
 package com.android.xrayfa.config
 
+import com.android.xrayfa.common.routing.DomainStrategy
+import com.android.xrayfa.common.routing.RoutingMode
+import com.android.xrayfa.common.routing.Rule
+import com.android.xrayfa.common.routing.encodeRules
+import com.android.xrayfa.model.JSON_CONFIG_PREFIX
+import com.android.xrayfa.model.Node
+import com.android.xrayfa.model.jsonConfigIdentifier
+import com.android.xrayfa.model.jsonFollowAppDns
+import com.android.xrayfa.model.jsonFollowAppRouting
+import com.android.xrayfa.model.jsonInboundTag
 import kotlinx.serialization.json.*
 import kotlin.test.*
 
@@ -252,5 +262,303 @@ class JsonVpnConfigTest {
         assertEquals(true, inbound["sniffing"]!!.jsonObject["enabled"]!!.jsonPrimitive.boolean)
         assertFailsWith<JsonConfigException> { JsonVpnConfig.inspect("""{"outbounds":[{"protocol":"freedom"}],"stats":null}""") }
         assertFailsWith<JsonConfigException> { JsonVpnConfig.prepare("""{"outbounds":[{"protocol":"freedom"}],"routing":{"rules":[null]}}""", transport) }
+    }
+
+    @Test fun followAppRoutingReordersPrimaryPreservesCustomOutboundsAndReactsToSettings() {
+        // Outbounds intentionally put "direct" (with custom fragment) at index 0 and "proxy" at index 1.
+        val config = """{
+            "outbounds": [
+                {"protocol": "freedom", "tag": "direct", "settings": {"fragment": {"packets": "tlshello"}}},
+                {"protocol": "vless", "tag": "proxy"}
+            ],
+            "routing": {"rules": [{"type": "field", "outboundTag": "direct", "domain": ["geosite:all"]}]}
+        }"""
+        val routeTransport = transport.copy(
+            appRouting = JsonAppRouting(
+                routingMode = RoutingMode.ROUTE.code,
+                routingRules = encodeRules(
+                    listOf(
+                        Rule(domain = listOf("geosite:cn"), outboundTag = "direct"),
+                        Rule(domain = listOf("geosite:category-ads-all"), outboundTag = "block"),
+                    ),
+                ),
+                domainStrategy = DomainStrategy.IP_ON_DEMAND.code,
+            ),
+        )
+        val routeRuntime = Json.parseToJsonElement(
+            JsonVpnConfig.prepare(config, routeTransport, followAppRouting = true),
+        ).jsonObject
+        // Synthesized VPN inbound must enable sniffing so domain/geosite routing rules match on TUN/SOCKS.
+        val sniffing = routeRuntime["inbounds"]!!.jsonArray[0].jsonObject["sniffing"]!!.jsonObject
+        assertEquals(true, sniffing["enabled"]?.jsonPrimitive?.boolean)
+        assertEquals(
+            listOf("http", "tls", "quic"),
+            sniffing["destOverride"]!!.jsonArray.map { it.jsonPrimitive.content },
+        )
+        assertEquals(false, sniffing["routeOnly"]?.jsonPrimitive?.boolean)
+        val outbounds = routeRuntime["outbounds"]!!.jsonArray.map { it.jsonObject }
+        // Primary proxy outbound is moved to index 0 so Route-mode fallback never leaks to direct.
+        assertEquals("proxy", outbounds[0]["tag"]?.jsonPrimitive?.content)
+        // Custom direct outbound with fragment is preserved untouched.
+        val directOutbound = outbounds.single { it["tag"]?.jsonPrimitive?.content == "direct" }
+        assertEquals("tlshello", directOutbound["settings"]!!.jsonObject["fragment"]!!.jsonObject["packets"]!!.jsonPrimitive.content)
+        // Missing "block" outbound is auto-appended as blackhole.
+        assertEquals("blackhole", outbounds.single { it["tag"]?.jsonPrimitive?.content == "block" }["protocol"]?.jsonPrimitive?.content)
+
+        val routing = routeRuntime["routing"]!!.jsonObject
+        assertEquals("IPOnDemand", routing["domainStrategy"]?.jsonPrimitive?.content)
+        val rules = routing["rules"]!!.jsonArray.map { it.jsonObject }
+        assertEquals("198.18.0.1", rules[0]["ip"]!!.jsonArray[0].jsonPrimitive.content)
+        assertTrue(rules.any { it["outboundTag"]?.jsonPrimitive?.content == "direct" && it["domain"]?.jsonArray?.get(0)?.jsonPrimitive?.content == "geosite:cn" })
+        assertTrue(rules.none { it["domain"]?.jsonArray?.get(0)?.jsonPrimitive?.content == "geosite:all" })
+
+        // Switching to Global mode dynamically replaces rules with global catch-all.
+        val globalRuntime = Json.parseToJsonElement(
+            JsonVpnConfig.prepare(
+                config,
+                transport.copy(appRouting = JsonAppRouting(routingMode = RoutingMode.GLOBAL.code)),
+                followAppRouting = true,
+            ),
+        ).jsonObject
+        val globalRules = globalRuntime["routing"]!!.jsonObject["rules"]!!.jsonArray.map { it.jsonObject }
+        assertTrue(globalRules.any { it["port"]?.jsonPrimitive?.content == "0-65535" && it["outboundTag"]?.jsonPrimitive?.content == "proxy" })
+    }
+
+    @Test fun followAppRoutingRewritesProxyTagForCustomOrUntaggedOutboundAndHandlesHttpUdp() {
+        // Non-proxy tag at index 1 behind direct -> promoted to index 0 and proxy rules rewritten to "my-vless".
+        val customTagged = """{
+            "outbounds": [
+                {"protocol": "freedom", "tag": "direct"},
+                {"protocol": "vless", "tag": "my-vless"}
+            ]
+        }"""
+        val globalTransport = transport.copy(appRouting = JsonAppRouting(routingMode = RoutingMode.GLOBAL.code))
+        val runtime1 = Json.parseToJsonElement(
+            JsonVpnConfig.prepare(customTagged, globalTransport, followAppRouting = true),
+        ).jsonObject
+        assertEquals("my-vless", runtime1["outbounds"]!!.jsonArray[0].jsonObject["tag"]?.jsonPrimitive?.content)
+        val rules1 = runtime1["routing"]!!.jsonObject["rules"]!!.jsonArray.map { it.jsonObject }
+        assertTrue(rules1.any { it["outboundTag"]?.jsonPrimitive?.content == "my-vless" && it["port"]?.jsonPrimitive?.content == "0-65535" })
+
+        // Untagged HTTP outbound gets a generated proxy tag and UDP Direct (TCP-only proxy) rule.
+        val untaggedHttp = """{"outbounds": [{"protocol": "http"}]}"""
+        val runtime2 = Json.parseToJsonElement(
+            JsonVpnConfig.prepare(untaggedHttp, globalTransport, followAppRouting = true),
+        ).jsonObject
+        assertEquals("proxy", runtime2["outbounds"]!!.jsonArray[0].jsonObject["tag"]?.jsonPrimitive?.content)
+        val rules2 = runtime2["routing"]!!.jsonObject["rules"]!!.jsonArray.map { it.jsonObject }
+        assertTrue(rules2.any { it["network"]?.jsonPrimitive?.content == "udp" && it["outboundTag"]?.jsonPrimitive?.content == "direct" })
+    }
+
+    @Test fun followAppRoutingFailsClosedOnUnknownCustomRuleTagsAndResolvesPortConflict() {
+        val simple = """{"outbounds": [{"protocol": "vless", "tag": "proxy"}]}"""
+        val unknownTagTransport = transport.copy(
+            appRouting = JsonAppRouting(
+                routingMode = RoutingMode.ROUTE.code,
+                routingRules = encodeRules(listOf(Rule(domain = listOf("example.com"), outboundTag = "missing-warp"))),
+            ),
+        )
+        val err1 = assertFailsWith<JsonConfigException> {
+            JsonVpnConfig.prepare(simple, unknownTagTransport, followAppRouting = true)
+        }
+        assertEquals(JsonConfigError.INVALID_CONFIG, err1.reason)
+        assertEquals("missing-warp", err1.detail)
+
+        val balancerTransport = transport.copy(
+            appRouting = JsonAppRouting(
+                routingMode = RoutingMode.ROUTE.code,
+                routingRules = encodeRules(listOf(Rule(domain = listOf("example.com"), balancerTag = "my-balancer"))),
+            ),
+        )
+        val err2 = assertFailsWith<JsonConfigException> {
+            JsonVpnConfig.prepare(simple, balancerTransport, followAppRouting = true)
+        }
+        assertEquals(JsonConfigError.INVALID_CONFIG, err2.reason)
+        assertEquals("my-balancer", err2.detail)
+
+        // Imported config with two inbounds (one colliding with socksPort) + ambiguous rules succeeds when followAppRouting = true.
+        val multiInbound = """{
+            "inbounds": [
+                {"tag": "socks-in", "protocol": "socks", "listen": "127.0.0.1", "port": 12345},
+                {"tag": "http-in", "protocol": "http", "listen": "127.0.0.1", "port": 12346}
+            ],
+            "outbounds": [{"protocol": "vless", "tag": "proxy"}],
+            "routing": {"rules": [{"type": "field", "inboundTag": ["socks-in", "http-in"], "outboundTag": "proxy"}]}
+        }"""
+        val runtime = Json.parseToJsonElement(
+            JsonVpnConfig.prepare(multiInbound, transport, followAppRouting = true),
+        ).jsonObject
+        assertEquals("socks-in", runtime["inbounds"]!!.jsonArray[0].jsonObject["tag"]?.jsonPrimitive?.content)
+        assertTrue(JsonVpnConfig.analyzeDraft(multiInbound).hasRouting)
+        assertFalse(JsonVpnConfig.analyzeDraft(simple).hasRouting)
+    }
+
+    @Test fun jsonConfigIdentifierRoundTripsInboundTagAndFollowAppRoutingSafely() {
+        val id1 = jsonConfigIdentifier("abc", "client /1", followAppRouting = true)
+        assertEquals("json-config://abc?inbound=client+%2F1&routing=app", id1)
+        val node1 = Node(protocolPrefix = JSON_CONFIG_PREFIX, address = "", port = 0, subscriptionId = -1, url = id1)
+        assertEquals("client /1", node1.jsonInboundTag)
+        assertTrue(node1.jsonFollowAppRouting)
+
+        val id2 = jsonConfigIdentifier("abc", null, followAppRouting = true)
+        assertEquals("json-config://abc?routing=app", id2)
+        val node2 = node1.copy(url = id2)
+        assertNull(node2.jsonInboundTag)
+        assertTrue(node2.jsonFollowAppRouting)
+
+        // Managed XDRIVE never opts into jsonFollowAppRouting.
+        val xdrive = node1.copy(url = "json-config://xdrive-123?routing=app")
+        assertFalse(xdrive.jsonFollowAppRouting)
+
+        // Ordinary share link never leaks jsonInboundTag or jsonFollowAppRouting.
+        val vless = Node(protocolPrefix = "vless", address = "a", port = 443, subscriptionId = -1, url = "vless://id@a:443?inbound=foo&routing=app")
+        assertNull(vless.jsonInboundTag)
+        assertFalse(vless.jsonFollowAppRouting)
+
+        // Malformed percent encoding degrades to null without throwing.
+        val badEscape = node1.copy(url = "json-config://abc?inbound=%ZZ&routing=app#frag")
+        assertNull(badEscape.jsonInboundTag)
+        assertTrue(badEscape.jsonFollowAppRouting)
+
+        // Legacy URL without dns param defaults jsonFollowAppDns = true; explicit dns=custom sets false.
+        val legacy = node1.copy(url = "json-config://legacy")
+        assertFalse(legacy.jsonFollowAppRouting)
+        assertTrue(legacy.jsonFollowAppDns)
+
+        val customDnsId = jsonConfigIdentifier("abc", "in1", followAppRouting = true, followAppDns = false)
+        assertEquals("json-config://abc?inbound=in1&routing=app&dns=custom", customDnsId)
+        val customDnsNode = node1.copy(url = customDnsId)
+        assertEquals("in1", customDnsNode.jsonInboundTag)
+        assertTrue(customDnsNode.jsonFollowAppRouting)
+        assertFalse(customDnsNode.jsonFollowAppDns)
+
+        // Managed XDRIVE always forces jsonFollowAppDns = true.
+        val xdriveDns = node1.copy(url = "json-config://xdrive-123?dns=custom")
+        assertTrue(xdriveDns.jsonFollowAppDns)
+    }
+
+    @Test fun followAppDnsPreservesCustomDnsServersWhenDisabledAndFallsBackWhenMissingOrXDrive() {
+        val customDnsConfig = """{
+            "outbounds": [{"protocol": "vless", "tag": "proxy"}],
+            "dns": {
+                "hosts": {"example.internal": "10.0.0.1"},
+                "servers": [
+                    {"address": "223.5.5.5", "domains": ["geosite:cn"]},
+                    "https://1.1.1.1/dns-query"
+                ]
+            }
+        }"""
+        val analysis = JsonVpnConfig.analyzeDraft(customDnsConfig)
+        assertTrue(analysis.hasDnsServers)
+        assertFalse(analysis.hasRouting)
+
+        // followAppDns = false keeps custom dns.servers and custom dns.hosts intact.
+        val customRuntime = Json.parseToJsonElement(
+            JsonVpnConfig.prepare(customDnsConfig, transport, followAppDns = false),
+        ).jsonObject
+        val customDns = customRuntime["dns"]!!.jsonObject
+        assertEquals(2, customDns["servers"]!!.jsonArray.size)
+        assertEquals("223.5.5.5", customDns["servers"]!!.jsonArray[0].jsonObject["address"]?.jsonPrimitive?.content)
+        assertEquals("10.0.0.1", customDns["hosts"]!!.jsonObject["example.internal"]?.jsonPrimitive?.content)
+        assertNull(customDns["hosts"]!!.jsonObject["full:dns.google"])
+        assertEquals("UseIPv4", customDns["queryStrategy"]?.jsonPrimitive?.content)
+
+        // When JSON omits dns.servers (or servers is empty), followAppDns = false still falls back to app DNS.
+        val noDns = """{"outbounds": [{"protocol": "freedom"}], "dns": {"servers": []}}"""
+        assertFalse(JsonVpnConfig.analyzeDraft(noDns).hasDnsServers)
+        val fallbackRuntime = Json.parseToJsonElement(
+            JsonVpnConfig.prepare(noDns, transport, followAppDns = false),
+        ).jsonObject
+        assertEquals(
+            listOf("https://dns.google/dns-query", "https://cloudflare-dns.com/dns-query"),
+            fallbackRuntime["dns"]!!.jsonObject["servers"]!!.jsonArray.map { it.jsonPrimitive.content },
+        )
+
+        // XDRIVE always uses app DNS with 30s timeout even if followAppDns = false.
+        val xdriveWithDns = """{"outbounds":[{"protocol":"vless","streamSettings":{"network":"xdrive"}}],"dns":{"servers":["9.9.9.9"]}}"""
+        val xdriveRuntime = Json.parseToJsonElement(
+            JsonVpnConfig.prepare(xdriveWithDns, transport, followAppDns = false),
+        ).jsonObject
+        assertTrue(xdriveRuntime["dns"]!!.jsonObject["servers"]!!.jsonArray.all { it.jsonObject["timeoutMs"]?.jsonPrimitive?.int == 30_000 })
+
+        // Non-array dns.servers and non-object dns.hosts fail inspect().
+        assertFailsWith<JsonConfigException> {
+            JsonVpnConfig.inspect("""{"outbounds":[{"protocol":"freedom"}],"dns":{"servers":"8.8.8.8"}}""")
+        }
+        assertFailsWith<JsonConfigException> {
+            JsonVpnConfig.inspect("""{"outbounds":[{"protocol":"freedom"}],"dns":{"hosts":["bad"]}}""")
+        }
+
+        // followAppDns = false preserves explicit queryStrategy; followAppDns = true overrides incompatible UseIPv6.
+        val ipv6Dns = """{"outbounds":[{"protocol":"freedom"}],"dns":{"servers":["223.5.5.5"],"queryStrategy":"UseIPv6"}}"""
+        val keptStrategy = Json.parseToJsonElement(
+            JsonVpnConfig.prepare(ipv6Dns, transport.copy(ipV6Enabled = false), followAppDns = false),
+        ).jsonObject["dns"]!!.jsonObject["queryStrategy"]?.jsonPrimitive?.content
+        assertEquals("UseIPv6", keptStrategy)
+        val overriddenStrategy = Json.parseToJsonElement(
+            JsonVpnConfig.prepare(ipv6Dns, transport.copy(ipV6Enabled = false), followAppDns = true),
+        ).jsonObject["dns"]!!.jsonObject["queryStrategy"]?.jsonPrimitive?.content
+        assertEquals("UseIPv4", overriddenStrategy)
+
+        // UDP DNS mode (DoH disabled) applies configured UDP servers when followAppDns = true.
+        val udpRuntime = Json.parseToJsonElement(
+            JsonVpnConfig.prepare(
+                customDnsConfig,
+                transport.copy(dnsOverHttpsEnabled = false, udpDnsServers = listOf("9.9.9.9")),
+                followAppDns = true,
+            ),
+        ).jsonObject
+        assertEquals(listOf("9.9.9.9"), udpRuntime["dns"]!!.jsonObject["servers"]!!.jsonArray.map { it.jsonPrimitive.content })
+
+        // Case-insensitive XDRIVE detection in analyzeDraft and prepare.
+        val upperXDrive = """{"outbounds":[{"protocol":"vless","streamSettings":{"network":"XDRIVE"}}],"dns":{"servers":["8.8.8.8"]}}"""
+        assertTrue(JsonVpnConfig.analyzeDraft(upperXDrive).usesXDrive)
+        val upperXDriveRuntime = Json.parseToJsonElement(
+            JsonVpnConfig.prepare(upperXDrive, transport, followAppDns = false),
+        ).jsonObject
+        assertTrue(upperXDriveRuntime["dns"]!!.jsonObject["servers"]!!.jsonArray.all { it.jsonObject["timeoutMs"]?.jsonPrimitive?.int == 30_000 })
+    }
+
+    @Test fun followAppRoutingIgnoresDiscardedRuleTagWhenCollidingSocksOrTunExistsAndPreservesExplicitSniffing() {
+        // Discarded routing.rules references only "http-in", while "socks-in" collides with socksPort.
+        val collidingWithSingleRule = """{
+            "inbounds": [
+                {"tag": "socks-in", "protocol": "socks", "listen": "127.0.0.1", "port": 12345},
+                {"tag": "http-in", "protocol": "http", "listen": "127.0.0.1", "port": 12346}
+            ],
+            "outbounds": [{"protocol": "vless", "tag": "proxy"}],
+            "routing": {"rules": [{"type": "field", "inboundTag": ["http-in"], "outboundTag": "proxy"}]}
+        }"""
+        val runtime1 = Json.parseToJsonElement(
+            JsonVpnConfig.prepare(collidingWithSingleRule, transport, followAppRouting = true),
+        ).jsonObject
+        assertEquals("socks-in", runtime1["inbounds"]!!.jsonArray[0].jsonObject["tag"]?.jsonPrimitive?.content)
+
+        // Same for an existing tun inbound when discarded routing.rules references a different inbound.
+        val tunWithSingleRule = """{
+            "inbounds": [
+                {"tag": "tun-in", "protocol": "tun", "port": 0, "sniffing": {"enabled": false}},
+                {"tag": "http-in", "protocol": "http", "listen": "127.0.0.1", "port": 12346}
+            ],
+            "outbounds": [{"protocol": "vless"}],
+            "routing": {"rules": [{"type": "field", "inboundTag": ["http-in"], "outboundTag": "direct"}]}
+        }"""
+        val runtime2 = Json.parseToJsonElement(
+            JsonVpnConfig.prepare(tunWithSingleRule, transport, followAppRouting = true),
+        ).jsonObject
+        val adoptedInbound = runtime2["inbounds"]!!.jsonArray[0].jsonObject
+        assertEquals("tun-in", adoptedInbound["tag"]?.jsonPrimitive?.content)
+        // Explicit sniffing object on adopted inbound is preserved verbatim.
+        assertEquals(false, adoptedInbound["sniffing"]!!.jsonObject["enabled"]?.jsonPrimitive?.boolean)
+
+        // Inbound already named "proxy" forces unique tag "proxy-1" on untagged primary outbound.
+        val inboundNamedProxy = """{
+            "inbounds": [{"tag": "proxy", "protocol": "socks", "listen": "127.0.0.1", "port": 12345}],
+            "outbounds": [{"protocol": "vless"}]
+        }"""
+        val runtime3 = Json.parseToJsonElement(
+            JsonVpnConfig.prepare(inboundNamedProxy, transport, followAppRouting = true),
+        ).jsonObject
+        assertEquals("proxy-1", runtime3["outbounds"]!!.jsonArray[0].jsonObject["tag"]?.jsonPrimitive?.content)
     }
 }

@@ -4,7 +4,9 @@ import android.os.SystemClock
 import android.content.Context
 import android.util.Log
 import androidx.annotation.StringDef
+import com.android.xrayfa.BuildConfig
 import com.android.xrayfa.common.core.CoreStartOptions
+import com.android.xrayfa.config.JsonVpnConfig
 import com.android.xrayfa.common.core.VpnStartupStateStore
 import com.android.xrayfa.common.core.StartupStage
 import com.android.xrayfa.common.core.StartupFailureKind
@@ -71,6 +73,8 @@ class XrayCoreManager(
     private var coreController: XrayCoreController? = null
     private var job: Job? = null
     private var jsonSession = false
+    @Volatile var lastDebugRuntimeConfig: String? = null
+        private set
     private val _sessionTraffic = MutableStateFlow(VpnSessionTraffic())
     val sessionTraffic = _sessionTraffic.asStateFlow()
 
@@ -144,6 +148,9 @@ class XrayCoreManager(
             }
             stage = StartupStage.CONFIGURATION
             val config = startOptions.jsonConfig ?: parserFactory.getParser(startOptions.url).parse(startOptions)
+            if (BuildConfig.DEBUG) {
+                logDebugRuntimeConfig(config)
+            }
             stage = StartupStage.CORE
             check(tunFd != null) { "VPN_INTERFACE: TUN descriptor is unavailable" }
             controller.startLoop(config, tunFd)
@@ -162,6 +169,22 @@ class XrayCoreManager(
         } catch (e: LinkageError) {
             reportStartFailure(e, StartupStage.APPLICATION, attemptId)
             return false
+        }
+    }
+
+    private fun logDebugRuntimeConfig(config: String) {
+        val formatted = runCatching { JsonVpnConfig.formatPretty(config) }.getOrDefault(config)
+        lastDebugRuntimeConfig = formatted
+        val chunkSize = 3500
+        if (formatted.length <= chunkSize) {
+            Log.d(TAG, "Runtime config:\n$formatted")
+        } else {
+            val total = (formatted.length + chunkSize - 1) / chunkSize
+            for (index in 0 until total) {
+                val start = index * chunkSize
+                val end = minOf(start + chunkSize, formatted.length)
+                Log.d(TAG, "Runtime config (${index + 1}/$total):\n${formatted.substring(start, end)}")
+            }
         }
     }
 
@@ -188,6 +211,7 @@ class XrayCoreManager(
     override fun stopXrayCore() {
         stopTrafficDetection()
         coreController?.stopLoop()
+        lastDebugRuntimeConfig = null
         _sessionTraffic.value = VpnSessionTraffic()
     }
 

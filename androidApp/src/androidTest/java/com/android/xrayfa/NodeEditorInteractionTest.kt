@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.android.xrayfa.model.protocol.Protocol
@@ -107,20 +108,20 @@ class NodeEditorInteractionTest {
     }
 
     @Test
-    fun previewAndSaveProducePersistedEditableNode() {
+    fun saveProducesPersistedEditableNodeAndDirectJsonEditorHandoff() {
         openEditor()
         val remark = "Node editor instrumented test ${System.nanoTime()}"
         fill("Remarks", remark)
         fill("Address", "2001:db8::1")
         fill("Port (1-65535)", "443")
         fill("UUID", TEST_ID)
-        compose.onNodeWithText("Preview outbound JSON").performScrollTo().performClick()
-        compose.onNode(hasText("\"protocol\": \"vless\"", substring = true)).assertExists()
-        compose.onNode(hasText("\"address\": \"2001:db8::1\"", substring = true)).assertExists()
-        screenshot("node-editor-outbound-preview.png")
-        compose.onNodeWithText("Close").performClick()
+        Espresso.closeSoftKeyboard()
+        compose.onNodeWithText("Edit as full JSON").assertDoesNotExist()
         compose.onNodeWithContentDescription("Save").assertIsDisplayed().performClick()
         compose.runOnIdle { assertNotNull(submitted) }
+        val preview = editor.previewOutbound(requireNotNull(submitted))
+        assertTrue(preview.contains("\"protocol\": \"vless\""))
+        assertTrue(preview.contains("\"address\": \"2001:db8::1\""))
         runBlocking {
             val repository = KoinPlatform.getKoin().get<NodeRepository>()
             assertTrue(editor.saveForm(0, requireNotNull(submitted)))
@@ -135,6 +136,28 @@ class NodeEditorInteractionTest {
                 repository.deleteLink(saved)
             }
         }
+    }
+
+    @Test
+    fun savedNodeOpensFullJsonEditorDirectlyWithoutPreviewDialog() {
+        var openedNodeId: Int? = null
+        compose.setContent {
+            MaterialTheme {
+                SharedEditScreen(
+                    nodeId = 42,
+                    protocol = "vless",
+                    initialContent = "vless://$TEST_ID@example.com:443?security=tls#Saved",
+                    initialRemark = "Saved",
+                    nodeFormEditor = editor,
+                    onBack = {},
+                    onSave = {},
+                    onEditAsFullJson = { openedNodeId = it },
+                )
+            }
+        }
+        compose.onNodeWithText("Preview outbound JSON").assertDoesNotExist()
+        compose.onNodeWithText("Edit as full JSON").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(42, openedNodeId) }
     }
 
     private companion object {

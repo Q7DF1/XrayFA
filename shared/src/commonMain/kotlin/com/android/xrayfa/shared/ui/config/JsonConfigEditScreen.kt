@@ -1,5 +1,7 @@
 package com.android.xrayfa.shared.ui.config
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -14,6 +16,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.android.xrayfa.config.*
 import com.android.xrayfa.model.isManagedXDrive
+import com.android.xrayfa.model.jsonFollowAppDns
+import com.android.xrayfa.model.jsonFollowAppRouting
 import com.android.xrayfa.model.jsonInboundTag
 import com.android.xrayfa.repository.NodeRepository
 import com.android.xrayfa.shared.navigation.ConfigComponent
@@ -24,6 +28,7 @@ import com.android.xrayfa.shared.platform.rememberJsonConfigFilePicker
 import com.android.xrayfa.shared.resources.*
 import com.android.xrayfa.shared.ui.icons.Icons
 import com.android.xrayfa.shared.ui.theme.AppRadius
+import com.android.xrayfa.shared.ui.widgets.SharedGlassToggle
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import org.jetbrains.compose.resources.stringResource
@@ -78,16 +83,39 @@ fun JsonConfigEditScreen(
     var name by remember(id, sourceNodeId) { mutableStateOf("") }
     var text by remember(id, sourceNodeId) { mutableStateOf("") }
     var inboundTag by remember(id, sourceNodeId) { mutableStateOf<String?>(null) }
+    var followAppRouting by remember(id, sourceNodeId) { mutableStateOf(true) }
+    var followAppDns by remember(id, sourceNodeId) { mutableStateOf(true) }
+    var userTouchedRouting by remember(id, sourceNodeId) { mutableStateOf(false) }
+    var userTouchedDns by remember(id, sourceNodeId) { mutableStateOf(false) }
+    var lastParsedHasRouting by remember(id, sourceNodeId) { mutableStateOf(false) }
+    var lastParsedHasDnsServers by remember(id, sourceNodeId) { mutableStateOf(false) }
+    var lastParsedUsesXDrive by remember(id, sourceNodeId) { mutableStateOf(false) }
+    var analysisNonce by remember(id, sourceNodeId) { mutableIntStateOf(0) }
     var draftAnalysis by remember(id, sourceNodeId) { mutableStateOf(JsonDraftAnalysis()) }
     var error by remember(id, sourceNodeId) { mutableStateOf<JsonConfigFailure?>(null) }
     var busy by remember(id, sourceNodeId) { mutableStateOf(false) }
     var loaded by remember(id, sourceNodeId) { mutableStateOf(id == 0 && sourceNodeId == 0) }
     var managedXDrive by remember(id, sourceNodeId) { mutableStateOf(false) }
-    var active by remember { mutableStateOf(true) }
+    var active by remember(id, sourceNodeId) { mutableStateOf(true) }
     val currentOnSaved by rememberUpdatedState(onSaved)
 
-    DisposableEffect(Unit) {
+    DisposableEffect(id, sourceNodeId) {
         onDispose { active = false }
+    }
+
+    fun replaceDraftText(newText: String) {
+        text = newText
+        inboundTag = null
+        followAppRouting = true
+        followAppDns = true
+        userTouchedRouting = false
+        userTouchedDns = false
+        lastParsedHasRouting = false
+        lastParsedHasDnsServers = false
+        lastParsedUsesXDrive = false
+        draftAnalysis = JsonDraftAnalysis()
+        error = null
+        analysisNonce++
     }
 
     LaunchedEffect(id, sourceNodeId) {
@@ -95,9 +123,24 @@ fun JsonConfigEditScreen(
             id > 0 -> {
                 val node = repository?.loadLinksById(id)?.first()
                 if (node?.jsonData != null) {
+                    val initialText = node.jsonData.orEmpty()
+                    val initialAnalysis = withContext(Dispatchers.Default) { JsonVpnConfig.analyzeDraft(initialText) }
                     name = node.remark.orEmpty()
-                    text = node.jsonData.orEmpty()
+                    text = initialText
                     inboundTag = node.jsonInboundTag
+                    followAppRouting = node.jsonFollowAppRouting
+                    followAppDns = node.jsonFollowAppDns
+                    draftAnalysis = initialAnalysis
+                    if (initialAnalysis.parsed) {
+                        lastParsedHasRouting = initialAnalysis.hasRouting
+                        lastParsedHasDnsServers = initialAnalysis.hasDnsServers
+                        lastParsedUsesXDrive = initialAnalysis.usesXDrive
+                        userTouchedRouting = initialAnalysis.hasRouting
+                        userTouchedDns = initialAnalysis.hasDnsServers && !initialAnalysis.usesXDrive
+                    } else {
+                        userTouchedRouting = true
+                        userTouchedDns = true
+                    }
                     managedXDrive = node.isManagedXDrive
                     loaded = true
                 } else {
@@ -107,9 +150,18 @@ fun JsonConfigEditScreen(
             sourceNodeId > 0 -> {
                 component.buildEditableJsonForNode(sourceNodeId)
                     .onSuccess { (suggestedName, prettyJson) ->
+                        val initialAnalysis = withContext(Dispatchers.Default) { JsonVpnConfig.analyzeDraft(prettyJson) }
                         name = suggestedName
                         text = prettyJson
                         inboundTag = null
+                        followAppRouting = !initialAnalysis.hasRouting
+                        followAppDns = !initialAnalysis.hasDnsServers || initialAnalysis.usesXDrive
+                        userTouchedRouting = false
+                        userTouchedDns = false
+                        draftAnalysis = initialAnalysis
+                        lastParsedHasRouting = initialAnalysis.hasRouting
+                        lastParsedHasDnsServers = initialAnalysis.hasDnsServers
+                        lastParsedUsesXDrive = initialAnalysis.usesXDrive
                         error = null
                         loaded = true
                     }
@@ -121,46 +173,99 @@ fun JsonConfigEditScreen(
         }
     }
 
-    LaunchedEffect(text) {
+    LaunchedEffect(text, analysisNonce) {
+        if (text.isBlank()) {
+            draftAnalysis = JsonDraftAnalysis()
+            inboundTag = null
+            followAppRouting = true
+            followAppDns = true
+            userTouchedRouting = false
+            userTouchedDns = false
+            lastParsedHasRouting = false
+            lastParsedHasDnsServers = false
+            lastParsedUsesXDrive = false
+            return@LaunchedEffect
+        }
         delay(250)
         val analyzed = withContext(Dispatchers.Default) { JsonVpnConfig.analyzeDraft(text) }
         draftAnalysis = analyzed
-        if (analyzed.parsed && inboundTag != null && inboundTag !in analyzed.inboundTags) {
-            inboundTag = null
+        if (analyzed.parsed) {
+            if (inboundTag != null && inboundTag !in analyzed.inboundTags) {
+                inboundTag = null
+            }
+            val prevHasRouting = lastParsedHasRouting
+            val prevCanToggleDns = lastParsedHasDnsServers && !lastParsedUsesXDrive
+            val nextCanToggleDns = analyzed.hasDnsServers && !analyzed.usesXDrive
+            lastParsedHasRouting = analyzed.hasRouting
+            lastParsedHasDnsServers = analyzed.hasDnsServers
+            lastParsedUsesXDrive = analyzed.usesXDrive
+            if (analyzed.hasRouting && !prevHasRouting && !userTouchedRouting) {
+                followAppRouting = false
+            }
+            if (nextCanToggleDns && !prevCanToggleDns && !userTouchedDns) {
+                followAppDns = false
+            }
         }
     }
 
     val pickFile = rememberJsonConfigFilePicker { file, failure ->
         if (failure != null) error = JsonConfigFailure(failure)
         if (file != null) {
-            text = file.text
             if (name.isBlank()) name = file.name.substringBeforeLast('.', file.name)
-            inboundTag = null
-            draftAnalysis = JsonDraftAnalysis()
-            error = null
+            replaceDraftText(file.text)
         }
     }
+
+    val canToggleRouting = lastParsedHasRouting
+    val canToggleDns = lastParsedHasDnsServers && !lastParsedUsesXDrive
+    val effectiveFollowAppRouting = if (canToggleRouting) followAppRouting else true
+    val effectiveFollowAppDns = if (canToggleDns) followAppDns else true
 
     val canSave = !busy && loaded && text.isNotBlank() && name.isNotBlank()
     val saveAction = {
         if (canSave) {
             busy = true
-            component.onSaveJsonConfig(id, name, text, inboundTag) { failure ->
-                if (!active) return@onSaveJsonConfig
-                busy = false
-                error = failure
-                if (failure == null) currentOnSaved()
+            scope.launch {
+                val analyzed = withContext(Dispatchers.Default) { JsonVpnConfig.analyzeDraft(text) }
+                val hasRouting = if (analyzed.parsed) analyzed.hasRouting else lastParsedHasRouting
+                val hasDnsToggleable = if (analyzed.parsed) {
+                    analyzed.hasDnsServers && !analyzed.usesXDrive
+                } else {
+                    canToggleDns
+                }
+                val saveInboundTag = inboundTag?.takeIf { !analyzed.parsed || it in analyzed.inboundTags }
+                val saveFollowRouting = when {
+                    !hasRouting -> true
+                    !lastParsedHasRouting && !userTouchedRouting -> false
+                    else -> followAppRouting
+                }
+                val saveFollowDns = when {
+                    !hasDnsToggleable -> true
+                    !canToggleDns && !userTouchedDns -> false
+                    else -> followAppDns
+                }
+                component.onSaveJsonConfig(id, name, text, saveInboundTag, saveFollowRouting, saveFollowDns) { failure ->
+                    if (!active) return@onSaveJsonConfig
+                    busy = false
+                    error = failure
+                    if (failure == null) currentOnSaved()
+                }
             }
         }
     }
 
     Scaffold(
         modifier = modifier,
+        containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets.navigationBars.union(WindowInsets.ime),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(Res.string.json_config_title)) },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                ),
                 navigationIcon = {
                     IconButton(onClick = onBack, enabled = !busy) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.cancel))
@@ -212,10 +317,7 @@ fun JsonConfigEditScreen(
                                     if (pasted.length > JsonVpnConfig.MAX_BYTES || pasted.encodeToByteArray().size > JsonVpnConfig.MAX_BYTES) {
                                         error = JsonConfigFailure(JsonConfigError.TOO_LARGE.name)
                                     } else {
-                                        text = pasted
-                                        inboundTag = null
-                                        draftAnalysis = JsonDraftAnalysis()
-                                        error = null
+                                        replaceDraftText(pasted)
                                     }
                                 }
                             },
@@ -310,6 +412,7 @@ fun JsonConfigEditScreen(
                                                 JsonVpnConfig.wrapOutboundSnippet(text)
                                             }
                                             inboundTag = null
+                                            draftAnalysis = draftAnalysis.copy(canWrapSingleOutbound = false)
                                             error = null
                                         } catch (e: CancellationException) {
                                             throw e
@@ -353,6 +456,65 @@ fun JsonConfigEditScreen(
                     )
                 }
 
+                if (!managedXDrive && (id == 0 || loaded)) {
+                    val routingTitle = stringResource(Res.string.json_config_follow_app_routing)
+                    val routingSubtitle = stringResource(
+                        when {
+                            !canToggleRouting -> Res.string.json_config_follow_app_routing_required_desc
+                            effectiveFollowAppRouting -> Res.string.json_config_follow_app_routing_override_desc
+                            else -> Res.string.json_config_custom_routing_desc
+                        },
+                    )
+                    val dnsTitle = stringResource(Res.string.json_config_follow_app_dns)
+                    val dnsSubtitle = stringResource(
+                        when {
+                            !canToggleDns -> Res.string.json_config_follow_app_dns_required_desc
+                            effectiveFollowAppDns -> Res.string.json_config_follow_app_dns_override_desc
+                            else -> Res.string.json_config_custom_dns_desc
+                        },
+                    )
+                    Surface(
+                        shape = AppRadius.shapeMedium,
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        border = BorderStroke(
+                            width = 1.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            JsonFollowSettingRow(
+                                title = routingTitle,
+                                subtitle = routingSubtitle,
+                                checked = effectiveFollowAppRouting,
+                                enabled = !busy && loaded && canToggleRouting,
+                                highlightOverride = canToggleRouting && effectiveFollowAppRouting,
+                                onCheckedChange = {
+                                    userTouchedRouting = true
+                                    followAppRouting = it
+                                    error = null
+                                },
+                            )
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 14.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                            )
+                            JsonFollowSettingRow(
+                                title = dnsTitle,
+                                subtitle = dnsSubtitle,
+                                checked = effectiveFollowAppDns,
+                                enabled = !busy && loaded && canToggleDns,
+                                highlightOverride = canToggleDns && effectiveFollowAppDns,
+                                onCheckedChange = {
+                                    userTouchedDns = true
+                                    followAppDns = it
+                                    error = null
+                                },
+                            )
+                        }
+                    }
+                }
+
                 if (draftAnalysis.inboundTags.isNotEmpty()) {
                     Text(
                         text = stringResource(Res.string.json_config_mapping_hint),
@@ -390,5 +552,51 @@ fun JsonConfigEditScreen(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun JsonFollowSettingRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    enabled: Boolean,
+    highlightOverride: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled) { onCheckedChange(!checked) }
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color =
+                    if (highlightOverride) {
+                        MaterialTheme.colorScheme.tertiary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+            )
+        }
+        SharedGlassToggle(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            contentDescription = title,
+            enabled = enabled,
+        )
     }
 }

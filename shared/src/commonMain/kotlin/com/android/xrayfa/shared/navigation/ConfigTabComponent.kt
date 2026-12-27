@@ -38,7 +38,15 @@ interface ConfigComponent {
         onDone: () -> Unit = {},
     )
 
-    fun onSaveJsonConfig(id: Int, name: String, text: String, inboundTag: String?, onDone: (JsonConfigFailure?) -> Unit)
+    fun onSaveJsonConfig(
+        id: Int,
+        name: String,
+        text: String,
+        inboundTag: String?,
+        followAppRouting: Boolean = false,
+        followAppDns: Boolean = true,
+        onDone: (JsonConfigFailure?) -> Unit,
+    )
 
     suspend fun buildEditableJsonForNode(nodeId: Int): Result<Pair<String, String>>
     fun onDismissConfigError()

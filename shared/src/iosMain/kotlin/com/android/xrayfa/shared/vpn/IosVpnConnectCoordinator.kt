@@ -24,7 +24,13 @@ class IosVpnConnectCoordinator(
         val jsonConfig = startOptions.jsonConfig
         if (jsonConfig != null) {
             val settings = settingsRepository.settingsFlow.first()
-            val runtime = JsonVpnConfig.prepare(jsonConfig, jsonVpnTransport(settings), startOptions.jsonInboundTag)
+            val runtime = prepareJsonVpn(
+                source = jsonConfig,
+                settings = settings,
+                inboundTag = startOptions.jsonInboundTag,
+                followAppRouting = startOptions.jsonFollowAppRouting,
+                followAppDns = startOptions.jsonFollowAppDns,
+            )
             // Single value: the extension cannot observe JSON and channel metadata from different saves.
             vpnController.setPendingConfig(buildJsonObject {
                 put("_xrayfaEnvelopeVersion", 1)

@@ -24,7 +24,15 @@ class FakeHomeComponent : HomeComponent {
 class FakeConfigComponent : ConfigComponent {
     val importedQrLinks = mutableListOf<String>()
 
-    override fun onSaveJsonConfig(id: Int, name: String, text: String, inboundTag: String?, onDone: (JsonConfigFailure?) -> Unit) = Unit
+    override fun onSaveJsonConfig(
+        id: Int,
+        name: String,
+        text: String,
+        inboundTag: String?,
+        followAppRouting: Boolean,
+        followAppDns: Boolean,
+        onDone: (JsonConfigFailure?) -> Unit,
+    ) = Unit
     override suspend fun buildEditableJsonForNode(nodeId: Int): Result<Pair<String, String>> =
         Result.failure(IllegalStateException("Not configured"))
     override fun onDismissConfigError() = Unit

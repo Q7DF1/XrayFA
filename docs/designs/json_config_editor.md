@@ -1,8 +1,8 @@
 # Direct Xray JSON Config Editor & Node-to-JSON Forking
 
 *   **Author:** q7df1
-*   **Status:** Approved (EGM Audited)
-*   **Date:** 2026-12-24
+*   **Status:** Approved (Iteration 2 — EGM Audited)
+*   **Date:** 2026-12-26
 *   **Issue:** https://github.com/Q7DF1/XrayFA/issues/617
 
 --------------------------------------------------------------------------------
@@ -183,3 +183,121 @@ flowchart TD
 --------------------------------------------------------------------------------
 
 *Drafted and audited with EGM*
+
+
+--------------------------------------------------------------------------------
+
+## Iteration 2: Follow App Routing & Direct-to-Editor Flow (User Feedback Follow-Up)
+
+After testing the initial release build, the issue author (`Anderhar`) reported two remaining friction points:
+
+1. **Forked JSON nodes freeze routing rules**: Modifying an ordinary node into JSON captures a static snapshot of routing rules, so subsequent changes in Settings → Route (Global vs. Route mode, CN/RU presets, custom rules, Domain Strategy) stop applying. At the same time, power users doing custom routing (e.g., `loopback` outbound, `balancer`) still need full control over their own `routing` block.
+2. **Redundant read-only preview step**: In `SharedEditScreen`, tapping `"Preview outbound JSON"` opens a read-only dialog before tapping `"Edit as full JSON"`. Because `JsonConfigEditScreen` does not auto-save, opening the editor directly is safer and eliminates an unnecessary step.
+
+### Iteration 2 Goals
+
+*   Support two independent, JSON-monitored per-node toggles on JSON configs: **"Follow app routing"** (`?routing=app`) and **"Follow app DNS"** (`?dns=custom` when off), persisted inside `Node.url` with zero Room schema migration and 100% backward compatibility (legacy records default to custom routing + app DNS; managed XDRIVE always forces `followAppRouting = false` and `followAppDns = true`).
+*   Monitor the draft JSON live: whenever `routing` or non-empty `dns.servers` is absent from the JSON, lock its respective switch **ON** and disabled; once present in JSON, unlock the switch (defaulting to **OFF** for newly added/pasted/imported sections until manually toggled). At runtime, missing `dns.servers` or XDRIVE always fall back to app DNS so mobile VPN never loses resolution.
+*   Enable default `sniffing` (`http`, `tls`, `quic`, `routeOnly = false`) on the synthesized VPN inbound whenever the adopted/synthesized inbound does not explicitly define `sniffing`, so domain/geosite rules match on TUN/SOCKS.
+*   Extract a single shared pure-Kotlin routing builder (`AppRoutingBuilder.kt` in `:domain`) used by both `AbstractConfigParser.getBaseRoutingObject` and `JsonVpnConfig.prepare`, ensuring 100% parity across ordinary nodes and follow-app-routing JSON configs on both Android and iOS (including TCP-only HTTP proxy UDP direct rules, Route-mode primary outbound ordering, and fail-closed custom rule tag validation).
+*   Keep forked JSON templates concise by omitting `"routing"` and `"dns"` unconditionally from `AbstractConfigParser.buildEditableJsonTemplate`.
+*   Remove the redundant read-only Preview dialog from `SharedEditScreen` and open `JsonConfigEditScreen` directly from `"Edit as full JSON"` for saved ordinary nodes (`nodeId > 0`) via the existing Bundle-safe `sourceNodeId` route.
+
+### Iteration 2 Non-Goals
+
+*   Converting ordinary share-link / subscription nodes in-place into `json-config` records (forking remains non-destructive and protects subscription refreshes and link sharing).
+*   Forking unsaved in-progress `SharedEditScreen` forms or adding volatile RAM draft registries (preserving Iteration 1's Bundle-safe `sourceNodeId` architecture).
+*   Adding a speculative `"Insert app routing"` code-generator banner inside `JsonConfigEditScreen`.
+*   Changing managed XDRIVE nodes (`node.isManagedXDrive`) to enable app routing (XDRIVE stays excluded from `jsonFollowAppRouting` and hides the toggle in fallback raw edit mode).
+*   Changing `XrayBaseService` / `ConnectionWidgetUpdater` `"Custom"` mode display (`ActiveVpnSession` remains unchanged).
+
+### Iteration 2 Critical User Journeys
+
+#### CUJ 5: Fork Node with Live App Routing & Customize `freedom` Outbound
+*   **Given**: User forks `"Helsinki"` via `"Copy as JSON"` or `"Edit as full JSON"`.
+*   **When**: `JsonConfigEditScreen` opens with `"Follow app routing"` **ON** and concise JSON containing `log` and `outbounds` (`proxy`, `direct`, `block`) without static `routing`. The user customizes `"direct"` (e.g., adds TLS `fragment` settings) and taps **Save**.
+*   **Then**:
+    *   Node is saved with `?routing=app`.
+    *   At connect time (Android & iOS), `JsonVpnConfig.prepare(..., followAppRouting = true)` dynamically builds `routing` from current `SettingsState` (`routingMode`, `routingRules`, `domainStrategy`), keeps the primary proxy outbound at index `0`, and preserves the user's custom `"direct"` / `"proxy"` / `"block"` outbounds intact.
+    *   Later toggling Global ↔ Route or editing RU/CN rules in Settings → Route triggers `vpnController.restartIfNeeded()` and immediately takes effect on this JSON node.
+
+#### CUJ 6: Switch a Forked or Imported JSON Node to Full Custom Routing
+*   **Given**: User opens a JSON config in `JsonConfigEditScreen`.
+*   **When**: User toggles `"Follow app routing"` **OFF** and authors custom `"routing"` rules (e.g., `balancer` or `loopback` outbound), or keeps `"Follow app routing"` **ON** on an imported config that contains `"routing"` (which displays an explicit override subtitle).
+*   **Then**:
+    *   When **OFF**, `?routing=app` is omitted and `JsonVpnConfig.prepare()` preserves the JSON's own `"routing"` untouched.
+    *   When **ON**, `?routing=app` is persisted and `JsonVpnConfig.prepare()` applies live app routing while keeping inbound tag selection available for port-conflict resolution.
+
+#### CUJ 7: Direct-to-Editor from `SharedEditScreen`
+*   **Given**: User opens a saved ordinary node (`nodeId > 0`, non-XDRIVE) in `SharedEditScreen`.
+*   **When**: User taps `"Edit as full JSON"`.
+*   **Then**:
+    *   `JsonConfigEditScreen` opens immediately (zero intermediate read-only dialog) via `openJsonConfigEdit(0, nodeId)` with `"Follow app routing"` **ON**.
+    *   Pressing Back without tapping Save discards nothing and mutates nothing.
+
+### Iteration 2 Detailed File-by-File Plan
+
+#### 1. `domain/src/commonMain/kotlin/com/android/xrayfa/model/JsonConfigNode.kt` (Modify)
+*   Add `private fun Node.jsonQueryParam(key: String): String?` returning `null` when `!isJsonConfig`, stripping `#fragment`, splitting on `'&'`, requiring `'='`, and returning non-empty values only.
+*   Update `val Node.jsonInboundTag: String?` to `jsonQueryParam("inbound")?.let { runCatching { UrlCodec.decode(it) }.getOrNull() }`.
+*   Add `val Node.jsonFollowAppRouting: Boolean get() = isJsonConfig && !isManagedXDrive && jsonQueryParam("routing") == "app"`.
+*   Update `fun jsonConfigIdentifier(id: String, inboundTag: String?, followAppRouting: Boolean = false): String` to serialize `inbound` (URL-encoded) and `routing=app` (when `true`) joined by `&`, preserving exact legacy format when `followAppRouting == false`.
+
+#### 2. `domain/src/commonMain/kotlin/com/android/xrayfa/config/AppRoutingBuilder.kt` (Create) & `domain/src/commonMain/kotlin/com/android/xrayfa/parser/AbstractConfigParser.kt` (Modify)
+*   Create pure-Kotlin `AppRoutingBuilder` in `:domain` containing `buildRoutingObject`, `buildGlobalRules`, and `buildTcpOnlyProxyRules` (with defensive `runCatching { decodeRules(routingRules) }.getOrElse { decodeRules(defaultRoutes) }` and `it.outboundTag.isNullOrBlank() && it.balancerTag.isNullOrBlank()` fallback guard).
+*   Update `AbstractConfigParser.getBaseRoutingObject`, `getGlobalRules`, and `getTcpOnlyProxyRules` to delegate directly to `AppRoutingBuilder`.
+*   Update `AbstractConfigParser.buildEditableJsonTemplate(startOptions: CoreStartOptions): String` to pass `routing = null` and encode directly via `XrayJson.encodeToJsonElement(XrayConfiguration.serializer(), editableConfig).jsonObject` minus `"inbounds"`, then pretty-print with `JsonVpnConfig.formatPretty(...)`.
+
+#### 3. `domain/src/commonMain/kotlin/com/android/xrayfa/config/JsonVpnConfig.kt` (Modify)
+*   Add `data class JsonAppRouting(val routingMode: Int = RoutingMode.ROUTE.code, val routingRules: String = defaultRoutes, val domainStrategy: Int = DomainStrategy.IP_IF_NON_MATCH.code)` and `val appRouting: JsonAppRouting = JsonAppRouting()` on `JsonVpnTransport`.
+*   Add `val hasRouting: Boolean = false` to `JsonDraftAnalysis` (`element["routing"] != null && element["routing"] !is JsonNull`).
+*   Update `fun prepare(text: String, transport: JsonVpnTransport, inboundTag: String? = null, followAppRouting: Boolean = false): String`:
+    *   When `followAppRouting == true`:
+        *   Safely inspect `source["routing"]["rules"]` (only if valid array of objects; do not fail on malformed overridden rules) to allow auto-adopting an unambiguous single matched client inbound, single `tun` inbound, or (when `!transport.nativeTun`) single non-management loopback inbound colliding with `transport.socksPort`, while suppressing `INBOUND_REQUIRED` ambiguity for overridden rules.
+        *   Build `allTags` from all non-null inbound and outbound tags before calling `unique(...)`.
+        *   Resolve `primaryIndex`: first outbound with `tag == "proxy"`; else first outbound whose lowercased `protocol !in setOf("freedom", "blackhole", "dns")` and `tag !in setOf("direct", "block", "dns-out", "api")`; else `0`.
+        *   Resolve `primaryTag = outbounds[primaryIndex].string("tag")?.takeIf(String::isNotBlank) ?: unique("proxy")` (injecting `"tag": primaryTag` when missing/blank), and move `primaryIndex` to index `0` of `runtimeOutbounds` (preserving relative order of all other outbounds) so Route Mode's default fallback never leaks outside the primary proxy.
+        *   Detect `tcpOnlyProxy = isTcpOnlyHttpOutbound(runtimeOutbounds[0])`.
+        *   Build app `RoutingObject` via `AppRoutingBuilder.buildRoutingObject(..., tcpOnlyProxy = tcpOnlyProxy, includeInternalRules = false)` and encode directly via `XrayJson.encodeToJsonElement(RoutingObject.serializer(), ...).jsonObject`.
+        *   If `primaryTag != "proxy"`, rewrite rules with `outboundTag == "proxy"` to `primaryTag`.
+        *   If any rule targets `"direct"` and no user outbound has `tag == "direct"`, append `{"protocol":"freedom","tag":"direct"}` (and register `"direct"` in `allTags`). Same for `"block"` (`blackhole`).
+        *   Validate every app rule: fail closed with `JsonConfigException(JsonConfigError.INVALID_CONFIG, badTag.take(64))` if any rule has non-blank `balancerTag` or an `outboundTag` absent from `runtimeOutbounds`.
+        *   Prepend `dnsRule` to the app rules and completely replace `runtime["routing"]` (discarding overridden `rules`, `balancers`, `domainMatcher`, `domainStrategy`).
+        *   Generate `dnsTag = unique("xrayfa-dns")` after all synthetic outbound tags are registered and append `dnsOutbound` last.
+    *   When `followAppRouting == false`: preserve exact existing behavior.
+
+#### 4. Runtime Wiring (`common`, `shared`)
+*   `common/src/commonMain/kotlin/com/android/xrayfa/common/core/CoreStartOptions.kt`: add `val jsonFollowAppRouting: Boolean = false`.
+*   `shared/src/commonMain/kotlin/com/android/xrayfa/shared/vpn/VpnStartOptionsResolver.kt`: pass `jsonFollowAppRouting = node.jsonFollowAppRouting` in `resolveJsonNode`.
+*   `shared/src/commonMain/kotlin/com/android/xrayfa/shared/vpn/JsonVpnPreparation.kt` (+ `.android.kt`, `.ios.kt`):
+    *   Add shared `internal fun SettingsState.toJsonAppRouting()` and `fun prepareJsonVpn(source: String, settings: SettingsState, inboundTag: String?, followAppRouting: Boolean = false): String`, wired into both Android and iOS `jsonVpnTransport(settings)` and `prepareJsonVpn(node, settings, source)`.
+*   `shared/src/iosMain/kotlin/com/android/xrayfa/shared/vpn/IosVpnConnectCoordinator.kt`: delegate to shared `prepareJsonVpn(jsonConfig, settings, startOptions.jsonInboundTag, startOptions.jsonFollowAppRouting)`.
+
+#### 5. Editor Persistence & Component (`:shared`)
+*   `shared/src/commonMain/kotlin/com/android/xrayfa/shared/config/JsonConfigEditor.kt`: add `followAppRouting: Boolean = false` to `save(...)` (forcing `false` when `existing?.isManagedXDrive == true`).
+*   `shared/src/commonMain/kotlin/com/android/xrayfa/shared/navigation/ConfigTabComponent.kt`, `DefaultConfigComponent.kt`, `FakeRootChildren.kt`:
+    *   Add `followAppRouting: Boolean = false` to `onSaveJsonConfig(...)`.
+    *   In `DefaultConfigComponent.onSaveJsonConfig`, compute `effectiveFollowAppRouting = followAppRouting && !(id > 0 && nodeRepository.loadLinksById(id).first()?.isManagedXDrive == true)` and pass it to both `JsonVpnConfig.prepare(...)` and `jsonEditor.save(...)`.
+
+#### 6. UI Screens, Labels & Localization (`:shared` + `androidApp` instrumented tests)
+*   `shared/src/commonMain/kotlin/com/android/xrayfa/shared/ui/config/JsonConfigEditScreen.kt`:
+    *   Load `followAppRouting`: `node.jsonFollowAppRouting` when `id > 0`, `true` when `sourceNodeId > 0`, `false` when blank (`id == 0 && sourceNodeId == 0`).
+    *   Render a `"Follow app routing"` row with `SharedGlassToggle` right below the monospace editor (gated on `!managedXDrive && (id == 0 || loaded)`, `enabled = !busy && loaded`, clearing `error = null` on toggle) with 3-state subtitle (`followAppRouting && hasRouting` override notice, `followAppRouting && !hasRouting`, `!followAppRouting`).
+    *   Keep inbound tag `FilterChip`s visible whenever `draftAnalysis.inboundTags.isNotEmpty()` regardless of `followAppRouting`.
+*   `shared/src/commonMain/kotlin/com/android/xrayfa/shared/ui/config/SharedEditScreen.kt`, `EditUiLabels.kt`, `RememberUiLabels.kt`:
+    *   Remove the read-only `Preview outbound JSON` `SharedDialog` and unused `previewLabel` / `closeLabel` fields (keeping `Res.string.edit_close` and `NodeFormEditor.previewOutbound` intact).
+    *   Render the single bottom `TextButton` (`labels.editAsFullJsonLabel`) when `nodeId > 0 && protocol != JSON_CONFIG_PREFIX && form.network != "xdrive" && onEditAsFullJson != null`, invoking `onEditAsFullJson(nodeId)` directly.
+*   Localization (`shared/src/commonMain/composeResources/values*/strings.xml`, all 5 locales: `en`, `zh-rCN`, `zh-rTW`, `ru-rRU`, `ko`):
+    *   Add `json_config_follow_app_routing`, `json_config_follow_app_routing_desc`, `json_config_follow_app_routing_override_desc`, `json_config_custom_routing_desc`.
+    *   Update `json_config_hint` across all 5 locales to match toggleable routing.
+    *   Remove unused `edit_preview_outbound` across all 5 locales (keep `edit_close`).
+*   Instrumented tests:
+    *   Update `androidApp/src/androidTest/java/com/android/xrayfa/NodeEditorInteractionTest.kt` to verify `editor.previewOutbound(submitted)`, Room round-trip, and direct `"Edit as full JSON"` invocation on saved nodes (`nodeId > 0`).
+    *   Update `androidApp/src/androidTest/java/com/android/xrayfa/XDriveSharingInteractionTest.kt` to assert `"Edit as full JSON"` exists on `network == "raw"` and disappears on `network == "xdrive"` when `nodeId = 1` and `onEditAsFullJson = {}`.
+
+#### 7. Unit Tests & Docs
+*   `domain/src/commonTest/kotlin/com/android/xrayfa/config/JsonVpnConfigTest.kt`: test `followAppRouting = true` in Global and Route modes, primary outbound reordering when `outbounds[0]` is `"direct"`, custom `direct`/`proxy`/`block` preservation, untagged/custom-tagged outbound remapping, auto-appending missing `direct`/`block`, TCP-only HTTP proxy UDP direct rule, fail-closed unknown `outboundTag`/`balancerTag` rejection, port-10808 auto-adoption vs multi-inbound suppression, `hasRouting` detection, and `jsonConfigIdentifier` multi-query round-trip & malformed `%` safety.
+*   `domain/src/commonTest/kotlin/com/android/xrayfa/parser/AbstractConfigParserGoldenTest.kt`: verify `buildEditableJsonTemplate` omits `routing` and prepares cleanly with `followAppRouting = true` and `false`.
+*   `shared/src/commonTest/kotlin/com/android/xrayfa/shared/config/JsonConfigEditorTest.kt`: verify `followAppRouting` persistence, XDRIVE forced `false`, `VpnStartOptionsResolver` forwarding `jsonFollowAppRouting`, and `prepareJsonVpn(node, settings)` live routing parity.
+*   `shared/src/commonTest/kotlin/com/android/xrayfa/shared/navigation/DefaultConfigComponentQrTest.kt`: verify `onSaveJsonConfig(..., followAppRouting = true)` and XDRIVE parity.
+*   `AGENT.md`: update §4 (`NodeEditorInteractionTest`) and §6 (item 6 & manual node editor summary).

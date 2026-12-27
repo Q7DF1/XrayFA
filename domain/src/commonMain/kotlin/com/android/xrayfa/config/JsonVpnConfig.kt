@@ -1,6 +1,10 @@
 package com.android.xrayfa.config
 
 import com.android.xrayfa.common.config.DnsDefaults
+import com.android.xrayfa.common.routing.DomainStrategy
+import com.android.xrayfa.common.routing.RoutingMode
+import com.android.xrayfa.common.routing.defaultRoutes
+import com.android.xrayfa.model.RoutingObject
 import kotlinx.serialization.json.*
 
 enum class JsonConfigError {
@@ -25,6 +29,15 @@ data class JsonDraftAnalysis(
     val inboundTags: List<String> = emptyList(),
     val canWrapSingleOutbound: Boolean = false,
     val parsed: Boolean = false,
+    val hasRouting: Boolean = false,
+    val hasDnsServers: Boolean = false,
+    val usesXDrive: Boolean = false,
+)
+
+data class JsonAppRouting(
+    val routingMode: Int = RoutingMode.ROUTE.code,
+    val routingRules: String = defaultRoutes,
+    val domainStrategy: Int = DomainStrategy.IP_IF_NON_MATCH.code,
 )
 
 data class JsonVpnTransport(
@@ -37,6 +50,7 @@ data class JsonVpnTransport(
     val dohServers: List<String> = DnsDefaults.dohServers,
     val udpDnsServers: List<String> = DnsDefaults.udpDnsServers,
     val ipV6Enabled: Boolean = false,
+    val appRouting: JsonAppRouting = JsonAppRouting(),
 )
 
 object JsonVpnConfig {
@@ -126,6 +140,50 @@ object JsonVpnConfig {
         return protocol == "dokodemo-door" || tag == "api"
     }
 
+    private fun collidesWithSocksPort(inbound: JsonObject, socksPort: Int): Boolean =
+        (inbound["port"] as? JsonPrimitive)?.content?.split(',')?.any { range ->
+            val parts = range.trim().split('-')
+            val start = parts.firstOrNull()?.toIntOrNull()
+            val end = parts.lastOrNull()?.toIntOrNull()
+            start != null && end != null && socksPort in start..end
+        } == true &&
+            inbound.string("listen").let { host ->
+                host.isNullOrBlank() || host in listOf("0.0.0.0", "127.0.0.1", "::", "::1", "localhost")
+            }
+
+    private fun resolvePrimaryOutboundIndex(outbounds: List<JsonObject>): Int {
+        val explicitProxy = outbounds.indexOfFirst { it.string("tag") == "proxy" }
+        if (explicitProxy >= 0) return explicitProxy
+        val nonUtility = outbounds.indexOfFirst { obj ->
+            val protocol = obj.string("protocol")?.trim()?.lowercase()
+            val tag = obj.string("tag")?.trim()?.lowercase()
+            protocol !in setOf("freedom", "blackhole", "dns") &&
+                tag !in setOf("direct", "block", "dns-out", "api")
+        }
+        return if (nonUtility >= 0) nonUtility else 0
+    }
+
+    private fun isTcpOnlyHttpOutbound(outbound: JsonObject): Boolean {
+        if (!outbound.string("protocol").equals("http", ignoreCase = true)) return false
+        val mux = outbound["mux"] as? JsonObject ?: return true
+        val enabled = (mux["enabled"] as? JsonPrimitive)?.booleanOrNull == true
+        if (!enabled) return true
+        val concurrency = (mux["concurrency"] as? JsonPrimitive)?.intOrNull ?: 8
+        val xudpConcurrency = (mux["xudpConcurrency"] as? JsonPrimitive)?.intOrNull ?: 0
+        return !(xudpConcurrency > 0 || (xudpConcurrency == 0 && concurrency >= 0))
+    }
+
+    private fun hasCustomDnsServers(root: JsonObject): Boolean {
+        val dns = root["dns"] as? JsonObject ?: return false
+        val servers = dns["servers"] as? JsonArray ?: return false
+        return servers.isNotEmpty()
+    }
+
+    private fun hasXDriveOutbound(outbounds: List<JsonObject>): Boolean =
+        outbounds.any {
+            (it["streamSettings"] as? JsonObject)?.string("network")?.equals("xdrive", ignoreCase = true) == true
+        }
+
     fun inspect(text: String): JsonObject {
         if (text.length > MAX_BYTES) fail(JsonConfigError.TOO_LARGE)
         val input = text.removePrefix("\uFEFF")
@@ -167,7 +225,14 @@ object JsonVpnConfig {
         }
         checkFiles(root)
         if (root["routing"] != null && root["routing"] !is JsonObject) fail(JsonConfigError.INVALID_CONFIG)
-        if (root["dns"] != null && root["dns"] !is JsonObject) fail(JsonConfigError.INVALID_CONFIG)
+        val dnsObj = root["dns"]
+        if (dnsObj != null && dnsObj !is JsonObject) fail(JsonConfigError.INVALID_CONFIG)
+        if (dnsObj is JsonObject && dnsObj["servers"] != null && dnsObj["servers"] !is JsonArray) {
+            fail(JsonConfigError.INVALID_CONFIG)
+        }
+        if (dnsObj is JsonObject && dnsObj["hosts"] != null && dnsObj["hosts"] !is JsonObject) {
+            fail(JsonConfigError.INVALID_CONFIG)
+        }
         if (root["stats"] != null && root["stats"] !is JsonObject) fail(JsonConfigError.INVALID_CONFIG)
         return root
     }
@@ -185,7 +250,19 @@ object JsonVpnConfig {
                         .mapNotNull { it.string("tag")?.takeIf(String::isNotBlank) }
                         .distinct()
                     val wrappable = !element.containsKey("outbounds") && isOutboundCandidate(element)
-                    JsonDraftAnalysis(inboundTags = tags, canWrapSingleOutbound = wrappable, parsed = true)
+                    val hasRouting = element["routing"] is JsonObject
+                    val hasDnsServers = hasCustomDnsServers(element)
+                    val usesXDrive = hasXDriveOutbound(
+                        (element["outbounds"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject },
+                    )
+                    JsonDraftAnalysis(
+                        inboundTags = tags,
+                        canWrapSingleOutbound = wrappable,
+                        parsed = true,
+                        hasRouting = hasRouting,
+                        hasDnsServers = hasDnsServers,
+                        usesXDrive = usesXDrive,
+                    )
                 }
                 is JsonArray -> {
                     val wrappable = element.isNotEmpty() && element.all { it is JsonObject && isOutboundCandidate(it) }
@@ -207,7 +284,9 @@ object JsonVpnConfig {
         } catch (e: Exception) {
             fail(JsonConfigError.INVALID_JSON, extractOffsetDetail(input, e.message))
         }
-        return prettyJson.encodeToString(JsonElement.serializer(), element)
+        val formatted = prettyJson.encodeToString(JsonElement.serializer(), element)
+        if (formatted.encodeToByteArray().size > MAX_BYTES) fail(JsonConfigError.TOO_LARGE)
+        return formatted
     }
 
     fun wrapOutboundSnippet(text: String): String {
@@ -226,24 +305,41 @@ object JsonVpnConfig {
                 buildJsonObject { put("outbounds", element) }
             else -> fail(JsonConfigError.INVALID_CONFIG)
         }
-        return prettyJson.encodeToString(JsonElement.serializer(), wrapped)
+        val formatted = prettyJson.encodeToString(JsonElement.serializer(), wrapped)
+        if (formatted.encodeToByteArray().size > MAX_BYTES) fail(JsonConfigError.TOO_LARGE)
+        return formatted
     }
 
-    fun prepare(text: String, transport: JsonVpnTransport, inboundTag: String? = null): String {
+    fun prepare(
+        text: String,
+        transport: JsonVpnTransport,
+        inboundTag: String? = null,
+        followAppRouting: Boolean = false,
+        followAppDns: Boolean = true,
+    ): String {
         if (!transport.nativeTun && transport.socksPort !in 1..65535) fail(JsonConfigError.CONFLICT, transport.socksPort.toString())
         val source = inspect(text)
         val originalInbounds = (source["inbounds"] as? JsonArray).orEmpty().map { it as JsonObject }
+        val originalOutbounds = (source["outbounds"] as JsonArray).map { it as JsonObject }
         val routing = (source["routing"] as? JsonObject) ?: JsonObject(emptyMap())
-        val rules = (routing["rules"] as? JsonArray) ?: if (routing["rules"] == null) JsonArray(emptyList()) else fail(JsonConfigError.INVALID_CONFIG)
-        if (rules.any { it !is JsonObject }) fail(JsonConfigError.INVALID_CONFIG)
-        val referencedClientRuleTags = rules
-            .map { it as JsonObject }
-            .filterNot { it.string("outboundTag")?.equals("api", ignoreCase = true) == true }
-            .flatMap { rule ->
-                (rule["inboundTag"] as? JsonArray).orEmpty()
-                    .mapNotNull { (it as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.content?.takeIf(String::isNotBlank) }
-            }
-            .toSet()
+        val sourceRuleObjects: List<JsonObject> = if (followAppRouting) {
+            emptyList()
+        } else {
+            val rules = (routing["rules"] as? JsonArray) ?: if (routing["rules"] == null) JsonArray(emptyList()) else fail(JsonConfigError.INVALID_CONFIG)
+            if (rules.any { it !is JsonObject }) fail(JsonConfigError.INVALID_CONFIG)
+            rules.map { it as JsonObject }
+        }
+        val referencedClientRuleTags = if (followAppRouting) {
+            emptySet()
+        } else {
+            sourceRuleObjects
+                .filterNot { it.string("outboundTag")?.equals("api", ignoreCase = true) == true }
+                .flatMap { rule ->
+                    (rule["inboundTag"] as? JsonArray).orEmpty()
+                        .mapNotNull { (it as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.content?.takeIf(String::isNotBlank) }
+                }
+                .toSet()
+        }
         val matchedRuleTags = originalInbounds
             .filterNot(::isManagementInbound)
             .mapNotNull { it.string("tag")?.takeIf(String::isNotBlank) }
@@ -259,18 +355,28 @@ object JsonVpnConfig {
             }
             adoptedIndex = idx
             adoptedTag = selected
-        } else if (matchedRuleTags.size == 1) {
+        } else if (!followAppRouting && matchedRuleTags.size == 1) {
             val autoTag = matchedRuleTags.single()
             adoptedIndex = originalInbounds.indexOfFirst { it.string("tag") == autoTag }
             adoptedTag = autoTag
-        } else if (matchedRuleTags.size > 1) {
+        } else if (!followAppRouting && matchedRuleTags.size > 1) {
             fail(JsonConfigError.INBOUND_REQUIRED, matchedRuleTags.joinToString(", ").take(128))
         } else {
             val tunIndices = originalInbounds.mapIndexedNotNull { idx, obj ->
                 idx.takeIf { obj.string("protocol")?.equals("tun", ignoreCase = true) == true }
             }
+            val collidingIndices = if (followAppRouting && !transport.nativeTun) {
+                originalInbounds.mapIndexedNotNull { idx, obj ->
+                    idx.takeIf { !isManagementInbound(obj) && collidesWithSocksPort(obj, transport.socksPort) }
+                }
+            } else {
+                emptyList()
+            }
             if (tunIndices.size == 1) {
                 adoptedIndex = tunIndices.single()
+                adoptedTag = originalInbounds[adoptedIndex].string("tag")?.takeIf(String::isNotBlank)
+            } else if (collidingIndices.size == 1) {
+                adoptedIndex = collidingIndices.single()
                 adoptedTag = originalInbounds[adoptedIndex].string("tag")?.takeIf(String::isNotBlank)
             } else {
                 adoptedIndex = null
@@ -279,7 +385,7 @@ object JsonVpnConfig {
         }
 
         val allTags = originalInbounds.mapNotNull { it.string("tag") }.toMutableSet()
-        (source["outbounds"] as JsonArray).forEach { (it as JsonObject).string("tag")?.let(allTags::add) }
+        originalOutbounds.forEach { it.string("tag")?.let(allTags::add) }
         fun unique(base: String): String {
             var tag = base
             var suffix = 0
@@ -290,20 +396,27 @@ object JsonVpnConfig {
         val tag = adoptedTag ?: unique("xrayfa-vpn")
         val others = originalInbounds.filterIndexed { idx, _ -> idx != adoptedIndex }
         if (others.any { it.string("protocol")?.equals("tun", ignoreCase = true) == true }) fail(JsonConfigError.CONFLICT, "tun")
-        if (!transport.nativeTun && others.any {
-                (it["port"] as? JsonPrimitive)?.content?.split(',')?.any { range ->
-                    val parts = range.trim().split('-')
-                    val start = parts.firstOrNull()?.toIntOrNull()
-                    val end = parts.lastOrNull()?.toIntOrNull()
-                    start != null && end != null && transport.socksPort in start..end
-                } == true &&
-                    it.string("listen").let { host -> host.isNullOrBlank() || host in listOf("0.0.0.0", "127.0.0.1", "::", "::1", "localhost") }
-            }) fail(JsonConfigError.CONFLICT, transport.socksPort.toString())
+        if (!transport.nativeTun && others.any { collidesWithSocksPort(it, transport.socksPort) }) {
+            fail(JsonConfigError.CONFLICT, transport.socksPort.toString())
+        }
         val original = adoptedIndex?.let { originalInbounds[it] }.orEmpty()
-        // The app owns this transport. Keep routing identity and sniffing, but
-        // never carry TLS/WebSocket socket settings into the local VPN inbound.
+        // The app owns this transport. Keep routing identity and explicit sniffing,
+        // enable default sniffing when absent so domain/geosite routing rules work on TUN/SOCKS,
+        // and never carry TLS/WebSocket socket settings into the local VPN inbound.
         val inbound = JsonObject((original - setOf("listen", "streamSettings", "allocate")) + buildJsonObject {
             put("tag", tag)
+            if (original["sniffing"] !is JsonObject) {
+                putJsonObject("sniffing") {
+                    put("enabled", true)
+                    putJsonArray("destOverride") {
+                        add("http")
+                        add("tls")
+                        add("quic")
+                    }
+                    put("metadataOnly", false)
+                    put("routeOnly", false)
+                }
+            }
             if (transport.nativeTun) {
                 put("protocol", "tun")
                 put("port", 0)
@@ -321,51 +434,125 @@ object JsonVpnConfig {
                 }
             }
         })
-        val dnsTag = unique("xrayfa-dns")
-        val dnsOutbound = buildJsonObject { put("protocol", "dns"); put("tag", dnsTag) }
-        val dnsRule = buildJsonObject {
-            put("type", "field")
-            putJsonArray("inboundTag") { add(tag) }
-            putJsonArray("ip") { add(VPN_DNS) }
-            put("port", "53")
-            put("outboundTag", dnsTag)
-        }
+
         val runtime = source.toMutableMap()
         runtime["inbounds"] = JsonArray(listOf(inbound) + others)
-        runtime["outbounds"] = JsonArray((source["outbounds"] as JsonArray) + dnsOutbound)
-        runtime["routing"] = JsonObject(routing + ("rules" to JsonArray(listOf(dnsRule) + rules)))
-        if (!runtime.containsKey("stats")) runtime["stats"] = JsonObject(emptyMap())
-        // Keep imported configs aligned with the user's selected DNS mode while
-        // preserving their other DNS settings.
-        val sourceDns = source["dns"] as? JsonObject ?: JsonObject(emptyMap())
-        val dnsServers =
-            if (transport.dnsOverHttpsEnabled) {
-                DnsDefaults.parseDohServers(transport.dohServers.joinToString(","))
+        if (followAppRouting) {
+            val primaryIdx = resolvePrimaryOutboundIndex(originalOutbounds)
+            val primaryOriginal = originalOutbounds[primaryIdx]
+            val existingPrimaryTag = primaryOriginal.string("tag")?.takeIf(String::isNotBlank)
+            val primaryTag = existingPrimaryTag ?: unique("proxy")
+            val primaryOutbound = if (existingPrimaryTag != null) {
+                primaryOriginal
             } else {
-                DnsDefaults.parseUdpDnsServers(transport.udpDnsServers.joinToString(","))
+                JsonObject(primaryOriginal + ("tag" to JsonPrimitive(primaryTag)))
             }
-        val dnsHosts = buildJsonObject {
-            (sourceDns["hosts"] as? JsonObject)?.forEach { (host, value) -> put(host, value) }
-            if (transport.dnsOverHttpsEnabled) {
-                DnsDefaults.bootstrapHostsFor(dnsServers).forEach { (host, addresses) ->
-                    putJsonArray(host) { addresses.forEach { add(it) } }
+            // Place primary proxy outbound at index 0 so unmatched Route-mode traffic
+            // falls back to the proxy rather than leaking through an earlier direct/block outbound.
+            val reconciledOutbounds = mutableListOf(primaryOutbound)
+            originalOutbounds.forEachIndexed { idx, obj ->
+                if (idx != primaryIdx) reconciledOutbounds.add(obj)
+            }
+            val appRoutingObj = AppRoutingBuilder.buildRoutingObject(
+                routingMode = transport.appRouting.routingMode,
+                routingRules = transport.appRouting.routingRules,
+                domainStrategy = transport.appRouting.domainStrategy,
+                tcpOnlyProxy = isTcpOnlyHttpOutbound(primaryOutbound),
+                includeInternalRules = false,
+            )
+            val encodedRouting = XrayJson.encodeToJsonElement(RoutingObject.serializer(), appRoutingObj).jsonObject
+            val rawAppRules = (encodedRouting["rules"] as? JsonArray).orEmpty().map { it as JsonObject }
+            val rewrittenRules = if (primaryTag == "proxy") {
+                rawAppRules
+            } else {
+                rawAppRules.map { rule ->
+                    if (rule.string("outboundTag") == "proxy") {
+                        JsonObject(rule + ("outboundTag" to JsonPrimitive(primaryTag)))
+                    } else {
+                        rule
+                    }
                 }
             }
+            if (rewrittenRules.any { it.string("outboundTag") == "direct" } &&
+                reconciledOutbounds.none { it.string("tag") == "direct" }
+            ) {
+                reconciledOutbounds.add(buildJsonObject { put("protocol", "freedom"); put("tag", "direct") })
+                allTags.add("direct")
+            }
+            if (rewrittenRules.any { it.string("outboundTag") == "block" } &&
+                reconciledOutbounds.none { it.string("tag") == "block" }
+            ) {
+                reconciledOutbounds.add(buildJsonObject { put("protocol", "blackhole"); put("tag", "block") })
+                allTags.add("block")
+            }
+            val availableOutboundTags = reconciledOutbounds
+                .mapNotNull { it.string("tag")?.takeIf(String::isNotBlank) }
+                .toSet()
+            rewrittenRules.forEach { rule ->
+                val balancer = rule.string("balancerTag")
+                if (!balancer.isNullOrBlank()) {
+                    fail(JsonConfigError.INVALID_CONFIG, balancer.take(64))
+                }
+                val targetTag = rule.string("outboundTag")
+                if (targetTag == null || targetTag.isBlank() || targetTag !in availableOutboundTags) {
+                    fail(JsonConfigError.INVALID_CONFIG, targetTag?.take(64))
+                }
+            }
+            val dnsTag = unique("xrayfa-dns")
+            val dnsOutbound = buildJsonObject { put("protocol", "dns"); put("tag", dnsTag) }
+            val dnsRule = buildJsonObject {
+                put("type", "field")
+                putJsonArray("inboundTag") { add(tag) }
+                putJsonArray("ip") { add(VPN_DNS) }
+                put("port", "53")
+                put("outboundTag", dnsTag)
+            }
+            runtime["outbounds"] = JsonArray(reconciledOutbounds + dnsOutbound)
+            runtime["routing"] = JsonObject(encodedRouting + ("rules" to JsonArray(listOf(dnsRule) + rewrittenRules)))
+        } else {
+            val dnsTag = unique("xrayfa-dns")
+            val dnsOutbound = buildJsonObject { put("protocol", "dns"); put("tag", dnsTag) }
+            val dnsRule = buildJsonObject {
+                put("type", "field")
+                putJsonArray("inboundTag") { add(tag) }
+                putJsonArray("ip") { add(VPN_DNS) }
+                put("port", "53")
+                put("outboundTag", dnsTag)
+            }
+            runtime["outbounds"] = JsonArray(originalOutbounds + dnsOutbound)
+            runtime["routing"] = JsonObject(routing + ("rules" to JsonArray(listOf(dnsRule) + sourceRuleObjects)))
         }
-        val runtimeDns = sourceDns.toMutableMap()
-        runtimeDns["hosts"] = dnsHosts
+        if (!runtime.containsKey("stats")) runtime["stats"] = JsonObject(emptyMap())
+        val sourceDns = source["dns"] as? JsonObject ?: JsonObject(emptyMap())
         // Storage transports can take several seconds even for a healthy round trip.
         // The core's default four-second DNS timeout expires during their handshake.
-        val usesXDrive = (source["outbounds"] as JsonArray).any {
-            ((it as? JsonObject)?.get("streamSettings") as? JsonObject)?.string("network") == "xdrive"
-        }
-        runtimeDns["servers"] = JsonArray(dnsServers.map { address ->
-            if (usesXDrive) buildJsonObject {
-                put("address", address)
-                put("timeoutMs", 30_000)
-            } else JsonPrimitive(address)
-        })
-        if (runtimeDns["queryStrategy"] == null) {
+        val usesXDrive = hasXDriveOutbound(originalOutbounds)
+        val effectiveFollowAppDns = followAppDns || usesXDrive || !hasCustomDnsServers(source)
+        val runtimeDns = sourceDns.toMutableMap()
+        if (effectiveFollowAppDns) {
+            val dnsServers =
+                if (transport.dnsOverHttpsEnabled) {
+                    DnsDefaults.parseDohServers(transport.dohServers.joinToString(","))
+                } else {
+                    DnsDefaults.parseUdpDnsServers(transport.udpDnsServers.joinToString(","))
+                }
+            val dnsHosts = buildJsonObject {
+                (sourceDns["hosts"] as? JsonObject)?.forEach { (host, value) -> put(host, value) }
+                if (transport.dnsOverHttpsEnabled) {
+                    DnsDefaults.bootstrapHostsFor(dnsServers).forEach { (host, addresses) ->
+                        putJsonArray(host) { addresses.forEach { add(it) } }
+                    }
+                }
+            }
+            runtimeDns["hosts"] = dnsHosts
+            runtimeDns["servers"] = JsonArray(dnsServers.map { address ->
+                if (usesXDrive) buildJsonObject {
+                    put("address", address)
+                    put("timeoutMs", 30_000)
+                } else JsonPrimitive(address)
+            })
+            runtimeDns["queryStrategy"] = JsonPrimitive(if (transport.ipV6Enabled) "UseIP" else "UseIPv4")
+        } else if (runtimeDns["queryStrategy"] == null) {
             runtimeDns["queryStrategy"] = JsonPrimitive(if (transport.ipV6Enabled) "UseIP" else "UseIPv4")
         }
         runtime["dns"] = JsonObject(runtimeDns)

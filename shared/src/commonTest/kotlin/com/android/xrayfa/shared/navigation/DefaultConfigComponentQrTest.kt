@@ -13,6 +13,8 @@ import com.android.xrayfa.model.JSON_CONFIG_PREFIX
 import com.android.xrayfa.model.Node
 import com.android.xrayfa.model.Subscription
 import com.android.xrayfa.model.jsonConfigIdentifier
+import com.android.xrayfa.model.jsonFollowAppDns
+import com.android.xrayfa.model.jsonFollowAppRouting
 import com.android.xrayfa.repository.NodeRepository
 import com.android.xrayfa.repository.SubscriptionRepository
 import com.android.xrayfa.shared.config.ConfigLinkImporter
@@ -235,6 +237,20 @@ class DefaultConfigComponentQrTest {
         assertTrue(component.buildEditableJsonForNode(4).isFailure)
         assertTrue(component.buildEditableJsonForNode(999).isFailure)
 
+        // onSaveJsonConfig persists followAppRouting = true and followAppDns = false on ordinary JSON configs.
+        var savedOk = false
+        component.onSaveJsonConfig(
+            id = 0,
+            name = "Live JSON",
+            text = """{"outbounds":[{"protocol":"vless","tag":"proxy"}],"dns":{"servers":["223.5.5.5"]}}""",
+            inboundTag = null,
+            followAppRouting = true,
+            followAppDns = false,
+        ) { failure -> savedOk = (failure == null) }
+        waitUntil { savedOk }
+        assertTrue(repo.nodes.value.last().jsonFollowAppRouting)
+        assertFalse(repo.nodes.value.last().jsonFollowAppDns)
+
         // onSaveJsonConfig propagates structured failure reason and detail without leaking secrets.
         var saveFailure: JsonConfigFailure? = null
         component.onSaveJsonConfig(
@@ -242,6 +258,7 @@ class DefaultConfigComponentQrTest {
             name = "Broken",
             text = """{"outbounds":[],"outbounds":[{"protocol":"freedom"}]}""",
             inboundTag = null,
+            followAppRouting = false,
         ) { saveFailure = it }
         waitUntil { saveFailure != null }
         assertEquals("DUPLICATE_KEY", saveFailure?.reason)

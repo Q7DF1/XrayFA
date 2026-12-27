@@ -10,6 +10,7 @@ import com.android.xrayfa.model.Node
 import com.android.xrayfa.model.canShareConfiguration
 import com.android.xrayfa.model.configurationShareLink
 import com.android.xrayfa.model.isJsonConfig
+import com.android.xrayfa.model.isManagedXDrive
 import com.android.xrayfa.model.isUnsupportedProtocol
 import com.android.xrayfa.config.JsonConfigError
 import com.android.xrayfa.config.JsonConfigException
@@ -146,14 +147,25 @@ class DefaultConfigComponent(
         name: String,
         text: String,
         inboundTag: String?,
+        followAppRouting: Boolean,
+        followAppDns: Boolean,
         onDone: (JsonConfigFailure?) -> Unit,
     ) {
         scope.launch {
             configMutex.lock()
             try {
                 withContext(Dispatchers.Default) {
-                    com.android.xrayfa.config.JsonVpnConfig.prepare(text, com.android.xrayfa.shared.vpn.jsonVpnTransport(settingsRepository.settingsFlow.first()), inboundTag)
-                    jsonEditor.save(id, name, text, inboundTag)
+                    val isManagedXDrive = id > 0 && nodeRepository.loadLinksById(id).first()?.isManagedXDrive == true
+                    val effectiveFollowAppRouting = if (isManagedXDrive) false else followAppRouting
+                    val effectiveFollowAppDns = if (isManagedXDrive) true else followAppDns
+                    prepareJsonVpn(
+                        source = text,
+                        settings = settingsRepository.settingsFlow.first(),
+                        inboundTag = inboundTag,
+                        followAppRouting = effectiveFollowAppRouting,
+                        followAppDns = effectiveFollowAppDns,
+                    )
+                    jsonEditor.save(id, name, text, inboundTag, effectiveFollowAppRouting, effectiveFollowAppDns)
                 }
                 if (id > 0 && nodeRepository.querySelectedNode().first()?.id == id) vpnController.restartIfNeeded()
                 onDone(null)

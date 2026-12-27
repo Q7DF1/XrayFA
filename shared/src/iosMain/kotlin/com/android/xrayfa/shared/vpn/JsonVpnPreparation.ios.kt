@@ -8,4 +8,5 @@ actual fun jsonVpnTransport(settings: SettingsState) = JsonVpnTransport(
     dohServers = DnsDefaults.parseDohServers(settings.dnsOverHttpsServers),
     udpDnsServers = DnsDefaults.parseUdpDnsServers(settings.udpDnsServers),
     ipV6Enabled = settings.ipV6Enable,
+    appRouting = settings.toJsonAppRouting(),
 )
