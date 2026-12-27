@@ -561,4 +561,115 @@ class JsonVpnConfigTest {
         ).jsonObject
         assertEquals("proxy-1", runtime3["outbounds"]!!.jsonArray[0].jsonObject["tag"]?.jsonPrimitive?.content)
     }
+
+    @Test fun prepareAutomaticallyFlattensLegacySingleEndpointVnextServersAndVlessVmessMux() {
+        val legacyAll = """{
+            "outbounds": [
+                {
+                    "tag": "vless-old",
+                    "protocol": "vless",
+                    "settings": {
+                        "vnext": [{
+                            "address": "example.com",
+                            "port": 443,
+                            "users": [{"id": "00000000-0000-0000-0000-000000000001", "encryption": "none", "flow": "", "level": 0, "security": "auto"}]
+                        }]
+                    },
+                    "streamSettings": {"network": "raw", "security": "tls"},
+                    "mux": {"enabled": true, "concurrency": -1, "xudpConcurrency": 16, "xudpProxyUDP443": "allow"}
+                },
+                {
+                    "tag": "vmess-old",
+                    "protocol": "vmess",
+                    "settings": {
+                        "vnext": [{
+                            "address": "example.com",
+                            "port": 443,
+                            "users": [{"id": "00000000-0000-0000-0000-000000000001", "security": "auto", "level": 8}]
+                        }]
+                    },
+                    "mux": {"enabled": true, "concurrency": 4, "xudpConcurrency": 0}
+                },
+                {
+                    "tag": "trojan-old",
+                    "protocol": "trojan",
+                    "settings": {"servers": [{"address": "example.com", "port": 443, "password": "secret"}]},
+                    "streamSettings": {"network": "raw", "security": "tls"},
+                    "mux": {"enabled": true, "concurrency": 8}
+                },
+                {
+                    "tag": "ss-old",
+                    "protocol": "shadowsocks",
+                    "settings": {"servers": [{"address": "example.com", "port": 8388, "method": "aes-256-gcm", "password": "secret"}]}
+                },
+                {
+                    "tag": "socks-old",
+                    "protocol": "socks",
+                    "settings": {"servers": [{"address": "example.com", "port": 1080, "users": [{"user": "u", "pass": "p"}]}]}
+                },
+                {
+                    "tag": "http-old",
+                    "protocol": "http",
+                    "settings": {"servers": [{"address": "example.com", "port": 8080, "users": [{"user": "u", "pass": "p"}]}]}
+                },
+                {
+                    "tag": "multi-vnext",
+                    "protocol": "vless",
+                    "settings": {
+                        "vnext": [
+                            {"address": "a.example", "port": 443, "users": [{"id": "00000000-0000-0000-0000-000000000001", "encryption": "none"}]},
+                            {"address": "b.example", "port": 443, "users": [{"id": "00000000-0000-0000-0000-000000000001", "encryption": "none"}]}
+                        ]
+                    }
+                }
+            ]
+        }"""
+        val runtime = Json.parseToJsonElement(JsonVpnConfig.prepare(legacyAll, transport)).jsonObject
+        val byTag = runtime["outbounds"]!!.jsonArray.associate { it.jsonObject["tag"]!!.jsonPrimitive.content to it.jsonObject }
+
+        val vless = byTag["vless-old"]!!
+        assertNull(vless["mux"])
+        val vlessSettings = vless["settings"]!!.jsonObject
+        assertNull(vlessSettings["vnext"])
+        assertNull(vlessSettings["security"])
+        assertEquals("example.com", vlessSettings["address"]!!.jsonPrimitive.content)
+        assertEquals(443, vlessSettings["port"]!!.jsonPrimitive.int)
+        assertEquals("00000000-0000-0000-0000-000000000001", vlessSettings["id"]!!.jsonPrimitive.content)
+        val vlessMux = vlessSettings["multiplex"]!!.jsonObject
+        assertEquals(0, vlessMux["maxInnerConns"]!!.jsonPrimitive.int)
+        assertEquals(16, vlessMux["xudpMaxInnerConns"]!!.jsonPrimitive.int)
+        assertEquals("allow", vlessMux["xudpProxyUDP443"]!!.jsonPrimitive.content)
+
+        val vmess = byTag["vmess-old"]!!
+        assertNull(vmess["mux"])
+        val vmessSettings = vmess["settings"]!!.jsonObject
+        assertNull(vmessSettings["vnext"])
+        assertEquals("auto", vmessSettings["security"]!!.jsonPrimitive.content)
+        assertEquals(4, vmessSettings["multiplex"]!!.jsonObject["maxInnerConns"]!!.jsonPrimitive.int)
+        assertEquals(0, vmessSettings["multiplex"]!!.jsonObject["xudpMaxInnerConns"]!!.jsonPrimitive.int)
+        assertEquals("reject", vmessSettings["multiplex"]!!.jsonObject["xudpProxyUDP443"]!!.jsonPrimitive.content)
+
+        val trojan = byTag["trojan-old"]!!
+        assertNull(trojan["mux"])
+        assertNull(trojan["settings"]!!.jsonObject["servers"])
+        assertNull(trojan["settings"]!!.jsonObject["multiplex"])
+        assertEquals("secret", trojan["settings"]!!.jsonObject["password"]!!.jsonPrimitive.content)
+
+        val ss = byTag["ss-old"]!!
+        assertNull(ss["settings"]!!.jsonObject["servers"])
+        assertEquals("aes-256-gcm", ss["settings"]!!.jsonObject["method"]!!.jsonPrimitive.content)
+
+        val socks = byTag["socks-old"]!!
+        assertNull(socks["settings"]!!.jsonObject["servers"])
+        assertEquals("u", socks["settings"]!!.jsonObject["user"]!!.jsonPrimitive.content)
+        assertEquals("p", socks["settings"]!!.jsonObject["pass"]!!.jsonPrimitive.content)
+
+        val http = byTag["http-old"]!!
+        assertNull(http["settings"]!!.jsonObject["servers"])
+        assertEquals("u", http["settings"]!!.jsonObject["user"]!!.jsonPrimitive.content)
+        assertEquals("p", http["settings"]!!.jsonObject["pass"]!!.jsonPrimitive.content)
+
+        // Multi-endpoint vnext is left untouched so Xray-core surfaces its explicit migration error.
+        assertEquals(2, byTag["multi-vnext"]!!["settings"]!!.jsonObject["vnext"]!!.jsonArray.size)
+    }
 }

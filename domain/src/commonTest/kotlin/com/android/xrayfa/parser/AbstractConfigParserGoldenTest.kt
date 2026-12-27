@@ -269,9 +269,21 @@ class AbstractConfigParserGoldenTest {
         val proxy = outbounds[0]
         assertEquals("proxy", proxy["tag"]?.jsonPrimitive?.content)
         assertEquals("pre-node", proxy["streamSettings"]!!.jsonObject["sockopt"]!!.jsonObject["dialerProxy"]!!.jsonPrimitive.content)
-        assertEquals(4, proxy["mux"]!!.jsonObject["concurrency"]!!.jsonPrimitive.content.toInt())
+        assertNull(proxy["mux"])
+        assertNull(proxy["settings"]!!.jsonObject["multiplex"])
         val next = outbounds.first { it["tag"]?.jsonPrimitive?.content == "next-node" }
         assertEquals("proxy", next["streamSettings"]!!.jsonObject["sockopt"]!!.jsonObject["dialerProxy"]!!.jsonPrimitive.content)
         assertTrue(JsonVpnConfig.prepare(template, JsonVpnTransport(), followAppRouting = true).isNotBlank())
+
+        // VLESS emits native settings.multiplex (never legacy top-level mux) in editable templates.
+        val vlessTemplate = factory.getParser(ShareLinks.VLESS).buildEditableJsonTemplate(
+            CoreStartOptions(
+                url = ShareLinks.VLESS,
+                muxSettings = """{"maxInnerConns":4,"xudpMaxInnerConns":16,"xudpProxyUDP443":"reject"}""",
+            ),
+        )
+        val vlessProxy = json.parseToJsonElement(vlessTemplate).jsonObject["outbounds"]!!.jsonArray[0].jsonObject
+        assertNull(vlessProxy["mux"])
+        assertEquals(4, vlessProxy["settings"]!!.jsonObject["multiplex"]!!.jsonObject["maxInnerConns"]!!.jsonPrimitive.content.toInt())
     }
 }

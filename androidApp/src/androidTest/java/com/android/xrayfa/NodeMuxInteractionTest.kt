@@ -13,7 +13,7 @@ import com.android.xrayfa.core.toCoreStartOptions
 import com.android.xrayfa.config.NodeMuxConfig
 import com.android.xrayfa.database.XrayFADatabase
 import com.android.xrayfa.database.migration.MIGRATION_5_6
-import com.android.xrayfa.model.MuxObject
+import com.android.xrayfa.model.MultiplexObject
 import com.android.xrayfa.repository.NodeRepository
 import com.android.xrayfa.shared.config.NodeEditForm
 import com.android.xrayfa.shared.config.NodeFormEditor
@@ -32,7 +32,7 @@ import org.koin.mp.KoinPlatform
 class NodeMuxInteractionTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
-    private val settings = NodeMuxConfig.encode(MuxObject(concurrency = 4, xudpConcurrency = 16))
+    private val settings = NodeMuxConfig.encode(MultiplexObject(maxInnerConns = 4, xudpMaxInnerConns = 16))
 
     @Before fun requireIsolatedPackage() {
         assumeTrue(context.packageName == "com.android.xrayfa.muxtest")
@@ -58,7 +58,7 @@ class NodeMuxInteractionTest {
 
     @Test fun switchingFromVisionToXdriveUpdatesVisibleMuxRequirements() {
         val editor = KoinPlatform.getKoin().get<NodeFormEditor>()
-        val mux = NodeMuxConfig.encode(MuxObject(concurrency = -1, xudpConcurrency = -1, xudpProxyUDP443 = "skip"))
+        val mux = NodeMuxConfig.encode(MultiplexObject(maxInnerConns = 0, xudpMaxInnerConns = 0, xudpProxyUDP443 = "skip"))
         compose.setContent {
             MaterialTheme {
                 SharedEditScreen(0, "vless", "vless://00000000-0000-0000-0000-000000000001@example.com:443?security=tls&flow=xtls-rprx-vision",
@@ -69,9 +69,9 @@ class NodeMuxInteractionTest {
         compose.onNodeWithText("xdrive", useUnmergedTree = true).performClick()
         compose.onNodeWithContentDescription("Flow: none").performScrollTo().assertExists()
         compose.onNodeWithText("Show advanced settings").performScrollTo().performClick()
-        compose.onNode(hasSetTextAction() and hasText("TCP concurrency (−1 to 128)"))
+        compose.onNode(hasSetTextAction() and hasText("TCP max inner conns (0 to 128)"))
             .performScrollTo().assertTextContains("8")
-        compose.onNode(hasSetTextAction() and hasText("XUDP concurrency (−1 to 1024)"))
+        compose.onNode(hasSetTextAction() and hasText("XUDP max inner conns (0 to 1024)"))
             .performScrollTo().assertTextContains("8")
         compose.onNodeWithContentDescription("UDP/443 policy: Reject").performScrollTo().performClick()
         compose.onNodeWithText("Bypass Mux", useUnmergedTree = true).assertDoesNotExist()
@@ -95,7 +95,7 @@ class NodeMuxInteractionTest {
         compose.onNodeWithText("Show advanced settings").performScrollTo().performClick()
         compose.onNodeWithContentDescription("Mux multiplexing: Not configured").performScrollTo().performClick()
         compose.onNodeWithText("Enabled", useUnmergedTree = true).performClick()
-        compose.onNode(hasSetTextAction() and hasText("TCP concurrency (−1 to 128)"))
+        compose.onNode(hasSetTextAction() and hasText("TCP max inner conns (0 to 128)"))
             .performScrollTo().performTextReplacement("4")
         compose.onNodeWithContentDescription("UDP/443 policy: Reject").performScrollTo().assertExists()
         val screenshot = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
@@ -109,10 +109,10 @@ class NodeMuxInteractionTest {
             repository.allNodes.first().single { it.remark == title }
         }
         try {
-            assertEquals(4, NodeMuxConfig.decode(requireNotNull(node.muxSettings)).concurrency)
+            assertEquals(4, NodeMuxConfig.decode(requireNotNull(node.muxSettings)).maxInnerConns)
             compose.runOnIdle { savedNode.value = node; submitted = null }
             compose.onNodeWithText("Show advanced settings").performScrollTo().performClick()
-            compose.onNode(hasSetTextAction() and hasText("TCP concurrency (−1 to 128)"))
+            compose.onNode(hasSetTextAction() and hasText("TCP max inner conns (0 to 128)"))
                 .performScrollTo().assertTextContains("4")
             compose.onNodeWithContentDescription("Mux multiplexing: Enabled").performScrollTo().performClick()
             compose.onNodeWithText("Not configured", useUnmergedTree = true).performClick()

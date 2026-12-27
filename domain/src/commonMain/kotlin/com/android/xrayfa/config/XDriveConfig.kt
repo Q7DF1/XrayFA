@@ -1,6 +1,6 @@
 package com.android.xrayfa.config
 
-import com.android.xrayfa.model.MuxObject
+import com.android.xrayfa.model.MultiplexObject
 import com.android.xrayfa.common.utils.Base64Compat
 import com.android.xrayfa.common.utils.UrlCodec
 import kotlinx.serialization.json.*
@@ -27,7 +27,7 @@ data class XDriveForm(
     val verifyPeerCertByName: String = "",
     val echConfigList: String = "",
     val advanced: String = "{}",
-    val muxOverride: MuxObject? = null,
+    val muxOverride: MultiplexObject? = null,
     private val original: JsonObject? = null,
     private val outboundIndex: Int = 0,
 ) {
@@ -105,13 +105,27 @@ data class XDriveForm(
         }
         val override = muxOverride
         if (override != null && (runCatching { NodeMuxConfig.validate(override) }.isFailure ||
-                override.concurrency < 0 || override.xudpConcurrency < 0 || override.xudpProxyUDP443 == "skip")) return "mux"
-        val mux = originalOutbound()?.get("mux") as? JsonObject
-        if (original != null && (mux == null || mux["enabled"] != JsonPrimitive(true) ||
-                mux["concurrency"]?.let { (it as? JsonPrimitive)?.intOrNull?.let { n -> n < 0 } ?: true } == true ||
-                mux["xudpConcurrency"]?.let { (it as? JsonPrimitive)?.intOrNull?.let { n -> n < 0 } ?: true } == true ||
-                mux["xudpProxyUDP443"]?.let { it !in listOf(JsonPrimitive("reject"), JsonPrimitive("allow"), JsonPrimitive("")) } == true)) return "mux"
-        if (originalUser()?.get("testpre")?.let { (it as? JsonPrimitive)?.intOrNull != 0 } == true) return "testpre"
+                override.xudpProxyUDP443 == "skip")) return "mux"
+        if (original != null) {
+            val rawMultiplex = originalSettings()?.get("multiplex")
+            val rawLegacyMux = originalOutbound()?.get("mux")
+            if (rawMultiplex != null) {
+                val mp = rawMultiplex as? JsonObject ?: return "mux"
+                if (mp["maxInnerConns"]?.let { (it as? JsonPrimitive)?.takeIf { p -> !p.isString }?.intOrNull?.let { n -> n < 0 } ?: true } == true ||
+                    mp["xudpMaxInnerConns"]?.let { (it as? JsonPrimitive)?.takeIf { p -> !p.isString }?.intOrNull?.let { n -> n < 0 } ?: true } == true ||
+                    mp["maxReuseTimes"]?.let { (it as? JsonPrimitive)?.takeIf { p -> !p.isString }?.intOrNull?.let { n -> n < 0 } ?: true } == true ||
+                    mp["xudpMaxReuseTimes"]?.let { (it as? JsonPrimitive)?.takeIf { p -> !p.isString }?.intOrNull?.let { n -> n < 0 } ?: true } == true ||
+                    mp["xudpProxyUDP443"]?.let { it !in listOf(JsonPrimitive("reject"), JsonPrimitive("allow"), JsonPrimitive("")) } == true) return "mux"
+            } else if (rawLegacyMux != null) {
+                val mux = rawLegacyMux as? JsonObject ?: return "mux"
+                if (mux["enabled"] != JsonPrimitive(true) ||
+                    mux["concurrency"]?.let { (it as? JsonPrimitive)?.takeIf { p -> !p.isString }?.intOrNull?.let { n -> n < 0 } ?: true } == true ||
+                    mux["xudpConcurrency"]?.let { (it as? JsonPrimitive)?.takeIf { p -> !p.isString }?.intOrNull?.let { n -> n < 0 } ?: true } == true ||
+                    mux["xudpProxyUDP443"]?.let { it !in listOf(JsonPrimitive("reject"), JsonPrimitive("allow"), JsonPrimitive("")) } == true) return "mux"
+            }
+        }
+        val testpre = originalSettings()?.get("testpre") ?: originalLegacyUser()?.get("testpre")
+        if (testpre?.let { (it as? JsonPrimitive)?.intOrNull != 0 } == true) return "testpre"
         return null
     }
 
@@ -119,8 +133,8 @@ data class XDriveForm(
         require(issue() == null) { "Invalid XDRIVE configuration" }
         val outbound = originalOutbound().orEmpty()
         val settings = outbound.obj("settings")
-        val server = settings["vnext"]?.jsonArray?.firstOrNull()?.jsonObject.orEmpty()
-        val user = originalUser().orEmpty()
+        val legacyServer = settings["vnext"]?.jsonArray?.firstOrNull()?.jsonObject.orEmpty()
+        val legacyUser = originalLegacyUser().orEmpty()
         val stream = outbound.obj("streamSettings")
         val oldDrive = stream.obj("xdriveSettings")
         val extra = Json.parseToJsonElement(advanced).jsonObject
@@ -154,22 +168,40 @@ data class XDriveForm(
                 }))
             } else remove("tlsSettings")
         }
-        val newUser = JsonObject(user + buildJsonObject { put("id", id); put("encryption", encryption); put("flow", flow) })
-        val newServer = JsonObject(server + buildJsonObject {
+        val existingMultiplex = settings["multiplex"] as? JsonObject
+        val migratedLegacyMux = if (existingMultiplex == null) {
+            (outbound["mux"] as? JsonObject)?.let { legacy ->
+                buildJsonObject {
+                    put("maxInnerConns", (legacy["concurrency"]?.jsonPrimitive?.intOrNull ?: 8).coerceAtLeast(0))
+                    put("xudpMaxInnerConns", (legacy["xudpConcurrency"]?.jsonPrimitive?.intOrNull ?: 0).coerceAtLeast(0))
+                    put("xudpProxyUDP443", legacy.str("xudpProxyUDP443").ifBlank { "reject" })
+                }
+            }
+        } else null
+        val newMultiplex: JsonObject? = muxOverride?.let {
+            val base = existingMultiplex ?: migratedLegacyMux ?: JsonObject(emptyMap())
+            JsonObject(base + Json.parseToJsonElement(NodeMuxConfig.encode(it)).jsonObject)
+        } ?: existingMultiplex ?: migratedLegacyMux ?: if (original == null) {
+            buildJsonObject {
+                put("maxInnerConns", 8)
+                put("xudpMaxInnerConns", 8)
+                put("xudpProxyUDP443", "reject")
+            }
+        } else null
+        val flatSettingsBase = (settings - "vnext") + (legacyServer - "users") + (legacyUser - "security")
+        val newSettings = JsonObject(flatSettingsBase + buildJsonObject {
             put("address", address)
             put("port", port)
-            put("users", JsonArray(listOf(newUser)))
+            put("id", id)
+            put("encryption", encryption)
+            put("flow", flow)
+            if (newMultiplex != null) put("multiplex", newMultiplex)
         })
-        val newOutbound = JsonObject(outbound + buildJsonObject {
+        val newOutbound = JsonObject((outbound - "mux") + buildJsonObject {
             put("protocol", "vless")
             if (!outbound.containsKey("tag")) put("tag", "proxy")
-            put("settings", JsonObject(settings + ("vnext" to JsonArray(listOf(newServer)))))
+            put("settings", newSettings)
             put("streamSettings", JsonObject(newStream))
-            put("mux", muxOverride?.let {
-                JsonObject(outbound.obj("mux") + Json.parseToJsonElement(NodeMuxConfig.encode(it)).jsonObject)
-            } ?: outbound["mux"] ?: buildJsonObject {
-                put("enabled", true); put("concurrency", 8); put("xudpConcurrency", 8); put("xudpProxyUDP443", "reject")
-            })
         })
         val outbounds: MutableList<JsonElement> = (original?.get("outbounds") as? JsonArray)?.toMutableList() ?: mutableListOf(newOutbound)
         outbounds[outboundIndex] = newOutbound
@@ -177,22 +209,33 @@ data class XDriveForm(
     }
 
     /** Unsupported imported Mux shapes must remain accessible through the full JSON editor. */
-    fun editableMuxConfig(): MuxObject? = runCatching {
+    fun editableMuxConfig(): MultiplexObject? = runCatching {
         require(issue() != "mux")
         muxConfig().also(NodeMuxConfig::validate)
     }.getOrNull()
 
-    fun muxConfig(): MuxObject = muxOverride ?: originalOutbound()?.get("mux")?.let {
-        // Imported defaults: zero means reuse the TCP tunnel, empty UDP443 means reject.
-        val raw = it.jsonObject
-        MuxObject(enabled = raw["enabled"]?.jsonPrimitive?.booleanOrNull ?: false,
-            concurrency = raw["concurrency"]?.jsonPrimitive?.intOrNull ?: 8,
-            xudpConcurrency = raw["xudpConcurrency"]?.jsonPrimitive?.intOrNull ?: 0,
-            xudpProxyUDP443 = raw.str("xudpProxyUDP443").ifBlank { "reject" })
-    } ?: MuxObject(concurrency = 8, xudpConcurrency = 8)
+    fun muxConfig(): MultiplexObject = muxOverride
+        ?: (originalSettings()?.get("multiplex") as? JsonObject)?.let { raw ->
+            MultiplexObject(
+                maxInnerConns = raw["maxInnerConns"]?.jsonPrimitive?.intOrNull ?: 8,
+                xudpMaxInnerConns = raw["xudpMaxInnerConns"]?.jsonPrimitive?.intOrNull ?: 0,
+                xudpProxyUDP443 = raw.str("xudpProxyUDP443").ifBlank { "reject" },
+                maxReuseTimes = raw["maxReuseTimes"]?.jsonPrimitive?.intOrNull,
+                xudpMaxReuseTimes = raw["xudpMaxReuseTimes"]?.jsonPrimitive?.intOrNull,
+            )
+        }
+        ?: (originalOutbound()?.get("mux") as? JsonObject)?.let { raw ->
+            MultiplexObject(
+                maxInnerConns = raw["concurrency"]?.jsonPrimitive?.intOrNull ?: 8,
+                xudpMaxInnerConns = raw["xudpConcurrency"]?.jsonPrimitive?.intOrNull ?: 0,
+                xudpProxyUDP443 = raw.str("xudpProxyUDP443").ifBlank { "reject" },
+            )
+        }
+        ?: MultiplexObject(maxInnerConns = 8, xudpMaxInnerConns = 8)
 
     private fun originalOutbound(): JsonObject? = (original?.get("outbounds") as? JsonArray)?.get(outboundIndex) as? JsonObject
-    private fun originalUser(): JsonObject? = originalOutbound()?.obj("settings")?.get("vnext")?.jsonArray?.firstOrNull()?.jsonObject
+    private fun originalSettings(): JsonObject? = originalOutbound()?.get("settings") as? JsonObject
+    private fun originalLegacyUser(): JsonObject? = originalSettings()?.get("vnext")?.jsonArray?.firstOrNull()?.jsonObject
         ?.get("users")?.jsonArray?.firstOrNull() as? JsonObject
 
     companion object {
@@ -210,22 +253,45 @@ data class XDriveForm(
             val (index, value) = candidates.single()
             val outbound = value.jsonObject
             if (outbound.str("protocol") != "vless") return null
-            val servers = outbound.obj("settings")["vnext"] as? JsonArray ?: return null
-            if (servers.size != 1) return null
-            val storedServer = servers.single().jsonObject
-            if (!storedServer.stringFields("address") || storedServer["port"]?.let {
-                    val number = it as? JsonPrimitive
-                    number == null || number.isString || number.intOrNull == null
-                } == true) return null
-            val users = storedServer["users"] as? JsonArray ?: return null
-            if (users.size != 1) return null
-            val user = users.single().jsonObject
+            val settings = outbound["settings"] as? JsonObject ?: return null
+            val address: String
+            val port: Int
+            val id: String
+            val encryption: String
+            val flow: String
+            if (settings.containsKey("vnext")) {
+                val servers = settings["vnext"] as? JsonArray ?: return null
+                if (servers.size != 1) return null
+                val storedServer = servers.single().jsonObject
+                if (!storedServer.stringFields("address") || storedServer["port"]?.let {
+                        val number = it as? JsonPrimitive
+                        number == null || number.isString || number.intOrNull == null
+                    } == true) return null
+                val users = storedServer["users"] as? JsonArray ?: return null
+                if (users.size != 1) return null
+                val user = users.single().jsonObject
+                if (!user.stringFields("id", "encryption", "flow")) return null
+                address = if (storedServer.containsKey("address")) storedServer.str("address") else "127.0.0.1"
+                port = storedServer["port"]?.jsonPrimitive?.intOrNull ?: 443
+                id = user.str("id")
+                encryption = user.str("encryption")
+                flow = user.str("flow")
+            } else {
+                if (!settings.stringFields("address", "id", "encryption", "flow") || settings["port"]?.let {
+                        val number = it as? JsonPrimitive
+                        number == null || number.isString || number.intOrNull == null
+                    } == true) return null
+                address = if (settings.containsKey("address")) settings.str("address") else "127.0.0.1"
+                port = settings["port"]?.jsonPrimitive?.intOrNull ?: 443
+                id = settings.str("id")
+                encryption = settings.str("encryption")
+                flow = settings.str("flow")
+            }
             val stream = outbound.obj("streamSettings")
             val drive = stream["xdriveSettings"] as? JsonObject ?: return null
             // Leave malformed or dormant owned subtrees to the raw editor. Otherwise opening
             // structured controls would normalize or remove data the user has not edited.
-            if (!user.stringFields("id", "encryption", "flow") || !stream.stringFields("security") ||
-                !drive.stringFields("service", "remoteFolder")) return null
+            if (!stream.stringFields("security") || !drive.stringFields("service", "remoteFolder")) return null
             val service = drive.str("service").let { if (it == "Google Drive") "google-drive" else it }
             val security = stream.str("security").ifBlank { "none" }
             if (drive.containsKey("s3") && (service != "s3" || drive["s3"] !is JsonObject)) return null
@@ -240,9 +306,8 @@ data class XDriveForm(
             val secretArray = drive["secrets"] as? JsonArray
             if (drive.containsKey("secrets") && secretArray == null) return null
             if (secretArray?.any { it !is JsonPrimitive || !it.isString } == true) return null
-            XDriveForm(id = user.str("id"), encryption = user.str("encryption"), flow = user.str("flow"),
-                address = if (storedServer.containsKey("address")) storedServer.str("address") else "127.0.0.1",
-                port = storedServer["port"]?.jsonPrimitive?.intOrNull ?: 443,
+            XDriveForm(id = id, encryption = encryption, flow = flow,
+                address = address, port = port,
                 service = service,
                 remoteFolder = drive.str("remoteFolder"), secrets = secretArray?.map { it.jsonPrimitive.content } ?: emptyList(),
                 endpoint = s3.str("endpoint"), region = s3.str("region"), bucket = s3.str("bucket"),

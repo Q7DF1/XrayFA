@@ -163,14 +163,78 @@ object JsonVpnConfig {
         return if (nonUtility >= 0) nonUtility else 0
     }
 
-    private fun isTcpOnlyHttpOutbound(outbound: JsonObject): Boolean {
-        if (!outbound.string("protocol").equals("http", ignoreCase = true)) return false
-        val mux = outbound["mux"] as? JsonObject ?: return true
-        val enabled = (mux["enabled"] as? JsonPrimitive)?.booleanOrNull == true
-        if (!enabled) return true
-        val concurrency = (mux["concurrency"] as? JsonPrimitive)?.intOrNull ?: 8
-        val xudpConcurrency = (mux["xudpConcurrency"] as? JsonPrimitive)?.intOrNull ?: 0
-        return !(xudpConcurrency > 0 || (xudpConcurrency == 0 && concurrency >= 0))
+    private fun isTcpOnlyHttpOutbound(outbound: JsonObject): Boolean =
+        outbound.string("protocol").equals("http", ignoreCase = true)
+
+    /**
+     * Migrates legacy single-endpoint `settings.vnext` / `settings.servers` outbounds and
+     * VLESS/VMess top-level `mux` blocks to Xray-core v26.12.22+ flat `settings` / `settings.multiplex`.
+     * Multi-endpoint legacy arrays are left untouched so Xray-core surfaces its explicit error.
+     */
+    private fun normalizeLegacyOutbound(outbound: JsonObject): JsonObject {
+        val protocol = outbound.string("protocol")?.trim()?.lowercase()
+        val rawSettings = outbound["settings"] as? JsonObject
+        var settings = rawSettings
+        if (settings != null) {
+            when (protocol) {
+                "vless", "vmess" -> {
+                    val vnext = settings["vnext"] as? JsonArray
+                    if (vnext != null && vnext.size == 1) {
+                        val server = vnext[0] as? JsonObject
+                        val users = server?.get("users") as? JsonArray
+                        if (server != null && users != null && users.size == 1 && users[0] is JsonObject) {
+                            val user = users[0] as JsonObject
+                            val filteredUser = if (protocol == "vless") JsonObject(user - "security") else user
+                            settings = JsonObject((server - "users") + filteredUser + (settings - "vnext"))
+                        }
+                    }
+                }
+                "trojan", "shadowsocks" -> {
+                    val servers = settings["servers"] as? JsonArray
+                    if (servers != null && servers.size == 1 && servers[0] is JsonObject) {
+                        settings = JsonObject((servers[0] as JsonObject) + (settings - "servers"))
+                    }
+                }
+                "socks", "http" -> {
+                    val servers = settings["servers"] as? JsonArray
+                    if (servers != null && servers.size == 1 && servers[0] is JsonObject) {
+                        val server = servers[0] as JsonObject
+                        val users = server["users"] as? JsonArray
+                        if (users == null || users.isEmpty()) {
+                            settings = JsonObject((server - "users") + (settings - "servers"))
+                        } else if (users.size == 1 && users[0] is JsonObject) {
+                            settings = JsonObject((server - "users") + (users[0] as JsonObject) + (settings - "servers"))
+                        }
+                    }
+                }
+            }
+        }
+        val legacyMux = outbound["mux"] as? JsonObject
+        if (legacyMux != null) {
+            if (protocol in setOf("vless", "vmess") &&
+                (legacyMux["enabled"] as? JsonPrimitive)?.booleanOrNull == true &&
+                settings != null &&
+                !settings.containsKey("multiplex")
+            ) {
+                val tcp = ((legacyMux["concurrency"] as? JsonPrimitive)?.intOrNull ?: 8).coerceAtLeast(0)
+                val udp = ((legacyMux["xudpConcurrency"] as? JsonPrimitive)?.intOrNull ?: 0).coerceAtLeast(0)
+                val udp443 = legacyMux.string("xudpProxyUDP443")?.takeIf(String::isNotBlank) ?: "reject"
+                if (tcp > 0 || udp > 0) {
+                    val multiplex = buildJsonObject {
+                        put("maxInnerConns", tcp)
+                        put("xudpMaxInnerConns", udp)
+                        put("xudpProxyUDP443", udp443)
+                    }
+                    settings = JsonObject(settings + ("multiplex" to multiplex))
+                }
+            }
+            return JsonObject((outbound - "mux") + if (settings != null) mapOf("settings" to settings) else emptyMap())
+        }
+        return if (settings !== rawSettings && settings != null) {
+            JsonObject(outbound + ("settings" to settings))
+        } else {
+            outbound
+        }
     }
 
     private fun hasCustomDnsServers(root: JsonObject): Boolean {
@@ -320,7 +384,7 @@ object JsonVpnConfig {
         if (!transport.nativeTun && transport.socksPort !in 1..65535) fail(JsonConfigError.CONFLICT, transport.socksPort.toString())
         val source = inspect(text)
         val originalInbounds = (source["inbounds"] as? JsonArray).orEmpty().map { it as JsonObject }
-        val originalOutbounds = (source["outbounds"] as JsonArray).map { it as JsonObject }
+        val originalOutbounds = (source["outbounds"] as JsonArray).map { normalizeLegacyOutbound(it as JsonObject) }
         val routing = (source["routing"] as? JsonObject) ?: JsonObject(emptyMap())
         val sourceRuleObjects: List<JsonObject> = if (followAppRouting) {
             emptyList()
