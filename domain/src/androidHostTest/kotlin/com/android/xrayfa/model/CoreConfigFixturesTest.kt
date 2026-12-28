@@ -103,5 +103,40 @@ class CoreConfigFixturesTest {
             ]
         }"""
         File(directory, "legacy-json-compat-runtime.json").writeText(JsonVpnConfig.prepare(legacyJson, JsonVpnTransport()))
+
+        // Validate DNS defaults: split DNS + disableFallbackIfMatch, private WireGuard UDP DNS in Global mode, and dns.script.
+        val splitDnsJson = """{
+            "outbounds": [{"tag":"proxy","protocol":"vless","settings":{"address":"example.com","port":443,"id":"$id","encryption":"none"},"streamSettings":{"network":"raw","security":"tls","tlsSettings":{"serverName":"example.com"}}}],
+            "dns": {
+                "servers": [
+                    {"address": "10.64.0.1", "domains": ["geosite:geolocation-!cn"]},
+                    "udp+local://223.5.5.5"
+                ]
+            }
+        }"""
+        File(directory, "dns-split-global-runtime.json").writeText(
+            JsonVpnConfig.prepare(
+                splitDnsJson,
+                JsonVpnTransport(
+                    dnsOverHttpsEnabled = false,
+                    udpDnsServers = listOf("10.64.0.1"),
+                    appRouting = com.android.xrayfa.config.JsonAppRouting(
+                        routingMode = com.android.xrayfa.common.routing.RoutingMode.GLOBAL.code,
+                    ),
+                ),
+                followAppRouting = true,
+                followAppDns = false,
+            ),
+        )
+        val scriptedDnsJson = """{
+            "outbounds": [{"tag":"proxy","protocol":"freedom"}],
+            "dns": {
+                "script": "function lookup(ctx) return {ip={'1.1.1.1'}} end",
+                "servers": ["8.8.8.8"]
+            }
+        }"""
+        File(directory, "dns-script-runtime.json").writeText(
+            JsonVpnConfig.prepare(scriptedDnsJson, JsonVpnTransport(), followAppRouting = false, followAppDns = false),
+        )
     }
 }

@@ -84,4 +84,32 @@ class AppRoutingBuilderTest {
             )
         }
     }
+
+    @Test
+    fun dnsInboundTagRoutesBeforePrivateDirectAndAfterTcpOnlyUdpRule() {
+        val global = AppRoutingBuilder.buildRoutingObject(
+            routingMode = RoutingMode.GLOBAL.code,
+            routingRules = "",
+            domainStrategy = DomainStrategy.IP_IF_NON_MATCH.code,
+            includeInternalRules = false,
+            dnsInboundTag = "dns_inbound",
+        ).rules!!
+        val dnsUpstreamIdx = global.indexOfFirst { it.inboundTag == listOf("dns_inbound") && it.outboundTag == "proxy" }
+        val privateDirectIdx = global.indexOfFirst { it.ip == listOf("geoip:private") && it.outboundTag == "direct" }
+        assertEquals(0, dnsUpstreamIdx)
+        assertTrue(privateDirectIdx > dnsUpstreamIdx)
+
+        val httpGlobal = AppRoutingBuilder.buildRoutingObject(
+            routingMode = RoutingMode.GLOBAL.code,
+            routingRules = "",
+            domainStrategy = DomainStrategy.IP_IF_NON_MATCH.code,
+            tcpOnlyProxy = true,
+            includeInternalRules = false,
+            dnsInboundTag = "dns_inbound",
+        ).rules!!
+        assertEquals("udp", httpGlobal[0].network)
+        assertEquals("direct", httpGlobal[0].outboundTag)
+        assertEquals(listOf("dns_inbound"), httpGlobal[1].inboundTag)
+        assertEquals("proxy", httpGlobal[1].outboundTag)
+    }
 }

@@ -29,6 +29,7 @@ internal const val VLESS_FULL_CONFIG_GOLDEN = """
             "https://cloudflare-dns.com/dns-query"
         ],
         "queryStrategy": "UseIPv4",
+        "disableFallbackIfMatch": true,
         "tag": "dns_inbound"
     },
     "routing": {
@@ -42,6 +43,14 @@ internal const val VLESS_FULL_CONFIG_GOLDEN = """
                 "port": "53",
                 "outboundTag": "dns-out",
                 "ruleTag": "DNS Traffic",
+                "type": "field"
+            },
+            {
+                "inboundTag": [
+                    "dns_inbound"
+                ],
+                "outboundTag": "proxy",
+                "ruleTag": "DNS Upstream",
                 "type": "field"
             },
             {

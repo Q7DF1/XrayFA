@@ -501,6 +501,60 @@ object JsonVpnConfig {
 
         val runtime = source.toMutableMap()
         runtime["inbounds"] = JsonArray(listOf(inbound) + others)
+        val sourceDns = source["dns"] as? JsonObject ?: JsonObject(emptyMap())
+        // Storage transports can take several seconds even for a healthy round trip.
+        // The core's default four-second DNS timeout expires during their handshake.
+        val usesXDrive = hasXDriveOutbound(originalOutbounds)
+        val effectiveFollowAppDns = followAppDns || usesXDrive || !hasCustomDnsServers(source)
+        val runtimeDns = sourceDns.toMutableMap()
+        if (effectiveFollowAppDns) {
+            val dnsServers =
+                if (transport.dnsOverHttpsEnabled) {
+                    DnsDefaults.parseDohServers(transport.dohServers.joinToString(","))
+                } else {
+                    DnsDefaults.parseUdpDnsServers(transport.udpDnsServers.joinToString(","))
+                }
+            val dnsHosts = buildJsonObject {
+                (sourceDns["hosts"] as? JsonObject)?.forEach { (host, value) -> put(host, value) }
+                if (transport.dnsOverHttpsEnabled) {
+                    DnsDefaults.bootstrapHostsFor(dnsServers).forEach { (host, addresses) ->
+                        putJsonArray(host) { addresses.forEach { add(it) } }
+                    }
+                }
+            }
+            runtimeDns["hosts"] = dnsHosts
+            runtimeDns["servers"] = JsonArray(dnsServers.map { address ->
+                if (usesXDrive) buildJsonObject {
+                    put("address", address)
+                    put("timeoutMs", 30_000)
+                } else JsonPrimitive(address)
+            })
+            runtimeDns["queryStrategy"] = JsonPrimitive(if (transport.ipV6Enabled) "UseIP" else "UseIPv4")
+        } else if (runtimeDns["queryStrategy"] == null) {
+            runtimeDns["queryStrategy"] = JsonPrimitive(if (transport.ipV6Enabled) "UseIP" else "UseIPv4")
+        }
+        val hasDnsScript = (runtimeDns["script"] as? JsonPrimitive)
+            ?.takeIf(JsonPrimitive::isString)?.content?.isNotBlank() == true
+        // Prevent split-DNS domain matches from leaking to fallback servers, while
+        // respecting explicit user overrides and Xray-core's dns.script incompatibility.
+        if (!hasDnsScript && !runtimeDns.containsKey("disableFallbackIfMatch")) {
+            runtimeDns["disableFallbackIfMatch"] = JsonPrimitive(true)
+        }
+        val runtimeInboundTags = (listOf(inbound) + others)
+            .mapNotNull { it.string("tag")?.takeIf(String::isNotBlank) }
+            .toSet()
+        val existingDnsTag = (runtimeDns["tag"] as? JsonPrimitive)
+            ?.takeIf(JsonPrimitive::isString)?.content?.takeIf(String::isNotBlank)
+        existingDnsTag?.let(allTags::add)
+        val routedDnsInboundTag: String? = when {
+            followAppRouting && existingDnsTag != null && existingDnsTag !in runtimeInboundTags -> existingDnsTag
+            followAppRouting && (existingDnsTag == null || effectiveFollowAppDns) ->
+                unique(AppRoutingBuilder.DEFAULT_DNS_INBOUND_TAG).also { runtimeDns["tag"] = JsonPrimitive(it) }
+            !followAppRouting && effectiveFollowAppDns && existingDnsTag == null ->
+                unique(AppRoutingBuilder.DEFAULT_DNS_INBOUND_TAG).also { runtimeDns["tag"] = JsonPrimitive(it) }
+            else -> null
+        }
+
         if (followAppRouting) {
             val primaryIdx = resolvePrimaryOutboundIndex(originalOutbounds)
             val primaryOriginal = originalOutbounds[primaryIdx]
@@ -523,6 +577,7 @@ object JsonVpnConfig {
                 domainStrategy = transport.appRouting.domainStrategy,
                 tcpOnlyProxy = isTcpOnlyHttpOutbound(primaryOutbound),
                 includeInternalRules = false,
+                dnsInboundTag = routedDnsInboundTag,
             )
             val encodedRouting = XrayJson.encodeToJsonElement(RoutingObject.serializer(), appRoutingObj).jsonObject
             val rawAppRules = (encodedRouting["rules"] as? JsonArray).orEmpty().map { it as JsonObject }
@@ -587,38 +642,6 @@ object JsonVpnConfig {
             runtime["routing"] = JsonObject(routing + ("rules" to JsonArray(listOf(dnsRule) + sourceRuleObjects)))
         }
         if (!runtime.containsKey("stats")) runtime["stats"] = JsonObject(emptyMap())
-        val sourceDns = source["dns"] as? JsonObject ?: JsonObject(emptyMap())
-        // Storage transports can take several seconds even for a healthy round trip.
-        // The core's default four-second DNS timeout expires during their handshake.
-        val usesXDrive = hasXDriveOutbound(originalOutbounds)
-        val effectiveFollowAppDns = followAppDns || usesXDrive || !hasCustomDnsServers(source)
-        val runtimeDns = sourceDns.toMutableMap()
-        if (effectiveFollowAppDns) {
-            val dnsServers =
-                if (transport.dnsOverHttpsEnabled) {
-                    DnsDefaults.parseDohServers(transport.dohServers.joinToString(","))
-                } else {
-                    DnsDefaults.parseUdpDnsServers(transport.udpDnsServers.joinToString(","))
-                }
-            val dnsHosts = buildJsonObject {
-                (sourceDns["hosts"] as? JsonObject)?.forEach { (host, value) -> put(host, value) }
-                if (transport.dnsOverHttpsEnabled) {
-                    DnsDefaults.bootstrapHostsFor(dnsServers).forEach { (host, addresses) ->
-                        putJsonArray(host) { addresses.forEach { add(it) } }
-                    }
-                }
-            }
-            runtimeDns["hosts"] = dnsHosts
-            runtimeDns["servers"] = JsonArray(dnsServers.map { address ->
-                if (usesXDrive) buildJsonObject {
-                    put("address", address)
-                    put("timeoutMs", 30_000)
-                } else JsonPrimitive(address)
-            })
-            runtimeDns["queryStrategy"] = JsonPrimitive(if (transport.ipV6Enabled) "UseIP" else "UseIPv4")
-        } else if (runtimeDns["queryStrategy"] == null) {
-            runtimeDns["queryStrategy"] = JsonPrimitive(if (transport.ipV6Enabled) "UseIP" else "UseIPv4")
-        }
         runtime["dns"] = JsonObject(runtimeDns)
         return JsonObject(runtime).toString()
     }

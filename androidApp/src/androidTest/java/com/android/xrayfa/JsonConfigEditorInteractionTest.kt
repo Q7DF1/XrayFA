@@ -340,16 +340,30 @@ class JsonConfigEditorInteractionTest {
                             updated != null && updated != previousJson && XrayBaseService.statusFlow.value
                         }
                         val globalRoot = Json.parseToJsonElement(requireNotNull(coreManager.lastDebugRuntimeConfig)).jsonObject
+                        val globalDns = globalRoot["dns"]!!.jsonObject
+                        assertEquals(true, globalDns["disableFallbackIfMatch"]?.jsonPrimitive?.boolean)
+                        assertEquals("dns_inbound", globalDns["tag"]?.jsonPrimitive?.content)
                         val globalRules = globalRoot["routing"]!!.jsonObject["rules"]!!.jsonArray.map { it.jsonObject }
                         assertTrue(globalRules.any { it["port"]?.jsonPrimitive?.content == "0-65535" && it["outboundTag"]?.jsonPrimitive?.content == "proxy" })
+                        val dnsUpstreamIdx = globalRules.indexOfFirst {
+                            it["inboundTag"]?.jsonArray?.map { t -> t.jsonPrimitive.content } == listOf("dns_inbound") &&
+                                it["outboundTag"]?.jsonPrimitive?.content == "proxy"
+                        }
+                        val privateDirectIdx = globalRules.indexOfFirst {
+                            it["ip"]?.jsonArray?.map { ip -> ip.jsonPrimitive.content } == listOf("geoip:private") &&
+                                it["outboundTag"]?.jsonPrimitive?.content == "direct"
+                        }
+                        assertTrue("dns_inbound must route to proxy before geoip:private -> direct", dnsUpstreamIdx in 1 until privateDirectIdx)
                         settings.setRoutingMode(RoutingMode.ROUTE)
                     }
                     "case-b-app-route-custom-dns" -> {
                         val rules = root["routing"]!!.jsonObject["rules"]!!.jsonArray.map { it.jsonObject }
                         assertTrue(rules.any { it["domain"]?.jsonArray?.any { d -> d.jsonPrimitive.content == "geosite:cn" } == true })
-                        val servers = root["dns"]!!.jsonObject["servers"]!!.jsonArray
+                        val dns = root["dns"]!!.jsonObject
+                        assertEquals(true, dns["disableFallbackIfMatch"]?.jsonPrimitive?.boolean)
+                        val servers = dns["servers"]!!.jsonArray
                         assertEquals("223.5.5.5", servers[0].jsonObject["address"]?.jsonPrimitive?.content)
-                        assertEquals("127.0.0.1", root["dns"]!!.jsonObject["hosts"]!!.jsonObject["test.local"]?.jsonPrimitive?.content)
+                        assertEquals("127.0.0.1", dns["hosts"]!!.jsonObject["test.local"]?.jsonPrimitive?.content)
                     }
                     "case-c-custom-route-app-dns" -> {
                         val routing = root["routing"]!!.jsonObject

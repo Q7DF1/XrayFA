@@ -172,6 +172,7 @@ abstract class AbstractConfigParser<T : AbsOutboundConfigurationObject, P> {
             hosts = hosts,
             servers = dnsServers,
             queryStrategy = if (settings.ipV6Enable) "UseIP" else "UseIPv4",
+            disableFallbackIfMatch = true,
         )
     }
 

@@ -672,4 +672,93 @@ class JsonVpnConfigTest {
         // Multi-endpoint vnext is left untouched so Xray-core surfaces its explicit migration error.
         assertEquals(2, byTag["multi-vnext"]!!["settings"]!!.jsonObject["vnext"]!!.jsonArray.size)
     }
+
+    @Test fun defaultsDisableFallbackIfMatchAndRoutesDnsInboundBeforeGeoipPrivate() {
+        val baseConfig = """{
+            "outbounds": [
+                {"protocol": "freedom", "tag": "direct"},
+                {"protocol": "vless", "tag": "wg-exit"}
+            ]
+        }"""
+        val globalUdpTransport = transport.copy(
+            dnsOverHttpsEnabled = false,
+            udpDnsServers = listOf("10.64.0.1"),
+            appRouting = JsonAppRouting(routingMode = RoutingMode.GLOBAL.code),
+        )
+        val runtime = Json.parseToJsonElement(
+            JsonVpnConfig.prepare(baseConfig, globalUdpTransport, followAppRouting = true, followAppDns = true),
+        ).jsonObject
+        val dns = runtime["dns"]!!.jsonObject
+        assertEquals(true, dns["disableFallbackIfMatch"]?.jsonPrimitive?.boolean)
+        assertEquals("dns_inbound", dns["tag"]?.jsonPrimitive?.content)
+        assertEquals(listOf("10.64.0.1"), dns["servers"]!!.jsonArray.map { it.jsonPrimitive.content })
+
+        val rules = runtime["routing"]!!.jsonObject["rules"]!!.jsonArray.map { it.jsonObject }
+        val dnsUpstreamIdx = rules.indexOfFirst {
+            it["inboundTag"]?.jsonArray?.map { t -> t.jsonPrimitive.content } == listOf("dns_inbound") &&
+                it["outboundTag"]?.jsonPrimitive?.content == "wg-exit"
+        }
+        val privateDirectIdx = rules.indexOfFirst {
+            it["ip"]?.jsonArray?.map { ip -> ip.jsonPrimitive.content } == listOf("geoip:private") &&
+                it["outboundTag"]?.jsonPrimitive?.content == "direct"
+        }
+        assertTrue(dnsUpstreamIdx in 1 until privateDirectIdx)
+
+        // Custom split DNS also defaults disableFallbackIfMatch = true when omitted.
+        val splitDns = """{
+            "outbounds": [{"protocol": "vless", "tag": "proxy"}],
+            "dns": {
+                "servers": [
+                    {"address": "10.64.0.1", "domains": ["geosite:geolocation-!cn"]},
+                    "udp+local://223.5.5.5"
+                ]
+            }
+        }"""
+        val splitRuntime = Json.parseToJsonElement(
+            JsonVpnConfig.prepare(splitDns, globalUdpTransport, followAppRouting = true, followAppDns = false),
+        ).jsonObject
+        assertEquals(true, splitRuntime["dns"]!!.jsonObject["disableFallbackIfMatch"]?.jsonPrimitive?.boolean)
+        assertEquals("dns_inbound", splitRuntime["dns"]!!.jsonObject["tag"]?.jsonPrimitive?.content)
+
+        // Explicit disableFallbackIfMatch: false is preserved verbatim.
+        val explicitFalse = """{
+            "outbounds": [{"protocol": "vless", "tag": "proxy"}],
+            "dns": {"servers": ["8.8.8.8"], "disableFallbackIfMatch": false}
+        }"""
+        val explicitFalseRuntime = Json.parseToJsonElement(
+            JsonVpnConfig.prepare(explicitFalse, transport, followAppRouting = false, followAppDns = false),
+        ).jsonObject
+        assertEquals(false, explicitFalseRuntime["dns"]!!.jsonObject["disableFallbackIfMatch"]?.jsonPrimitive?.boolean)
+
+        // Xray-core rejects disableFallbackIfMatch when dns.script is configured; skip default injection.
+        val scriptedDns = """{
+            "outbounds": [{"protocol": "vless", "tag": "proxy"}],
+            "dns": {
+                "script": "function lookup(ctx) return {ip={'1.1.1.1'}} end",
+                "servers": ["8.8.8.8"]
+            }
+        }"""
+        val scriptedRuntime = Json.parseToJsonElement(
+            JsonVpnConfig.prepare(scriptedDns, transport, followAppRouting = false, followAppDns = false),
+        ).jsonObject
+        assertNull(scriptedRuntime["dns"]!!.jsonObject["disableFallbackIfMatch"])
+
+        // Custom dns.tag colliding with VPN inbound tag must not hijack VPN inbound traffic.
+        val collidingDnsTag = """{
+            "inbounds": [{"tag": "vpn-in", "protocol": "socks", "listen": "127.0.0.1", "port": 12345}],
+            "outbounds": [{"protocol": "vless", "tag": "proxy"}],
+            "dns": {"tag": "vpn-in", "servers": ["8.8.8.8"]}
+        }"""
+        val collidingCustom = Json.parseToJsonElement(
+            JsonVpnConfig.prepare(collidingDnsTag, transport, followAppRouting = true, followAppDns = false),
+        ).jsonObject
+        val collidingRules = collidingCustom["routing"]!!.jsonObject["rules"]!!.jsonArray.map { it.jsonObject }
+        assertTrue(
+            collidingRules.none {
+                it["inboundTag"]?.jsonArray?.map { t -> t.jsonPrimitive.content } == listOf("vpn-in") &&
+                    it["port"] == null &&
+                    it["outboundTag"]?.jsonPrimitive?.content == "proxy"
+            },
+        )
+    }
 }

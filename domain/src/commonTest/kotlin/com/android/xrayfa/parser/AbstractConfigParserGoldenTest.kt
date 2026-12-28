@@ -38,8 +38,10 @@ class AbstractConfigParserGoldenTest {
             ),
         ).rules!!
         assertEquals("dns-out", routing.first().outboundTag)
-        assertEquals(listOf(custom.toRuleObject()) + presets.map { it.toRuleObject() }, routing.drop(1))
-        assertTrue(routing.drop(2).all { it.domain == null || it.ip == null })
+        assertEquals(listOf("dns_inbound"), routing[1].inboundTag)
+        assertEquals("proxy", routing[1].outboundTag)
+        assertEquals(listOf(custom.toRuleObject()) + presets.map { it.toRuleObject() }, routing.drop(2))
+        assertTrue(routing.drop(3).all { it.domain == null || it.ip == null })
     }
 
     @Test
@@ -57,11 +59,13 @@ class AbstractConfigParserGoldenTest {
             routingRules = encodeRules(listOf(custom, legacy)),
         ))
         val rules = routing.rules!!
-        assertEquals(4, rules.size)
+        assertEquals(5, rules.size)
         assertEquals("dns-out", rules[0].outboundTag)
-        assertEquals(custom.toRuleObject(), rules[1])
-        assertEquals(legacy.copy(ip = null).toRuleObject(), rules[2])
-        assertEquals(legacy.copy(domain = null, ruleTag = "Bypass Mainland China IP").toRuleObject(), rules[3])
+        assertEquals(listOf("dns_inbound"), rules[1].inboundTag)
+        assertEquals("proxy", rules[1].outboundTag)
+        assertEquals(custom.toRuleObject(), rules[2])
+        assertEquals(legacy.copy(ip = null).toRuleObject(), rules[3])
+        assertEquals(legacy.copy(domain = null, ruleTag = "Bypass Mainland China IP").toRuleObject(), rules[4])
     }
 
     @Test
@@ -79,7 +83,9 @@ class AbstractConfigParserGoldenTest {
             ),
         ).rules!!
         assertEquals("dns-out", rules.first().outboundTag)
-        assertEquals(listOf(domain.toRuleObject(), ip.copy(ruleTag = "Bypass Mainland China IP").toRuleObject()), rules.drop(1))
+        assertEquals(listOf("dns_inbound"), rules[1].inboundTag)
+        assertEquals("proxy", rules[1].outboundTag)
+        assertEquals(listOf(domain.toRuleObject(), ip.copy(ruleTag = "Bypass Mainland China IP").toRuleObject()), rules.drop(2))
         val tags = rules.mapNotNull { it.ruleTag }
         assertEquals(tags.size, tags.toSet().size)
     }
@@ -129,8 +135,51 @@ class AbstractConfigParserGoldenTest {
             listOf("https://dns.google/dns-query", "https://cloudflare-dns.com/dns-query"),
             servers,
         )
+        assertEquals("true", dns["disableFallbackIfMatch"]!!.jsonPrimitive.content)
         assertEquals(listOf("8.8.8.8", "8.8.4.4"), hosts["full:dns.google"]!!.jsonArray.map { it.jsonPrimitive.content })
         assertEquals(listOf("1.1.1.1", "1.0.0.1"), hosts["full:cloudflare-dns.com"]!!.jsonArray.map { it.jsonPrimitive.content })
+    }
+
+    @Test
+    fun udpDnsUpstreamRoutesThroughProxyBeforePrivateAndCnDirectRules() = runBlocking {
+        val globalSettings = ParserTestFixtures.settings.copy(
+            dnsOverHttpsEnabled = false,
+            udpDnsServers = "10.64.0.1,8.8.8.8",
+            routingMode = RoutingMode.GLOBAL.code,
+        )
+        val globalRoot = json.parseToJsonElement(
+            ParserTestFixtures.factory(globalSettings).getParser(ShareLinks.VLESS)
+                .parse(CoreStartOptions(url = ShareLinks.VLESS)),
+        ).jsonObject
+        val dns = globalRoot["dns"]!!.jsonObject
+        assertEquals("true", dns["disableFallbackIfMatch"]!!.jsonPrimitive.content)
+        assertEquals("dns_inbound", dns["tag"]!!.jsonPrimitive.content)
+        assertEquals(listOf("10.64.0.1", "8.8.8.8"), dns["servers"]!!.jsonArray.map { it.jsonPrimitive.content })
+        val globalRules = globalRoot["routing"]!!.jsonObject["rules"]!!.jsonArray.map { it.jsonObject }
+        val dnsUpstreamIdx = globalRules.indexOfFirst {
+            it["inboundTag"]?.jsonArray?.map { t -> t.jsonPrimitive.content } == listOf("dns_inbound") &&
+                it["outboundTag"]?.jsonPrimitive?.content == "proxy"
+        }
+        val privateDirectIdx = globalRules.indexOfFirst {
+            it["ip"]?.jsonArray?.map { ip -> ip.jsonPrimitive.content } == listOf("geoip:private") &&
+                it["outboundTag"]?.jsonPrimitive?.content == "direct"
+        }
+        assertTrue(dnsUpstreamIdx in 1 until privateDirectIdx)
+
+        // TCP-only HTTP proxy keeps UDP direct ahead of DNS Upstream so UDP DNS can still resolve while DoH uses proxy.
+        val httpRoot = json.parseToJsonElement(
+            ParserTestFixtures.factory(globalSettings).getParser(ShareLinks.HTTP)
+                .parse(CoreStartOptions(url = ShareLinks.HTTP)),
+        ).jsonObject
+        val httpRules = httpRoot["routing"]!!.jsonObject["rules"]!!.jsonArray.map { it.jsonObject }
+        val udpDirectIdx = httpRules.indexOfFirst {
+            it["network"]?.jsonPrimitive?.content == "udp" && it["outboundTag"]?.jsonPrimitive?.content == "direct"
+        }
+        val httpDnsUpstreamIdx = httpRules.indexOfFirst {
+            it["inboundTag"]?.jsonArray?.map { t -> t.jsonPrimitive.content } == listOf("dns_inbound") &&
+                it["outboundTag"]?.jsonPrimitive?.content == "proxy"
+        }
+        assertTrue(udpDirectIdx in 1 until httpDnsUpstreamIdx)
     }
 
     @Test
