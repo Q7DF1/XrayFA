@@ -269,6 +269,11 @@
     <string name="domains_prefix">Домены:</string>
     <string name="ips_prefix">IP-адреса:</string>
     <string name="port_prefix">Порт:</string>
+    <string name="routing_rules_section">Правила маршрутизации</string>
+    <string name="routing_rules_drag_hint">Потяните маркер для сортировки · Верхние правила приоритетнее</string>
+    <string name="drag_to_reorder">Перетащить для сортировки</string>
+    <string name="edit_custom_rule">Изменить правило</string>
+    <string name="save_rule_changes">Сохранить</string>
 
     <string name="json_config_title">Конфигурация JSON</string>
     <string name="json_config_import">Импорт файла JSON</string>

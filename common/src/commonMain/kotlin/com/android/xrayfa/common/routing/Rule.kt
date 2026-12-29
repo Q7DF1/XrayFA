@@ -30,6 +30,7 @@ data class Rule(
     @SerialName("ruleTag") val ruleTag: String? = null,
     @SerialName("domainMatcher") val domainMatcher: String? = null,
     @SerialName("type") val type: String = "field",
+    @SerialName("disabled") val disabled: Boolean = false,
 )
 
 private val ruleListSerializer = ListSerializer(Rule.serializer())

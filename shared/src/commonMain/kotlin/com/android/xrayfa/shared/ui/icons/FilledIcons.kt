@@ -151,6 +151,28 @@ object FilledIcons {
             }.also { _delete = it }
         }
 
+    private var _dragHandle: ImageVector? = null
+    val DragHandle: ImageVector
+        get() {
+            _dragHandle?.let { return it }
+            return materialIcon(name = "Filled.DragHandle") {
+                materialPath {
+                    moveTo(20.0f, 9.0f)
+                    horizontalLineTo(4.0f)
+                    verticalLineToRelative(2.0f)
+                    horizontalLineToRelative(16.0f)
+                    verticalLineTo(9.0f)
+                    close()
+                    moveTo(4.0f, 15.0f)
+                    horizontalLineToRelative(16.0f)
+                    verticalLineToRelative(-2.0f)
+                    horizontalLineTo(4.0f)
+                    verticalLineToRelative(2.0f)
+                    close()
+                }
+            }.also { _dragHandle = it }
+        }
+
     private var _done: ImageVector? = null
     val Done: ImageVector
         get() {

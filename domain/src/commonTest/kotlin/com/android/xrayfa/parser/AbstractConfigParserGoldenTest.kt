@@ -1,10 +1,18 @@
 package com.android.xrayfa.parser
 
 import com.android.xrayfa.common.core.CoreStartOptions
+import com.android.xrayfa.common.routing.BuiltInRoutePreset
+import com.android.xrayfa.common.routing.DomainStrategy
 import com.android.xrayfa.common.routing.RegionRoutingPreset
 import com.android.xrayfa.common.routing.Rule
 import com.android.xrayfa.common.routing.RoutingMode
+import com.android.xrayfa.common.routing.buildRouteRuleEntries
+import com.android.xrayfa.common.routing.defaultRouteList
 import com.android.xrayfa.common.routing.encodeRules
+import com.android.xrayfa.common.routing.flattenRouteRuleEntries
+import com.android.xrayfa.common.routing.moveRouteRuleEntry
+import com.android.xrayfa.common.routing.togglePresetRule
+import com.android.xrayfa.config.JsonAppRouting
 import com.android.xrayfa.config.JsonVpnConfig
 import com.android.xrayfa.config.JsonVpnTransport
 import kotlinx.coroutines.runBlocking
@@ -42,6 +50,126 @@ class AbstractConfigParserGoldenTest {
         assertEquals("proxy", routing[1].outboundTag)
         assertEquals(listOf(custom.toRuleObject()) + presets.map { it.toRuleObject() }, routing.drop(2))
         assertTrue(routing.drop(3).all { it.domain == null || it.ip == null })
+    }
+
+    @Test
+    fun reorderingRouteRulesDirectlyReordersFinalXrayJsonRules() = runBlocking {
+        val customRule = Rule(
+            domain = listOf("full:override.example"),
+            outboundTag = "direct",
+            ruleTag = "Override Direct",
+        )
+        val beforeRules = defaultRouteList + customRule
+        val beforeEntries = buildRouteRuleEntries(beforeRules)
+        // Initial active UI order: Proxy Telegram & Google (0), Bypass Mainland China (1), Block Ads (2), Override Direct (3)
+        // Move Override Direct (3) to index 0, then move Block Ads (now 3) to index 1.
+        val afterEntries = moveRouteRuleEntry(
+            moveRouteRuleEntry(beforeEntries, fromIndex = 3, toIndex = 0),
+            fromIndex = 3,
+            toIndex = 1,
+        )
+        val afterRules = flattenRouteRuleEntries(beforeRules, afterEntries)
+
+        suspend fun parseRuleTagsFromXrayJson(rules: List<Rule>): List<String?> {
+            val customFactory = ParserTestFixtures.factory(
+                ParserTestFixtures.settings.copy(
+                    routingMode = RoutingMode.ROUTE.code,
+                    routingRules = encodeRules(rules),
+                ),
+            )
+            val generated = customFactory.getParser(ShareLinks.VLESS).parse(CoreStartOptions(url = ShareLinks.VLESS))
+            val root = json.parseToJsonElement(generated).jsonObject
+            return root["routing"]!!.jsonObject["rules"]!!.jsonArray.map {
+                it.jsonObject["ruleTag"]?.jsonPrimitive?.content
+            }
+        }
+
+        val beforeJsonTags = parseRuleTagsFromXrayJson(beforeRules)
+        val afterJsonTags = parseRuleTagsFromXrayJson(afterRules)
+
+        // System rules remain fixed at the top of routing.rules in final Xray JSON.
+        assertEquals(listOf("DNS Traffic", "DNS Upstream", "API Traffic"), beforeJsonTags.take(3))
+        assertEquals(listOf("DNS Traffic", "DNS Upstream", "API Traffic"), afterJsonTags.take(3))
+
+        // User & preset rules appear in the exact UI order inside final Xray JSON.
+        assertEquals(
+            listOf(
+                "Proxy Telegram & Google",
+                "Bypass Mainland China",
+                "Bypass Mainland China IP",
+                "Ad Block",
+                "Override Direct",
+            ),
+            beforeJsonTags.drop(3),
+        )
+        assertEquals(
+            listOf(
+                "Override Direct",
+                "Ad Block",
+                "Proxy Telegram & Google",
+                "Bypass Mainland China",
+                "Bypass Mainland China IP",
+            ),
+            afterJsonTags.drop(3),
+        )
+
+        // Custom JSON node following app routing reflects the exact same rule order in final JSON.
+        val rawJsonNode = """{"outbounds":[{"protocol":"vless","tag":"proxy"}]}"""
+        val baseTransport = JsonVpnTransport(
+            appRouting = JsonAppRouting(
+                routingMode = RoutingMode.ROUTE.code,
+                routingRules = encodeRules(afterRules),
+                domainStrategy = DomainStrategy.IP_IF_NON_MATCH.code,
+            ),
+        )
+        val preparedJson = json.parseToJsonElement(
+            JsonVpnConfig.prepare(rawJsonNode, baseTransport, followAppRouting = true),
+        ).jsonObject
+        val preparedRuleTags = preparedJson["routing"]!!.jsonObject["rules"]!!.jsonArray.map {
+            it.jsonObject["ruleTag"]?.jsonPrimitive?.content
+        }
+        // Index 0 is VPN DNS intercept (no ruleTag), index 1 is DNS Upstream, followed by exact reordered rules.
+        assertEquals(listOf(null, "DNS Upstream"), preparedRuleTags.take(2))
+        assertEquals(
+            listOf(
+                "Override Direct",
+                "Ad Block",
+                "Proxy Telegram & Google",
+                "Bypass Mainland China",
+                "Bypass Mainland China IP",
+            ),
+            preparedRuleTags.drop(2),
+        )
+
+        // Drag disabled Bypass Russia to slot 0: must stay omitted from final Xray JSON while disabled,
+        // then appear first in final Xray JSON immediately upon toggling ON in place.
+        val russiaAtTopDisabled = flattenRouteRuleEntries(
+            afterRules,
+            moveRouteRuleEntry(afterEntries, fromIndex = 4, toIndex = 0),
+        )
+        assertEquals(
+            listOf(
+                "Override Direct",
+                "Ad Block",
+                "Proxy Telegram & Google",
+                "Bypass Mainland China",
+                "Bypass Mainland China IP",
+            ),
+            parseRuleTagsFromXrayJson(russiaAtTopDisabled).drop(3),
+        )
+        val russiaAtTopEnabled = togglePresetRule(russiaAtTopDisabled, BuiltInRoutePreset.BYPASS_RUSSIA, enabled = true)
+        assertEquals(
+            listOf(
+                "region:ru:domain",
+                "region:ru:ip",
+                "Override Direct",
+                "Ad Block",
+                "Proxy Telegram & Google",
+                "Bypass Mainland China",
+                "Bypass Mainland China IP",
+            ),
+            parseRuleTagsFromXrayJson(russiaAtTopEnabled).drop(3),
+        )
     }
 
     @Test

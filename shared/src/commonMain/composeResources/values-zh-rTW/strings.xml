@@ -265,6 +265,11 @@
     <string name="domains_prefix">網域：</string>
     <string name="ips_prefix">IP：</string>
     <string name="port_prefix">連接埠：</string>
+    <string name="routing_rules_section">路由規則</string>
+    <string name="routing_rules_drag_hint">拖動左側手柄調整順序 · 越靠上優先權越高</string>
+    <string name="drag_to_reorder">拖動排序</string>
+    <string name="edit_custom_rule">編輯自訂規則</string>
+    <string name="save_rule_changes">儲存</string>
 
     <string name="json_config_title">JSON 設定</string>
     <string name="json_config_import">匯入 JSON 檔案</string>

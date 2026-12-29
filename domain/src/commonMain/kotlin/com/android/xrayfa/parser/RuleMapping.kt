@@ -24,4 +24,4 @@ fun Rule.toRuleObject(): RuleObject = RuleObject(
     type = type,
 )
 
-fun List<Rule>.toRuleObjects(): List<RuleObject> = map { it.toRuleObject() }
+fun List<Rule>.toRuleObjects(): List<RuleObject> = filterNot { it.disabled }.map { it.toRuleObject() }

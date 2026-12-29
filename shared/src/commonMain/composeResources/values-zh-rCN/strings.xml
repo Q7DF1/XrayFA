@@ -260,6 +260,11 @@
     <string name="domains_prefix">域名：</string>
     <string name="ips_prefix">IP：</string>
     <string name="port_prefix">端口：</string>
+    <string name="routing_rules_section">路由规则</string>
+    <string name="routing_rules_drag_hint">拖动左侧手柄调整顺序 · 越靠上优先级越高</string>
+    <string name="drag_to_reorder">拖动排序</string>
+    <string name="edit_custom_rule">编辑自定义规则</string>
+    <string name="save_rule_changes">保存</string>
 
     <string name="json_config_title">JSON 配置</string>
     <string name="json_config_import">导入 JSON 文件</string>

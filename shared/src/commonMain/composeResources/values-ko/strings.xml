@@ -270,6 +270,11 @@
     <string name="domains_prefix">도메인:</string>
     <string name="ips_prefix">IP 주소:</string>
     <string name="port_prefix">포트:</string>
+    <string name="routing_rules_section">라우팅 규칙</string>
+    <string name="routing_rules_drag_hint">핸들을 드래그해 순서 변경 · 위쪽 규칙이 먼저 적용됩니다</string>
+    <string name="drag_to_reorder">드래그하여 순서 변경</string>
+    <string name="edit_custom_rule">사용자 지정 규칙 편집</string>
+    <string name="save_rule_changes">저장</string>
 
     <string name="json_config_title">JSON 구성</string>
     <string name="json_config_import">JSON 파일 가져오기</string>

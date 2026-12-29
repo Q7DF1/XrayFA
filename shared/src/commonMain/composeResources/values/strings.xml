@@ -273,6 +273,11 @@
     <string name="domains_prefix">Domains:</string>
     <string name="ips_prefix">IPs:</string>
     <string name="port_prefix">Port:</string>
+    <string name="routing_rules_section">Routing Rules</string>
+    <string name="routing_rules_drag_hint">Drag handle to reorder · Top rules match first</string>
+    <string name="drag_to_reorder">Drag to reorder</string>
+    <string name="edit_custom_rule">Edit Custom Rule</string>
+    <string name="save_rule_changes">Save</string>
 
     <string name="json_config_title">JSON configuration</string>
     <string name="json_config_import">Import JSON file</string>
