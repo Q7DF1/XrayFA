@@ -95,7 +95,10 @@ class FakeSettingsComponent : SettingsComponent {
     override fun onExitDeveloperMode() = Unit
     override fun onSetDnsOverHttpsEnabled(enable: Boolean) = Unit
     override fun onSetDnsOverHttpsServers(servers: String) = Unit
+    override fun onSetDirectDnsOverHttpsEnabled(enable: Boolean) = Unit
+    override fun onSetDirectDohServers(servers: String) = Unit
     override fun onSetUdpDnsServers(servers: String) = Unit
+    override fun onSetDirectUdpDnsServers(servers: String) = Unit
     override fun onSetIpV6Enable(enable: Boolean) = Unit
     override fun onSetDelayTestUrl(url: String) = Unit
     override fun onSetRoutingMode(mode: RoutingMode) = Unit

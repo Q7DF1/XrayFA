@@ -19,6 +19,7 @@ import com.android.xrayfa.dto.ParsedNode
 import com.android.xrayfa.model.AbsOutboundConfigurationObject
 import com.android.xrayfa.model.ApiObject
 import com.android.xrayfa.model.DnsObject
+import com.android.xrayfa.model.DnsServerObject
 import com.android.xrayfa.model.HttpInboundConfigurationObject
 import com.android.xrayfa.model.InboundObject
 import com.android.xrayfa.model.LogObject
@@ -154,18 +155,56 @@ abstract class AbstractConfigParser<T : AbsOutboundConfigurationObject, P> {
         )
     }
 
+    private fun activeDirectDnsServers(settings: ConfigParserSettings): List<String> =
+        if (settings.directDnsOverHttpsEnabled) {
+            DnsDefaults.parseDirectDohServers(settings.directDohServers)
+        } else {
+            DnsDefaults.parseDirectUdpDnsServers(settings.directUdpDnsServers)
+        }
+
+    private fun needsDirectDnsRoutingRule(settings: ConfigParserSettings): Boolean =
+        activeDirectDnsServers(settings).any { !it.equals(DnsDefaults.LOCALHOST_DNS, ignoreCase = true) }
+
     suspend fun getBaseDnsConfig(): DnsObject {
         val settings = settingsProvider.getConfigParserSettings()
-        val dnsServers =
+        val proxyDnsServers =
             if (settings.dnsOverHttpsEnabled) {
                 DnsDefaults.parseDohServers(settings.dnsOverHttpsServers)
             } else {
                 DnsDefaults.parseUdpDnsServers(settings.udpDnsServers)
             }
+        val directDnsServers = activeDirectDnsServers(settings)
+        val directDomains =
+            if (directDnsServers.isNotEmpty()) {
+                AppRoutingBuilder.extractDirectRuleDomains(settings.routingMode, settings.routingRules)
+            } else {
+                emptyList()
+            }
+        val dnsServers: List<Any> = buildList {
+            addAll(proxyDnsServers)
+            for (address in directDnsServers) {
+                add(
+                    DnsServerObject(
+                        address = address,
+                        domains = directDomains,
+                        skipFallback = true,
+                        tag = if (address.equals(DnsDefaults.LOCALHOST_DNS, ignoreCase = true)) {
+                            null
+                        } else {
+                            AppRoutingBuilder.DEFAULT_DIRECT_DNS_INBOUND_TAG
+                        },
+                    ),
+                )
+            }
+        }
+        val dohBootstrapEndpoints = buildList {
+            if (settings.dnsOverHttpsEnabled) addAll(proxyDnsServers)
+            if (settings.directDnsOverHttpsEnabled) addAll(directDnsServers)
+        }
         val hosts = buildMap<String, Any> {
             put("domain:googleapis.cn", "googleapis.com")
-            if (settings.dnsOverHttpsEnabled) {
-                putAll(DnsDefaults.bootstrapHostsFor(dnsServers))
+            if (dohBootstrapEndpoints.isNotEmpty()) {
+                putAll(DnsDefaults.bootstrapHostsFor(dohBootstrapEndpoints))
             }
         }
         return DnsObject(
@@ -187,6 +226,11 @@ abstract class AbstractConfigParser<T : AbsOutboundConfigurationObject, P> {
             domainStrategy = settings.domainStrategy,
             tcpOnlyProxy = tcpOnlyProxy,
             includeInternalRules = includeInternalRules,
+            directDnsInboundTag = if (includeInternalRules && needsDirectDnsRoutingRule(settings)) {
+                AppRoutingBuilder.DEFAULT_DIRECT_DNS_INBOUND_TAG
+            } else {
+                null
+            },
         )
 
     fun getTcpOnlyProxyRules(): List<RuleObject> = AppRoutingBuilder.buildTcpOnlyProxyRules()

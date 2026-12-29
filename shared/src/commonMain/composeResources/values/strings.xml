@@ -31,15 +31,32 @@
     <string name="save">save</string>
     <string name="enable_ipv6">enable IPv6</string>
     <string name="enable_ipv6_description">Route IPv6 traffic through the VPN. DNS follows the selected DNS mode.</string>
-    <string name="doh_servers_title">DNS over HTTPS (DoH) servers</string>
-    <string name="doh_servers_description">Configured HTTPS endpoints used when DoH is enabled.</string>
+    <string name="dns_settings_title">DNS settings</string>
+    <string name="proxy_dns_section">Proxy DNS</string>
+    <string name="direct_dns_section">Direct DNS</string>
+    <string name="direct_dns_footer_hint">Resolves direct-routed domains directly without passing through the proxy. Leave blank to use Proxy DNS.</string>
+    <string name="dns_summary_doh" translatable="false">DoH</string>
+    <string name="dns_summary_udp" translatable="false">UDP</string>
+    <string name="dns_summary_direct_off">Off</string>
+    <string name="doh_servers_title">Proxy DoH servers</string>
+    <string name="doh_servers_description">HTTPS DNS endpoints routed through the proxy.</string>
+    <string name="direct_doh_servers_title">Direct DoH servers</string>
+    <string name="direct_doh_servers_description">Optional HTTPS DNS for direct-routed domains. Leave blank to use Proxy DNS.</string>
     <string name="err_doh_server_invalid">Enter valid HTTPS DoH URLs separated by commas</string>
     <string name="developer_options_title">Developer options</string>
     <string name="enable_doh_title">Use DNS over HTTPS (DoH)</string>
-    <string name="enable_doh_description">Turn off only when you need a UDP DNS resolver.</string>
-    <string name="udp_dns_servers_title">UDP DNS servers</string>
-    <string name="udp_dns_servers_description">Enter IPv4 or IPv6 addresses separated by commas. Queries use UDP port 53.</string>
+    <string name="enable_doh_description">Encrypt DNS queries over HTTPS; turn off to use UDP port 53.</string>
+    <string name="udp_dns_servers_title">Proxy UDP DNS servers</string>
+    <string name="udp_dns_servers_description">IPv4 or IPv6 addresses routed through the proxy over UDP port 53.</string>
     <string name="err_udp_dns_invalid">Enter unique IPv4 or IPv6 addresses separated by commas</string>
+    <string name="direct_udp_dns_servers_title">Direct UDP DNS servers</string>
+    <string name="direct_udp_dns_servers_description">Optional IP addresses or localhost for direct-routed domains. Leave blank to use Proxy DNS.</string>
+    <string name="err_direct_udp_dns_invalid">Enter unique IPv4/IPv6 addresses or localhost, separated by commas</string>
+    <string name="direct_dns_not_set">Not set (use Proxy DNS)</string>
+    <string name="direct_dns_placeholder">Leave blank to disable</string>
+    <string name="dns_separator_hint">Separate multiple servers with commas (,) or new lines</string>
+    <string name="dns_presets_label">Quick presets</string>
+    <string name="clear_label">Clear</string>
     <string name="exit_developer_mode">Exit developer mode</string>
     <string name="developer_mode_tap_count_hint">Tap {count} more times to enter developer mode</string>
     <string name="developer_mode_enabled">Developer mode enabled</string>

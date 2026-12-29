@@ -48,6 +48,48 @@ class SettingsStateDefaultsTest {
     fun dnsOverHttpsServers_defaultToEncryptedProvidersAndUseStableDiskKey() {
         assertEquals(DnsDefaults.DEFAULT_DOH_SERVERS, SettingsState().dnsOverHttpsServers)
         assertEquals("dns_over_https_servers", SettingsKeys.DNS_OVER_HTTPS_SERVERS.name)
+        assertEquals("", SettingsState().directDohServers)
+        assertEquals("", SettingsState().directUdpDnsServers)
+        assertEquals("direct_doh_servers", SettingsKeys.DIRECT_DOH_SERVERS.name)
+        assertEquals("direct_udp_dns_servers", SettingsKeys.DIRECT_UDP_DNS_SERVERS.name)
+    }
+
+    @Test
+    fun dnsModeAndDirectDnsPersistWithoutDeveloperMode() = runBlocking {
+        val store = MemoryStore()
+        val repository = SettingsRepository(store, logger)
+        assertFalse(repository.settingsFlow.first().developerModeEnabled)
+        assertTrue(repository.settingsFlow.first().dnsOverHttpsEnabled)
+        assertFalse(repository.settingsFlow.first().directDnsOverHttpsEnabled)
+
+        repository.setDnsOverHttpsEnabled(false)
+        repository.setDirectDnsOverHttpsEnabled(true)
+        repository.setUdpDnsServers("10.64.0.1, 8.8.8.8")
+        repository.setDirectUdpDnsServers("223.5.5.5, LOCALHOST")
+        repository.setDirectDohServers("https://dns.alidns.com/dns-query,https://doh.pub/dns-query")
+
+        val saved = SettingsRepository(store, logger).settingsFlow.first()
+        assertFalse(saved.dnsOverHttpsEnabled)
+        assertTrue(saved.directDnsOverHttpsEnabled)
+        assertEquals("10.64.0.1,8.8.8.8", saved.udpDnsServers)
+        assertEquals("223.5.5.5,localhost", saved.directUdpDnsServers)
+        assertEquals("https://dns.alidns.com/dns-query,https://doh.pub/dns-query", saved.directDohServers)
+
+        // Multi-select preset toggle helper appends, detects, and removes cleanly.
+        val addedAli = DnsDefaults.togglePresetInCommaList("", "https://dns.alidns.com/dns-query")
+        val addedBoth = DnsDefaults.togglePresetInCommaList(addedAli, "https://doh.pub/dns-query")
+        assertEquals("https://dns.alidns.com/dns-query,https://doh.pub/dns-query", addedBoth)
+        assertTrue(DnsDefaults.isPresetSelectedInCommaList(addedBoth, "https://dns.alidns.com/dns-query"))
+        assertTrue(DnsDefaults.isPresetSelectedInCommaList(addedBoth, "https://doh.pub/dns-query"))
+        val removedAli = DnsDefaults.togglePresetInCommaList(addedBoth, "https://dns.alidns.com/dns-query")
+        assertEquals("https://doh.pub/dns-query", removedAli)
+
+        // Blank clears Direct DNS back to disabled.
+        repository.setDirectDohServers("   ")
+        repository.setDirectUdpDnsServers("")
+        val cleared = SettingsRepository(store, logger).settingsFlow.first()
+        assertEquals("", cleared.directDohServers)
+        assertEquals("", cleared.directUdpDnsServers)
     }
 
     @Test

@@ -16,6 +16,7 @@ data class SettingsDetailTransition(
 
 object SettingsDetailTransitions {
     val ConnectMap = SettingsDetailTransition(TransitionDestinations.CONNECT_MAP)
+    val Dns = SettingsDetailTransition(TransitionDestinations.DNS)
     val Apps = SettingsDetailTransition(TransitionDestinations.APPS, topCorner = PlatformRowOuterCorner)
     val Logcat = SettingsDetailTransition(TransitionDestinations.LOGCAT)
     val Route = SettingsDetailTransition(TransitionDestinations.ROUTE, bottomCorner = PlatformRowOuterCorner)

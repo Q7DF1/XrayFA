@@ -23,7 +23,10 @@ data class ConfigParserSettings(
     val geoLiteInstall: Boolean,
     val dnsOverHttpsEnabled: Boolean = true,
     val dnsOverHttpsServers: String = DnsDefaults.DEFAULT_DOH_SERVERS,
+    val directDnsOverHttpsEnabled: Boolean = false,
+    val directDohServers: String = "",
     val udpDnsServers: String = DnsDefaults.DEFAULT_UDP_DNS_SERVERS,
+    val directUdpDnsServers: String = "",
     val xrayLogLevel: XrayLogLevel = XrayLogLevel.DEFAULT,
     val xrayDnsLog: Boolean = false,
 )

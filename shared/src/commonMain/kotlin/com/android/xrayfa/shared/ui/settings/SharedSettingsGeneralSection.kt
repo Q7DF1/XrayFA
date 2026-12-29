@@ -22,6 +22,7 @@ fun SharedSettingsGeneralSection(
     labels: SettingsUiLabels = SettingsUiLabels(),
     scrollEnabled: Boolean = true,
     onConnectMapClick: (() -> Unit)? = null,
+    onDnsSettingsClick: (() -> Unit)? = null,
     additionalGeneralContent: @Composable ColumnScope.() -> Unit = {},
     additionalNetworkContent: @Composable ColumnScope.() -> Unit = {},
 ) {
@@ -118,6 +119,7 @@ fun SharedSettingsGeneralSection(
             SharedSettingsNetworkDetailsSection(
                 component = component,
                 labels = labels,
+                onDnsSettingsClick = onDnsSettingsClick,
             )
             additionalNetworkContent()
         }

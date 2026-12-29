@@ -463,4 +463,111 @@ class AbstractConfigParserGoldenTest {
         assertNull(vlessProxy["mux"])
         assertEquals(4, vlessProxy["settings"]!!.jsonObject["multiplex"]!!.jsonObject["maxInnerConns"]!!.jsonPrimitive.content.toInt())
     }
+
+    @Test
+    fun directDohAndUdpDnsSplitDirectDomainsWithSkipFallbackAndBootstrapHosts() = runBlocking {
+        val customDirect = Rule(
+            domain = listOf("domain:corp.internal"),
+            outboundTag = "direct",
+            ruleTag = "Corp Direct",
+        )
+        val rulesJson = encodeRules(defaultRouteList + customDirect)
+
+        // 1. Direct DoH configured: attaches dns_direct server + bootstrap hosts + Direct DNS Upstream rule.
+        val dohFactory = ParserTestFixtures.factory(
+            ParserTestFixtures.settings.copy(
+                routingMode = RoutingMode.ROUTE.code,
+                routingRules = rulesJson,
+                dnsOverHttpsEnabled = true,
+                directDnsOverHttpsEnabled = true,
+                directDohServers = "https://dns.alidns.com/dns-query",
+            ),
+        )
+        val dohRoot = json.parseToJsonElement(
+            dohFactory.getParser(ShareLinks.VLESS).parse(CoreStartOptions(url = ShareLinks.VLESS)),
+        ).jsonObject
+        val dohDns = dohRoot["dns"]!!.jsonObject
+        assertEquals("true", dohDns["disableFallbackIfMatch"]!!.jsonPrimitive.content)
+        val dohHosts = dohDns["hosts"]!!.jsonObject
+        assertTrue(dohHosts.containsKey("full:dns.alidns.com"))
+        val dohServers = dohDns["servers"]!!.jsonArray
+        val directDohServer = dohServers.last().jsonObject
+        assertEquals("https://dns.alidns.com/dns-query", directDohServer["address"]!!.jsonPrimitive.content)
+        assertEquals("dns_direct", directDohServer["tag"]!!.jsonPrimitive.content)
+        assertEquals("true", directDohServer["skipFallback"]!!.jsonPrimitive.content)
+        assertEquals(
+            listOf("geosite:cn", "geosite:geolocation-cn", "domain:corp.internal", "geosite:private"),
+            directDohServer["domains"]!!.jsonArray.map { it.jsonPrimitive.content },
+        )
+        val dohRules = dohRoot["routing"]!!.jsonObject["rules"]!!.jsonArray.map { it.jsonObject }
+        assertEquals("DNS Traffic", dohRules[0]["ruleTag"]?.jsonPrimitive?.content)
+        assertEquals("Direct DNS Upstream", dohRules[1]["ruleTag"]?.jsonPrimitive?.content)
+        assertEquals(listOf("dns_direct"), dohRules[1]["inboundTag"]!!.jsonArray.map { it.jsonPrimitive.content })
+        assertEquals("direct", dohRules[1]["outboundTag"]!!.jsonPrimitive.content)
+        assertEquals("DNS Upstream", dohRules[2]["ruleTag"]?.jsonPrimitive?.content)
+
+        // 2. Mixed mode: Proxy UDP (WireGuard 10.64.0.1) + Direct DoH (multiple servers: AliDNS + DNSPod).
+        val mixedFactory = ParserTestFixtures.factory(
+            ParserTestFixtures.settings.copy(
+                routingMode = RoutingMode.ROUTE.code,
+                routingRules = rulesJson,
+                dnsOverHttpsEnabled = false,
+                udpDnsServers = "10.64.0.1",
+                directDnsOverHttpsEnabled = true,
+                directDohServers = "https://dns.alidns.com/dns-query,https://doh.pub/dns-query",
+            ),
+        )
+        val mixedRoot = json.parseToJsonElement(
+            mixedFactory.getParser(ShareLinks.VLESS).parse(CoreStartOptions(url = ShareLinks.VLESS)),
+        ).jsonObject
+        val mixedDns = mixedRoot["dns"]!!.jsonObject
+        val mixedHosts = mixedDns["hosts"]!!.jsonObject
+        assertTrue(mixedHosts.containsKey("full:dns.alidns.com"))
+        assertTrue(mixedHosts.containsKey("full:doh.pub"))
+        val mixedServers = mixedDns["servers"]!!.jsonArray
+        assertEquals("10.64.0.1", mixedServers[0].jsonPrimitive.content)
+        assertEquals("https://dns.alidns.com/dns-query", mixedServers[1].jsonObject["address"]!!.jsonPrimitive.content)
+        assertEquals("https://doh.pub/dns-query", mixedServers[2].jsonObject["address"]!!.jsonPrimitive.content)
+        assertEquals("dns_direct", mixedServers[1].jsonObject["tag"]!!.jsonPrimitive.content)
+        assertEquals("dns_direct", mixedServers[2].jsonObject["tag"]!!.jsonPrimitive.content)
+
+        // 3. Proxy DoH + Direct UDP with localhost only: emits server without tag or Direct DNS Upstream rule.
+        val localhostFactory = ParserTestFixtures.factory(
+            ParserTestFixtures.settings.copy(
+                routingMode = RoutingMode.ROUTE.code,
+                routingRules = rulesJson,
+                dnsOverHttpsEnabled = true,
+                directDnsOverHttpsEnabled = false,
+                directUdpDnsServers = "localhost",
+            ),
+        )
+        val localhostRoot = json.parseToJsonElement(
+            localhostFactory.getParser(ShareLinks.VLESS).parse(CoreStartOptions(url = ShareLinks.VLESS)),
+        ).jsonObject
+        val localhostServer = localhostRoot["dns"]!!.jsonObject["servers"]!!.jsonArray.last().jsonObject
+        assertEquals("localhost", localhostServer["address"]!!.jsonPrimitive.content)
+        assertNull(localhostServer["tag"])
+        assertEquals("true", localhostServer["skipFallback"]!!.jsonPrimitive.content)
+        val localhostRules = localhostRoot["routing"]!!.jsonObject["rules"]!!.jsonArray.map { it.jsonObject }
+        assertTrue(localhostRules.none { it["ruleTag"]?.jsonPrimitive?.content == "Direct DNS Upstream" })
+
+        // 3. Default blank Direct DNS: emits zero direct DNS servers or rules.
+        val blankFactory = ParserTestFixtures.factory(
+            ParserTestFixtures.settings.copy(
+                routingMode = RoutingMode.ROUTE.code,
+                routingRules = rulesJson,
+                dnsOverHttpsEnabled = true,
+                directDohServers = "",
+            ),
+        )
+        val blankRoot = json.parseToJsonElement(
+            blankFactory.getParser(ShareLinks.VLESS).parse(CoreStartOptions(url = ShareLinks.VLESS)),
+        ).jsonObject
+        assertTrue(blankRoot["dns"]!!.jsonObject["servers"]!!.jsonArray.all { it !is JsonObject })
+        assertTrue(
+            blankRoot["routing"]!!.jsonObject["rules"]!!.jsonArray.none {
+                it.jsonObject["ruleTag"]?.jsonPrimitive?.content == "Direct DNS Upstream"
+            },
+        )
+    }
 }

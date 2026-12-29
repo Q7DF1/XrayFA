@@ -40,7 +40,6 @@ fun SharedSettingsAboutSection(
     val appVersion = remember { appMetadataProvider.getAppVersion() }
     var versionTapCount by remember { mutableStateOf(0) }
     var toastMessage by remember { mutableStateOf<String?>(null) }
-    var showUdpDnsDialog by remember { mutableStateOf(false) }
     var showLicensesDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(versionTapCount) {
@@ -139,22 +138,6 @@ fun SharedSettingsAboutSection(
                 onCheckedChange = component::onSetAgentFunctionsEnabled,
                 icon = Icons.Outlined.Lock,
             )
-            SharedSettingsSwitchRow(
-                title = labels.enableDohTitle,
-                description = labels.enableDohDescription,
-                checked = state.dnsOverHttpsEnabled,
-                onCheckedChange = component::onSetDnsOverHttpsEnabled,
-                icon = Icons.Outlined.Dns,
-            )
-            if (!state.dnsOverHttpsEnabled) {
-                SharedSettingsFieldRow(
-                    title = labels.udpDnsServersTitle,
-                    content = state.udpDnsServers,
-                    description = labels.udpDnsServersDescription,
-                    icon = Icons.Outlined.Dns,
-                    onClick = { showUdpDnsDialog = true },
-                )
-            }
             TextButton(
                 onClick = component::onExitDeveloperMode,
                 modifier = Modifier.align(Alignment.End).padding(horizontal = 16.dp),
@@ -162,21 +145,6 @@ fun SharedSettingsAboutSection(
                 Text(labels.exitDeveloperMode)
             }
         }
-    }
-
-    if (showUdpDnsDialog) {
-        SharedSettingsEditDialog(
-            initialText = state.udpDnsServers,
-            title = labels.udpDnsServersTitle,
-            confirmText = labels.saveLabel,
-            dismissText = labels.cancelLabel,
-            validator = { SettingsValidators.validateUdpDnsServerList(it, labels) },
-            onConfirm = { servers ->
-                component.onSetUdpDnsServers(servers)
-                showUdpDnsDialog = false
-            },
-            onDismiss = { showUdpDnsDialog = false },
-        )
     }
 
     if (showLicensesDialog) {

@@ -31,6 +31,7 @@ internal fun SettingsTabScreen(
     onLogcatClick: () -> Unit,
     onRouteClick: () -> Unit,
     onConnectMapClick: () -> Unit,
+    onDnsSettingsClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val settingsLabels = rememberSettingsUiLabels()
@@ -64,6 +65,7 @@ internal fun SettingsTabScreen(
                 scrollEnabled = false,
                 labels = settingsLabels,
                 onConnectMapClick = onConnectMapClick,
+                onDnsSettingsClick = onDnsSettingsClick,
                 additionalGeneralContent = {
                     with(platformHooks) { SettingsGeneralExtras(component) }
                 },

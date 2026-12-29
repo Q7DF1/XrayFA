@@ -14,6 +14,38 @@ import com.android.xrayfa.parser.toRuleObjects
  */
 object AppRoutingBuilder {
     const val DEFAULT_DNS_INBOUND_TAG = "dns_inbound"
+    const val DEFAULT_DIRECT_DNS_INBOUND_TAG = "dns_direct"
+
+    /**
+     * Collects every active direct-routed domain matcher (plus `geosite:private`) so a
+     * configured direct DNS upstream resolves only direct/local domains and never leaks
+     * proxied queries.
+     */
+    fun extractDirectRuleDomains(
+        routingMode: Int,
+        routingRules: String,
+    ): List<String> {
+        val domains = linkedSetOf<String>()
+        if (routingMode != RoutingMode.GLOBAL.code) {
+            val rules = runCatching { decodeRules(routingRules) }
+                .getOrElse { decodeRules(defaultRoutes) }
+            val activeRules = if (rules.any { !it.disabled && it.outboundTag.isNullOrBlank() && it.balancerTag.isNullOrBlank() }) {
+                decodeRules(defaultRoutes)
+            } else {
+                rules
+            }
+            for (rule in activeRules) {
+                if (rule.disabled) continue
+                if (!rule.outboundTag.equals("direct", ignoreCase = true)) continue
+                rule.domain.orEmpty()
+                    .map(String::trim)
+                    .filter(String::isNotEmpty)
+                    .forEach(domains::add)
+            }
+        }
+        domains.add("geosite:private")
+        return domains.toList()
+    }
 
     fun buildRoutingObject(
         routingMode: Int,
@@ -22,6 +54,7 @@ object AppRoutingBuilder {
         tcpOnlyProxy: Boolean = false,
         includeInternalRules: Boolean = true,
         dnsInboundTag: String? = if (includeInternalRules) DEFAULT_DNS_INBOUND_TAG else null,
+        directDnsInboundTag: String? = null,
     ): RoutingObject {
         var rules: List<RuleObject> = if (routingMode == RoutingMode.GLOBAL.code) {
             buildGlobalRules(includeApiRule = includeInternalRules)
@@ -47,8 +80,28 @@ object AppRoutingBuilder {
                     it.domain == null &&
                     it.ip == null &&
                     it.port == null &&
+                    it.network == null) ||
+                (directDnsInboundTag != null &&
+                    it.type == "field" &&
+                    it.inboundTag == listOf(directDnsInboundTag) &&
+                    it.outboundTag == "direct" &&
+                    it.domain == null &&
+                    it.ip == null &&
+                    it.port == null &&
                     it.network == null)
         }
+        val directDnsUpstreamRules = directDnsInboundTag?.takeIf(String::isNotBlank)?.let { tag ->
+            // Route direct-DNS upstream queries directly via the physical interface so
+            // local/domestic resolutions do not traverse the proxy node.
+            listOf(
+                RuleObject(
+                    type = "field",
+                    inboundTag = listOf(tag),
+                    outboundTag = "direct",
+                    ruleTag = "Direct DNS Upstream",
+                ),
+            )
+        }.orEmpty()
         val dnsUpstreamRules = dnsInboundTag?.takeIf(String::isNotBlank)?.let { tag ->
             // Route Xray DNS module upstream queries through the primary proxy before
             // geoip:private / geoip:cn direct rules so private UDP DNS IPs (e.g. WireGuard
@@ -86,9 +139,9 @@ object AppRoutingBuilder {
                 outboundTag = "dns-out",
                 ruleTag = "DNS Traffic",
             )
-            listOf(dnsRule) + tcpOnlyRules + dnsUpstreamRules + bodyRules
+            listOf(dnsRule) + tcpOnlyRules + directDnsUpstreamRules + dnsUpstreamRules + bodyRules
         } else {
-            tcpOnlyRules + dnsUpstreamRules + bodyRules
+            tcpOnlyRules + directDnsUpstreamRules + dnsUpstreamRules + bodyRules
         }
 
         return RoutingObject(

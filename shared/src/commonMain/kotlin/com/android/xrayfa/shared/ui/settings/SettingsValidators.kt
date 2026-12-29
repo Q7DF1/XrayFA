@@ -35,8 +35,8 @@ object SettingsValidators {
         input: String,
         labels: SettingsUiLabels,
     ): String? {
-        if (input.isBlank()) return labels.cannotBeEmpty
-        val servers = input.split(',').map(String::trim)
+        val servers = DnsDefaults.splitServerList(input)
+        if (servers.isEmpty()) return labels.cannotBeEmpty
         if (servers.any { !DnsDefaults.isValidDohServer(it) }) return labels.dohServerInvalid
         return if (servers.distinctBy(String::lowercase).size == servers.size) null else labels.dohServerInvalid
     }
@@ -48,6 +48,18 @@ object SettingsValidators {
         if (input.isBlank()) return labels.cannotBeEmpty
         return if (DnsDefaults.isValidUdpDnsServerList(input)) null else labels.udpDnsServerInvalid
     }
+
+    fun validateDirectDohServerList(
+        input: String,
+        labels: SettingsUiLabels,
+    ): String? =
+        if (DnsDefaults.isValidDirectDohServerList(input)) null else labels.dohServerInvalid
+
+    fun validateDirectUdpDnsServerList(
+        input: String,
+        labels: SettingsUiLabels,
+    ): String? =
+        if (DnsDefaults.isValidDirectUdpDnsServerList(input)) null else labels.directUdpDnsServerInvalid
 
     fun validateIpv4List(
         input: String,

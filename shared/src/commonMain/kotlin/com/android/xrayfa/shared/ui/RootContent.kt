@@ -103,6 +103,7 @@ import com.android.xrayfa.shared.ui.nav.XrayFloatingNav
 import com.android.xrayfa.shared.ui.nav.toFloatingNavItem
 import com.android.xrayfa.shared.ui.platform.LocalPlatformRootHooks
 import com.android.xrayfa.shared.ui.settings.SharedConnectMapScreen
+import com.android.xrayfa.shared.ui.settings.SharedDnsSettingsScreen
 import com.android.xrayfa.shared.ui.settings.SharedRouteSettingsScreen
 import com.android.xrayfa.shared.ui.subscription.SharedSubscriptionScreen
 import com.android.xrayfa.shared.ui.subscription.SubscriptionIcon
@@ -221,6 +222,7 @@ fun RootContent(
                                 onLogcatClick = component::openLogcat,
                                 onRouteClick = component::openRouteSettings,
                                 onConnectMapClick = component::openConnectMap,
+                                onDnsSettingsClick = component::openDnsSettings,
                                 modifier =
                                     Modifier.sharedContainer(
                                         destination = TransitionDestinations.SETTINGS,
@@ -300,6 +302,14 @@ fun RootContent(
                                 component = component.settingsComponent,
                                 onBack = component::navigateBack,
                                 modifier = Modifier.settingsDetailDestination(SettingsDetailTransitions.ConnectMap)
+                                    .fillMaxSize(),
+                            )
+                        RootComponent.StackChild.DnsSettings ->
+                            SharedDnsSettingsScreen(
+                                component = component.settingsComponent,
+                                onBack = component::navigateBack,
+                                labels = settingsLabels,
+                                modifier = Modifier.settingsDetailDestination(SettingsDetailTransitions.Dns)
                                     .fillMaxSize(),
                             )
                         RootComponent.StackChild.RouteSettings ->

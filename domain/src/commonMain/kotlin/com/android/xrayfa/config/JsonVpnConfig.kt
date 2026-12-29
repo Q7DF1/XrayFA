@@ -48,7 +48,10 @@ data class JsonVpnTransport(
     val mtu: Int = 1500,
     val dnsOverHttpsEnabled: Boolean = true,
     val dohServers: List<String> = DnsDefaults.dohServers,
+    val directDnsOverHttpsEnabled: Boolean = false,
+    val directDohServers: List<String> = emptyList(),
     val udpDnsServers: List<String> = DnsDefaults.udpDnsServers,
+    val directUdpDnsServers: List<String> = emptyList(),
     val ipV6Enabled: Boolean = false,
     val appRouting: JsonAppRouting = JsonAppRouting(),
 )
@@ -507,31 +510,103 @@ object JsonVpnConfig {
         val usesXDrive = hasXDriveOutbound(originalOutbounds)
         val effectiveFollowAppDns = followAppDns || usesXDrive || !hasCustomDnsServers(source)
         val runtimeDns = sourceDns.toMutableMap()
-        if (effectiveFollowAppDns) {
+        val directDnsInboundTag: String? = if (effectiveFollowAppDns) {
             val dnsServers =
                 if (transport.dnsOverHttpsEnabled) {
                     DnsDefaults.parseDohServers(transport.dohServers.joinToString(","))
                 } else {
                     DnsDefaults.parseUdpDnsServers(transport.udpDnsServers.joinToString(","))
                 }
+            val directServers =
+                if (transport.directDnsOverHttpsEnabled) {
+                    DnsDefaults.parseDirectDohServers(transport.directDohServers.joinToString(","))
+                } else {
+                    DnsDefaults.parseDirectUdpDnsServers(transport.directUdpDnsServers.joinToString(","))
+                }
+            val canRouteDirectDns =
+                followAppRouting || originalOutbounds.any { it.string("tag") == "direct" }
+            val effectiveDirectServers =
+                if (canRouteDirectDns) {
+                    directServers
+                } else {
+                    directServers.filter { it.equals(DnsDefaults.LOCALHOST_DNS, ignoreCase = true) }
+                }
+            val allocatedDirectTag =
+                if (
+                    canRouteDirectDns &&
+                    effectiveDirectServers.any { !it.equals(DnsDefaults.LOCALHOST_DNS, ignoreCase = true) }
+                ) {
+                    unique(AppRoutingBuilder.DEFAULT_DIRECT_DNS_INBOUND_TAG)
+                } else {
+                    null
+                }
+            val directDomains =
+                if (effectiveDirectServers.isNotEmpty()) {
+                    if (followAppRouting) {
+                        AppRoutingBuilder.extractDirectRuleDomains(
+                            transport.appRouting.routingMode,
+                            transport.appRouting.routingRules,
+                        )
+                    } else {
+                        buildList {
+                            val seen = linkedSetOf<String>()
+                            for (rule in sourceRuleObjects) {
+                                if (!rule.string("outboundTag").equals("direct", ignoreCase = true)) continue
+                                (rule["domain"] as? JsonArray).orEmpty()
+                                    .mapNotNull { (it as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.content?.trim() }
+                                    .filter(String::isNotEmpty)
+                                    .forEach(seen::add)
+                            }
+                            seen.add("geosite:private")
+                            addAll(seen)
+                        }
+                    }
+                } else {
+                    emptyList()
+                }
+            val dohBootstrapEndpoints = buildList {
+                if (transport.dnsOverHttpsEnabled) addAll(dnsServers)
+                if (transport.directDnsOverHttpsEnabled) addAll(effectiveDirectServers)
+            }
             val dnsHosts = buildJsonObject {
                 (sourceDns["hosts"] as? JsonObject)?.forEach { (host, value) -> put(host, value) }
-                if (transport.dnsOverHttpsEnabled) {
-                    DnsDefaults.bootstrapHostsFor(dnsServers).forEach { (host, addresses) ->
+                if (dohBootstrapEndpoints.isNotEmpty()) {
+                    DnsDefaults.bootstrapHostsFor(dohBootstrapEndpoints).forEach { (host, addresses) ->
                         putJsonArray(host) { addresses.forEach { add(it) } }
                     }
                 }
             }
             runtimeDns["hosts"] = dnsHosts
-            runtimeDns["servers"] = JsonArray(dnsServers.map { address ->
-                if (usesXDrive) buildJsonObject {
-                    put("address", address)
-                    put("timeoutMs", 30_000)
-                } else JsonPrimitive(address)
+            runtimeDns["servers"] = JsonArray(buildList {
+                dnsServers.forEach { address ->
+                    add(
+                        if (usesXDrive) buildJsonObject {
+                            put("address", address)
+                            put("timeoutMs", 30_000)
+                        } else JsonPrimitive(address),
+                    )
+                }
+                effectiveDirectServers.forEach { address ->
+                    add(
+                        buildJsonObject {
+                            put("address", address)
+                            putJsonArray("domains") { directDomains.forEach { add(it) } }
+                            put("skipFallback", true)
+                            if (allocatedDirectTag != null && !address.equals(DnsDefaults.LOCALHOST_DNS, ignoreCase = true)) {
+                                put("tag", allocatedDirectTag)
+                            }
+                            if (usesXDrive) put("timeoutMs", 30_000)
+                        },
+                    )
+                }
             })
             runtimeDns["queryStrategy"] = JsonPrimitive(if (transport.ipV6Enabled) "UseIP" else "UseIPv4")
-        } else if (runtimeDns["queryStrategy"] == null) {
-            runtimeDns["queryStrategy"] = JsonPrimitive(if (transport.ipV6Enabled) "UseIP" else "UseIPv4")
+            allocatedDirectTag
+        } else {
+            if (runtimeDns["queryStrategy"] == null) {
+                runtimeDns["queryStrategy"] = JsonPrimitive(if (transport.ipV6Enabled) "UseIP" else "UseIPv4")
+            }
+            null
         }
         val hasDnsScript = (runtimeDns["script"] as? JsonPrimitive)
             ?.takeIf(JsonPrimitive::isString)?.content?.isNotBlank() == true
@@ -578,6 +653,7 @@ object JsonVpnConfig {
                 tcpOnlyProxy = isTcpOnlyHttpOutbound(primaryOutbound),
                 includeInternalRules = false,
                 dnsInboundTag = routedDnsInboundTag,
+                directDnsInboundTag = directDnsInboundTag,
             )
             val encodedRouting = XrayJson.encodeToJsonElement(RoutingObject.serializer(), appRoutingObj).jsonObject
             val rawAppRules = (encodedRouting["rules"] as? JsonArray).orEmpty().map { it as JsonObject }
@@ -638,8 +714,18 @@ object JsonVpnConfig {
                 put("port", "53")
                 put("outboundTag", dnsTag)
             }
+            val directDnsRules = directDnsInboundTag?.let { directTag ->
+                listOf(
+                    buildJsonObject {
+                        put("type", "field")
+                        putJsonArray("inboundTag") { add(directTag) }
+                        put("outboundTag", "direct")
+                        put("ruleTag", "Direct DNS Upstream")
+                    },
+                )
+            }.orEmpty()
             runtime["outbounds"] = JsonArray(originalOutbounds + dnsOutbound)
-            runtime["routing"] = JsonObject(routing + ("rules" to JsonArray(listOf(dnsRule) + sourceRuleObjects)))
+            runtime["routing"] = JsonObject(routing + ("rules" to JsonArray(listOf(dnsRule) + directDnsRules + sourceRuleObjects)))
         }
         if (!runtime.containsKey("stats")) runtime["stats"] = JsonObject(emptyMap())
         runtime["dns"] = JsonObject(runtimeDns)

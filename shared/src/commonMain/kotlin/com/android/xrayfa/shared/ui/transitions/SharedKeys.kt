@@ -11,6 +11,7 @@ object TransitionDestinations {
     const val SUBSCRIPTIONS = "subscriptions"
     const val SEARCH = "search"
     const val CONNECT_MAP = "connect-map"
+    const val DNS = "dns"
     const val APPS = "apps"
     const val APPS_SEARCH = "apps-search"
     const val LOGCAT = "logcat"

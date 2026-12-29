@@ -138,5 +138,34 @@ class CoreConfigFixturesTest {
         File(directory, "dns-script-runtime.json").writeText(
             JsonVpnConfig.prepare(scriptedDnsJson, JsonVpnTransport(), followAppRouting = false, followAppDns = false),
         )
+        // Validate Direct DoH and Direct UDP (IP + localhost) split DNS against Xray-core v26.
+        val vlessJsonNode = """{
+            "outbounds": [{"tag":"proxy","protocol":"vless","settings":{"address":"example.com","port":443,"id":"$id","encryption":"none"},"streamSettings":{"network":"raw","security":"tls","tlsSettings":{"serverName":"example.com"}}}]
+        }"""
+        File(directory, "direct-doh-route-runtime.json").writeText(
+            JsonVpnConfig.prepare(
+                vlessJsonNode,
+                JsonVpnTransport(
+                    dnsOverHttpsEnabled = false,
+                    udpDnsServers = listOf("10.64.0.1"),
+                    directDnsOverHttpsEnabled = true,
+                    directDohServers = listOf("https://dns.alidns.com/dns-query", "https://doh.pub/dns-query"),
+                ),
+                followAppRouting = true,
+                followAppDns = true,
+            ),
+        )
+        File(directory, "direct-udp-localhost-route-runtime.json").writeText(
+            JsonVpnConfig.prepare(
+                vlessJsonNode,
+                JsonVpnTransport(
+                    dnsOverHttpsEnabled = true,
+                    directDnsOverHttpsEnabled = false,
+                    directUdpDnsServers = listOf("223.5.5.5", "localhost"),
+                ),
+                followAppRouting = true,
+                followAppDns = true,
+            ),
+        )
     }
 }

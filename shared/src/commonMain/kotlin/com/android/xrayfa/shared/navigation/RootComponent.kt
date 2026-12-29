@@ -38,6 +38,8 @@ interface RootComponent : BackHandlerOwner {
 
     fun openConnectMap()
 
+    fun openDnsSettings()
+
     fun openRouteSettings()
 
     fun openNodeEdit(nodeId: Int)
@@ -64,6 +66,7 @@ interface RootComponent : BackHandlerOwner {
         data object AppsSearch : StackChild()
         data object Logcat : StackChild()
         data object ConnectMap : StackChild()
+        data object DnsSettings : StackChild()
         data object RouteSettings : StackChild()
         data object Search : StackChild()
         class NodeEdit(val nodeId: Int) : StackChild()

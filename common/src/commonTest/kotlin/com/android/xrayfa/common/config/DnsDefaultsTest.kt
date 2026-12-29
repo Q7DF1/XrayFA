@@ -29,4 +29,31 @@ class DnsDefaultsTest {
         assertEquals(DnsDefaults.dohServers, DnsDefaults.parseDohServers("udp://1.1.1.1"))
         assertEquals(listOf("https://resolver.example/dns-query"), DnsDefaults.parseDohServers(" https://resolver.example/dns-query "))
     }
+
+    @Test
+    fun supportsCommasAndNewlinesAcrossDohAndDirectParsersAndToggle() {
+        val multilineDoh = "https://dns.alidns.com/dns-query\nhttps://doh.pub/dns-query,\nhttps://cloudflare-dns.com/dns-query"
+        assertTrue(DnsDefaults.isValidDirectDohServerList(multilineDoh))
+        assertEquals(
+            listOf(
+                "https://dns.alidns.com/dns-query",
+                "https://doh.pub/dns-query",
+                "https://cloudflare-dns.com/dns-query",
+            ),
+            DnsDefaults.parseDirectDohServers(multilineDoh),
+        )
+
+        val multilineUdp = "223.5.5.5, 223.6.6.6\nlocalhost"
+        assertTrue(DnsDefaults.isValidDirectUdpDnsServerList(multilineUdp))
+        assertEquals(listOf("223.5.5.5", "223.6.6.6", "localhost"), DnsDefaults.parseDirectUdpDnsServers(multilineUdp))
+
+        val toggled = DnsDefaults.togglePresetInCommaList(
+            "https://dns.alidns.com/dns-query",
+            "https://doh.pub/dns-query",
+            separator = "\n",
+        )
+        assertEquals("https://dns.alidns.com/dns-query\nhttps://doh.pub/dns-query", toggled)
+        assertTrue(DnsDefaults.isPresetSelectedInCommaList(toggled, "https://dns.alidns.com/dns-query"))
+        assertTrue(DnsDefaults.isPresetSelectedInCommaList(toggled, "https://doh.pub/dns-query"))
+    }
 }
