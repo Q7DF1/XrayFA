@@ -96,4 +96,50 @@ class RoutingRuleOrderingTest {
         val removed = removeCustomRouteRule(updated, buildRouteRuleEntries(updated), entryIndex = 0)
         assertEquals(listOf(dup.copy(outboundTag = "direct")), extractCustomRules(removed))
     }
+
+    @Test
+    fun customRuleCanBeToggledInPlaceWithStableKeyAndReordered() {
+        val initial = addCustomRouteRule(addCustomRouteRule(defaultRouteList, ruleB), ruleA)
+        val entries = buildRouteRuleEntries(initial)
+        // Order: ruleA (0), ruleB (1), Telegram (2), China (3), AdBlock (4), Russia (5, disabled)
+        val keyA = entries[0].key
+        val keyB = entries[1].key
+        assertTrue(entries[0].enabled)
+
+        // Toggle ruleA OFF in place: keeps index 0 and identical key for smooth Compose toggle animation.
+        val disabledA = toggleCustomRouteRule(initial, entries, entryIndex = 0, enabled = false)
+        val entriesAfterDisable = buildRouteRuleEntries(disabledA)
+        assertEquals(keyA, entriesAfterDisable[0].key)
+        assertFalse(entriesAfterDisable[0].enabled)
+        assertTrue((entriesAfterDisable[0] as RouteRuleEntry.Custom).rule.disabled)
+        assertEquals(keyB, entriesAfterDisable[1].key)
+        assertTrue(entriesAfterDisable[1].enabled)
+
+        // Reorder disabled ruleA past ruleB and Telegram (index 0 -> index 2).
+        val movedDisabled = flattenRouteRuleEntries(
+            disabledA,
+            moveRouteRuleEntry(entriesAfterDisable, fromIndex = 0, toIndex = 2),
+        )
+        val entriesAfterMove = buildRouteRuleEntries(movedDisabled)
+        assertEquals(keyA, entriesAfterMove[2].key)
+        assertFalse(entriesAfterMove[2].enabled)
+
+        // Re-enable ruleA in place at index 2.
+        val reEnabledA = toggleCustomRouteRule(movedDisabled, entriesAfterMove, entryIndex = 2, enabled = true)
+        val entriesAfterEnable = buildRouteRuleEntries(reEnabledA)
+        assertEquals(keyA, entriesAfterEnable[2].key)
+        assertTrue(entriesAfterEnable[2].enabled)
+        assertEquals(ruleA, (entriesAfterEnable[2] as RouteRuleEntry.Custom).rule)
+
+        // Duplicate custom rules toggle independently with distinct stable keys.
+        val dup = Rule(domain = listOf("dup.example"), outboundTag = "proxy")
+        val withDups = addCustomRouteRule(addCustomRouteRule(defaultRouteList, dup), dup)
+        val dupEntries = buildRouteRuleEntries(withDups)
+        val dupDisabledFirst = toggleCustomRouteRule(withDups, dupEntries, entryIndex = 0, enabled = false)
+        val dupEntriesAfter = buildRouteRuleEntries(dupDisabledFirst)
+        assertEquals(dupEntries[0].key, dupEntriesAfter[0].key)
+        assertEquals(dupEntries[1].key, dupEntriesAfter[1].key)
+        assertFalse(dupEntriesAfter[0].enabled)
+        assertTrue(dupEntriesAfter[1].enabled)
+    }
 }

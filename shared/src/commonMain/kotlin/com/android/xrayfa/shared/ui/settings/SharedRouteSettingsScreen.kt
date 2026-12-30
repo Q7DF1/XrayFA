@@ -7,6 +7,7 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,6 +30,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
@@ -37,6 +39,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -75,6 +78,7 @@ import com.android.xrayfa.common.routing.decodeRules
 import com.android.xrayfa.common.routing.flattenRouteRuleEntries
 import com.android.xrayfa.common.routing.moveRouteRuleEntry
 import com.android.xrayfa.common.routing.removeCustomRouteRule
+import com.android.xrayfa.common.routing.toggleCustomRouteRule
 import com.android.xrayfa.common.routing.togglePresetRule
 import com.android.xrayfa.common.routing.updateCustomRouteRule
 import com.android.xrayfa.shared.navigation.SettingsComponent
@@ -506,15 +510,17 @@ fun SharedRouteSettingsScreen(
                                                 rule = entry.rule,
                                                 title = title,
                                                 summary = entry.rule.toSummaryText(labels),
+                                                checked = entry.enabled,
                                                 enabled = isRouteMode,
                                                 draggable = canDragThis,
                                                 dragHandleDescription = "${labels.dragToReorderLabel}: $title",
-                                                deleteLabel = labels.deleteLabel,
                                                 dragHandleModifier = dragHandleModifier,
-                                                onEdit = { editingCustomIndex = index },
-                                                onDelete = {
-                                                    persistRules(removeCustomRouteRule(allRules, displayedEntries, index))
+                                                onCheckedChange = { checked ->
+                                                    persistRules(
+                                                        toggleCustomRouteRule(allRules, displayedEntries, index, checked),
+                                                    )
                                                 },
+                                                onEdit = { editingCustomIndex = index },
                                             )
                                         }
                                     }
@@ -571,6 +577,10 @@ fun SharedRouteSettingsScreen(
             labels = labels,
             initialRule = editingEntry.rule,
             onDismiss = { editingCustomIndex = null },
+            onDelete = {
+                persistRules(removeCustomRouteRule(allRules, displayedEntries, editIdx))
+                editingCustomIndex = null
+            },
             onConfirm = { updatedRule ->
                 persistRules(updateCustomRouteRule(allRules, displayedEntries, editIdx, updatedRule))
                 editingCustomIndex = null
@@ -662,21 +672,21 @@ private fun SharedUnifiedCustomRuleRow(
     rule: Rule,
     title: String,
     summary: String,
+    checked: Boolean,
     enabled: Boolean,
     draggable: Boolean,
     dragHandleDescription: String,
-    deleteLabel: String,
     dragHandleModifier: Modifier,
+    onCheckedChange: (Boolean) -> Unit,
     onEdit: () -> Unit,
-    onDelete: () -> Unit,
 ) {
-    val contentAlpha = if (enabled) 1f else 0.38f
+    val activeAlpha = if (enabled && checked) 1f else if (enabled) 0.72f else 0.38f
     val outboundTag = rule.outboundTag?.trim().orEmpty().ifEmpty { "proxy" }
     val danger = MaterialTheme.colorScheme.danger
     val (pillBg, pillFg) =
         when (outboundTag.lowercase()) {
             "direct" -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
-            "block" -> danger.container to danger.content
+            "block" -> danger.tonalContainer to danger.onTonalContainer
             else -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
         }
 
@@ -699,18 +709,18 @@ private fun SharedUnifiedCustomRuleRow(
                     text = title,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha),
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = activeAlpha),
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 Surface(
                     shape = RoundedCornerShape(6.dp),
-                    color = pillBg.copy(alpha = if (enabled) 1f else 0.38f),
+                    color = pillBg.copy(alpha = activeAlpha),
                 ) {
                     Text(
                         text = outboundTag,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Medium,
-                        color = pillFg.copy(alpha = contentAlpha),
+                        color = pillFg.copy(alpha = activeAlpha),
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                     )
                 }
@@ -722,17 +732,16 @@ private fun SharedUnifiedCustomRuleRow(
                 style = MaterialTheme.typography.bodySmall,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = contentAlpha),
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = activeAlpha),
             )
         },
         trailingContent = {
-            IconButton(onClick = onDelete, enabled = enabled) {
-                Icon(
-                    imageVector = Icons.Default.Delete,
-                    contentDescription = deleteLabel,
-                    tint = danger.content.copy(alpha = contentAlpha),
-                )
-            }
+            SharedGlassToggle(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                contentDescription = title,
+                enabled = enabled,
+            )
         },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
     )
@@ -746,6 +755,7 @@ private fun SharedRuleEditorBottomSheet(
     labels: RouteSettingsUiLabels,
     initialRule: Rule?,
     onDismiss: () -> Unit,
+    onDelete: (() -> Unit)? = null,
     onConfirm: (Rule) -> Unit,
 ) {
     var ruleTag by remember(initialRule) { mutableStateOf(initialRule?.ruleTag.orEmpty()) }
@@ -758,6 +768,23 @@ private fun SharedRuleEditorBottomSheet(
         onDismissRequest = onDismiss,
         title = title,
         footer = {
+            if (onDelete != null) {
+                val danger = MaterialTheme.colorScheme.danger
+                OutlinedButton(
+                    onClick = onDelete,
+                    shape = MaterialTheme.shapes.medium,
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = danger.content),
+                    border = BorderStroke(1.dp, danger.content.copy(alpha = 0.5f)),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Delete,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(labels.deleteLabel)
+                }
+            }
             Button(
                 onClick = {
                     val domainList = domains.split(",").map { it.trim() }.filter { it.isNotEmpty() }

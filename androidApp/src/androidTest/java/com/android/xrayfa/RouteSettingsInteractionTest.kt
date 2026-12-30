@@ -157,4 +157,83 @@ class RouteSettingsInteractionTest {
             }
         }
     }
+
+    @Test
+    fun customRuleCanBeToggledOnOffAndDeletedFromEditorSheet() {
+        val originalSettings = runBlocking { settings.settingsFlow.first() }
+        val customRule = Rule(domain = listOf("full:toggle.example"), outboundTag = "direct", ruleTag = "Rule Toggle")
+        runBlocking {
+            settings.setRoutingMode(RoutingMode.ROUTE)
+            settings.setRoutingRules(
+                com.android.xrayfa.common.routing.addCustomRouteRule(defaultRouteList, customRule),
+            )
+        }
+
+        val lifecycle = LifecycleRegistry()
+        lateinit var component: SettingsComponent
+        compose.runOnUiThread {
+            lifecycle.resume()
+            component = defaultSettingsComponentFactory()(DefaultComponentContext(lifecycle))
+        }
+        val labels = RouteSettingsUiLabels()
+        try {
+            compose.setContent {
+                MaterialTheme {
+                    SharedRouteSettingsScreen(component = component, labels = labels)
+                }
+            }
+            compose.waitUntil(5_000) {
+                component.state.value.routingRules.contains("Rule Toggle")
+            }
+            compose.waitForIdle()
+            compose.onNode(hasScrollAction()).performScrollToNode(hasText("Rule Toggle"))
+            compose.waitForIdle()
+
+            // Toggle custom rule OFF via its switch.
+            compose.onNodeWithContentDescription("Rule Toggle", useUnmergedTree = true).performClick()
+            compose.waitForIdle()
+            val afterDisable = runBlocking {
+                kotlinx.coroutines.delay(500)
+                buildRouteRuleEntries(decodeRules(settings.settingsFlow.first().routingRules))
+            }
+            val disabledEntry = afterDisable.firstOrNull() as? RouteRuleEntry.Custom
+            assertTrue(
+                "Expected Rule Toggle to remain at index 0 with enabled=false, got $afterDisable",
+                disabledEntry?.rule?.ruleTag == "Rule Toggle" && !disabledEntry.enabled,
+            )
+
+            // Toggle custom rule back ON.
+            compose.onNodeWithContentDescription("Rule Toggle", useUnmergedTree = true).performClick()
+            compose.waitForIdle()
+            val afterEnable = runBlocking {
+                kotlinx.coroutines.delay(500)
+                buildRouteRuleEntries(decodeRules(settings.settingsFlow.first().routingRules))
+            }
+            val enabledEntry = afterEnable.firstOrNull() as? RouteRuleEntry.Custom
+            assertTrue(
+                "Expected Rule Toggle to remain at index 0 with enabled=true, got $afterEnable",
+                enabledEntry?.rule?.ruleTag == "Rule Toggle" && enabledEntry.enabled,
+            )
+
+            // Tap row to open edit bottom sheet and delete the custom rule.
+            compose.onNodeWithText("Rule Toggle").performClick()
+            compose.waitForIdle()
+            compose.onNodeWithText(labels.deleteLabel).performClick()
+            compose.waitForIdle()
+            val afterDelete = runBlocking {
+                kotlinx.coroutines.delay(500)
+                buildRouteRuleEntries(decodeRules(settings.settingsFlow.first().routingRules))
+            }
+            assertTrue(
+                "Expected Rule Toggle to be removed, got $afterDelete",
+                afterDelete.none { it is RouteRuleEntry.Custom && it.rule.ruleTag == "Rule Toggle" },
+            )
+        } finally {
+            compose.runOnUiThread { lifecycle.destroy() }
+            runBlocking {
+                settings.setRoutingMode(RoutingMode.fromCode(originalSettings.routingMode))
+                settings.setRoutingRules(decodeRules(originalSettings.routingRules))
+            }
+        }
+    }
 }

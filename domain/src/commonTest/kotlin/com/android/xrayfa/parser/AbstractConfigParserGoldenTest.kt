@@ -6,11 +6,13 @@ import com.android.xrayfa.common.routing.DomainStrategy
 import com.android.xrayfa.common.routing.RegionRoutingPreset
 import com.android.xrayfa.common.routing.Rule
 import com.android.xrayfa.common.routing.RoutingMode
+import com.android.xrayfa.common.routing.addCustomRouteRule
 import com.android.xrayfa.common.routing.buildRouteRuleEntries
 import com.android.xrayfa.common.routing.defaultRouteList
 import com.android.xrayfa.common.routing.encodeRules
 import com.android.xrayfa.common.routing.flattenRouteRuleEntries
 import com.android.xrayfa.common.routing.moveRouteRuleEntry
+import com.android.xrayfa.common.routing.toggleCustomRouteRule
 import com.android.xrayfa.common.routing.togglePresetRule
 import com.android.xrayfa.config.JsonAppRouting
 import com.android.xrayfa.config.JsonVpnConfig
@@ -569,5 +571,81 @@ class AbstractConfigParserGoldenTest {
                 it.jsonObject["ruleTag"]?.jsonPrimitive?.content == "Direct DNS Upstream"
             },
         )
+    }
+
+    @Test
+    fun disabledCustomRuleIsOmittedFromRoutingAndDirectDnsUntilReEnabled() = runBlocking {
+        val corpDirect = Rule(
+            domain = listOf("domain:corp.internal"),
+            outboundTag = "direct",
+            ruleTag = "Corp Direct",
+        )
+        val enabledRules = addCustomRouteRule(defaultRouteList, corpDirect)
+        val disabledRules = toggleCustomRouteRule(
+            enabledRules,
+            buildRouteRuleEntries(enabledRules),
+            entryIndex = 0,
+            enabled = false,
+        )
+
+        suspend fun generateConfig(rules: List<Rule>): JsonObject {
+            val customFactory = ParserTestFixtures.factory(
+                ParserTestFixtures.settings.copy(
+                    routingMode = RoutingMode.ROUTE.code,
+                    routingRules = encodeRules(rules),
+                    dnsOverHttpsEnabled = true,
+                    directDnsOverHttpsEnabled = true,
+                    directDohServers = "https://dns.alidns.com/dns-query",
+                ),
+            )
+            return json.parseToJsonElement(
+                customFactory.getParser(ShareLinks.VLESS).parse(CoreStartOptions(url = ShareLinks.VLESS)),
+            ).jsonObject
+        }
+
+        val disabledRoot = generateConfig(disabledRules)
+        val disabledRoutingTags = disabledRoot["routing"]!!.jsonObject["rules"]!!.jsonArray.map {
+            it.jsonObject["ruleTag"]?.jsonPrimitive?.content
+        }
+        assertFalse("Corp Direct" in disabledRoutingTags)
+        val disabledDirectDnsDomains = disabledRoot["dns"]!!.jsonObject["servers"]!!.jsonArray
+            .last().jsonObject["domains"]!!.jsonArray.map { it.jsonPrimitive.content }
+        assertFalse("domain:corp.internal" in disabledDirectDnsDomains)
+
+        // Custom JSON node following app routing also omits the disabled custom rule.
+        val preparedDisabled = json.parseToJsonElement(
+            JsonVpnConfig.prepare(
+                """{"outbounds":[{"protocol":"vless","tag":"proxy"}]}""",
+                JsonVpnTransport(
+                    appRouting = JsonAppRouting(
+                        routingMode = RoutingMode.ROUTE.code,
+                        routingRules = encodeRules(disabledRules),
+                        domainStrategy = DomainStrategy.IP_IF_NON_MATCH.code,
+                    ),
+                ),
+                followAppRouting = true,
+            ),
+        ).jsonObject
+        val preparedDisabledTags = preparedDisabled["routing"]!!.jsonObject["rules"]!!.jsonArray.map {
+            it.jsonObject["ruleTag"]?.jsonPrimitive?.content
+        }
+        assertFalse("Corp Direct" in preparedDisabledTags)
+
+        // Toggling the custom rule back ON restores it at its original top priority and in direct DNS.
+        val reEnabledRules = toggleCustomRouteRule(
+            disabledRules,
+            buildRouteRuleEntries(disabledRules),
+            entryIndex = 0,
+            enabled = true,
+        )
+        val reEnabledRoot = generateConfig(reEnabledRules)
+        val reEnabledRoutingTags = reEnabledRoot["routing"]!!.jsonObject["rules"]!!.jsonArray.map {
+            it.jsonObject["ruleTag"]?.jsonPrimitive?.content
+        }
+        // Index 0..3 are DNS Traffic, Direct DNS Upstream, DNS Upstream, API Traffic.
+        assertEquals("Corp Direct", reEnabledRoutingTags[4])
+        val reEnabledDirectDnsDomains = reEnabledRoot["dns"]!!.jsonObject["servers"]!!.jsonArray
+            .last().jsonObject["domains"]!!.jsonArray.map { it.jsonPrimitive.content }
+        assertTrue("domain:corp.internal" in reEnabledDirectDnsDomains)
     }
 }

@@ -96,10 +96,10 @@ fun buildRouteRuleEntries(allRules: List<Rule>): List<RouteRuleEntry> {
             }
             continue
         }
-        val occurrence = (customSeen[rule] ?: 0) + 1
-        customSeen[rule] = occurrence
+        val occurrence = (customSeen[normalized] ?: 0) + 1
+        customSeen[normalized] = occurrence
         orderedEntries += RouteRuleEntry.Custom(
-            key = "custom:${rule.hashCode()}:$occurrence",
+            key = "custom:${normalized.hashCode()}:$occurrence",
             rule = rule,
         )
     }
@@ -165,6 +165,19 @@ fun addCustomRouteRule(allRules: List<Rule>, newRule: Rule): List<Rule> {
     val entries = buildRouteRuleEntries(allRules).toMutableList()
     entries.add(0, RouteRuleEntry.Custom(key = "custom:new", rule = newRule))
     return flattenRouteRuleEntries(allRules, entries)
+}
+
+/** Toggles a specific custom entry ON or OFF in place without disturbing its position in [entries]. */
+fun toggleCustomRouteRule(
+    allRules: List<Rule>,
+    entries: List<RouteRuleEntry>,
+    entryIndex: Int,
+    enabled: Boolean,
+): List<Rule> {
+    val target = entries.getOrNull(entryIndex) as? RouteRuleEntry.Custom ?: return allRules
+    val mutable = entries.toMutableList()
+    mutable[entryIndex] = target.copy(rule = target.rule.copy(disabled = !enabled))
+    return flattenRouteRuleEntries(allRules, mutable)
 }
 
 /** Updates a specific custom entry by its position in [entries]. */
