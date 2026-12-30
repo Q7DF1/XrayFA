@@ -1,5 +1,7 @@
 package com.android.xrayfa.model
 
+import kotlinx.serialization.Serializable
+
 data class DnsObject(
     val hosts: Map<String, Any>? = null,
     val servers: List<Any>? = null,
@@ -12,8 +14,9 @@ data class DnsObject(
     val tag: String = "dns_inbound",
 )
 
+@Serializable
 data class DnsServerObject(
-    val tag: String = "dns-tag",
+    val tag: String? = null,
     val address: String? = null,
     val port: Int? = null,
     val domains: List<String>? = null,

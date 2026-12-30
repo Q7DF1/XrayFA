@@ -111,7 +111,15 @@ class IosVpnController(
         if (!_state.value.isConnected) {
             return@withLock
         }
-        if (prepareForRestart?.invoke() == false) {
+        val prepared = try {
+            prepareForRestart?.invoke() ?: true
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            _connectError.value = "Invalid VPN configuration"
+            return@withLock
+        }
+        if (!prepared) {
             disconnect()
             return@withLock
         }

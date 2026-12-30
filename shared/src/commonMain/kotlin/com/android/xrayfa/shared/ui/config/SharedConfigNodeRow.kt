@@ -69,6 +69,7 @@ fun SharedConfigNodeRow(
     onTest: (() -> Unit)? = null,
     onShare: (() -> Unit)? = null,
     onEdit: (() -> Unit)? = null,
+    onCopyAsJson: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
 ) {
     var showActions by remember(node.id) { mutableStateOf(false) }
@@ -214,7 +215,7 @@ fun SharedConfigNodeRow(
                         )
                     }
                 }
-                if (onFavorite != null || onShare != null || onEdit != null || onDelete != null) {
+                if (onFavorite != null || onShare != null || onEdit != null || onCopyAsJson != null || onDelete != null) {
                     IconButton(onClick = { showActions = true }, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.Outlined.MoreHoriz, stringResource(Res.string.node_actions),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -257,6 +258,23 @@ fun SharedConfigNodeRow(
                 if (onEdit != null) NodeActionTile(Icons.Outlined.Edit, labels.editLabel, Modifier.weight(1f)) {
                     showActions = false
                     onEdit()
+                }
+            }
+            if (onCopyAsJson != null) {
+                Surface(
+                    onClick = { showActions = false; onCopyAsJson() },
+                    shape = AppRadius.shapeMedium,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(Icons.Outlined.ContentCopy, null, Modifier.size(22.dp))
+                        Text(labels.copyAsJsonLabel, style = MaterialTheme.typography.labelLarge)
+                    }
                 }
             }
             if (onDelete != null) {

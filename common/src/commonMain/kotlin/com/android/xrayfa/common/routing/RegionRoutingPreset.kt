@@ -16,4 +16,7 @@ enum class RegionRoutingPreset(val rules: List<Rule>) {
         if (enabled) rules + this.rules.filterNot { it in rules } else rules.filterNot { it in this.rules }
 }
 
-fun isRegionPresetRule(rule: Rule): Boolean = RegionRoutingPreset.entries.any { rule in it.rules }
+fun isRegionPresetRule(rule: Rule): Boolean {
+    val normalized = if (rule.disabled) rule.copy(disabled = false) else rule
+    return RegionRoutingPreset.entries.any { normalized in it.rules }
+}

@@ -12,6 +12,8 @@ import com.android.xrayfa.config.withNodeMux
 import com.android.xrayfa.model.Node
 import com.android.xrayfa.model.isJsonConfig
 import com.android.xrayfa.model.isManagedXDrive
+import com.android.xrayfa.model.jsonFollowAppDns
+import com.android.xrayfa.model.jsonFollowAppRouting
 import com.android.xrayfa.model.jsonInboundTag
 import com.android.xrayfa.model.requireXDriveReady
 import com.android.xrayfa.model.serialization.OutboundObjectSerializer
@@ -74,6 +76,12 @@ class VpnStartOptionsResolver(
             ).jsonObject
             XDrivePreProxy.attach(source, preOutbound)
         }
-        return CoreStartOptions(url = node.url, jsonConfig = config, jsonInboundTag = node.jsonInboundTag)
+        return CoreStartOptions(
+            url = node.url,
+            jsonConfig = config,
+            jsonInboundTag = node.jsonInboundTag,
+            jsonFollowAppRouting = node.jsonFollowAppRouting,
+            jsonFollowAppDns = node.jsonFollowAppDns,
+        )
     }
 }

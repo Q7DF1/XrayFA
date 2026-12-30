@@ -72,7 +72,13 @@ interface SettingsComponent {
 
     fun onSetDnsOverHttpsServers(servers: String)
 
+    fun onSetDirectDnsOverHttpsEnabled(enable: Boolean)
+
+    fun onSetDirectDohServers(servers: String)
+
     fun onSetUdpDnsServers(servers: String)
+
+    fun onSetDirectUdpDnsServers(servers: String)
 
     fun onSetIpV6Enable(enable: Boolean)
 

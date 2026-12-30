@@ -10,21 +10,12 @@ internal object ParserOutboundGoldens {
     "sendThrough": "0.0.0.0",
     "protocol": "vless",
     "settings": {
-        "vnext": [
-            {
-                "address": "example.com",
-                "port": 443,
-                "users": [
-                    {
-                        "id": "00000000-0000-0000-0000-000000000001",
-                        "encryption": "none",
-                        "flow": "",
-                        "level": 0,
-                        "security": "auto"
-                    }
-                ]
-            }
-        ]
+        "address": "example.com",
+        "port": 443,
+        "id": "00000000-0000-0000-0000-000000000001",
+        "encryption": "none",
+        "flow": "",
+        "level": 0
     },
     "tag": "proxy",
     "streamSettings": {
@@ -53,20 +44,11 @@ internal object ParserOutboundGoldens {
     "sendThrough": "0.0.0.0",
     "protocol": "vmess",
     "settings": {
-        "vnext": [
-            {
-                "address": "example.com",
-                "port": 443,
-                "users": [
-                    {
-                        "id": "00000000-0000-0000-0000-000000000001",
-                        "encryption": "none",
-                        "level": 8,
-                        "security": "auto"
-                    }
-                ]
-            }
-        ]
+        "address": "example.com",
+        "port": 443,
+        "id": "00000000-0000-0000-0000-000000000001",
+        "security": "auto",
+        "level": 8
     },
     "tag": "proxy",
     "streamSettings": {
@@ -90,13 +72,9 @@ internal object ParserOutboundGoldens {
     "sendThrough": "0.0.0.0",
     "protocol": "trojan",
     "settings": {
-        "servers": [
-            {
-                "address": "example.com",
-                "port": 443,
-                "password": "password"
-            }
-        ]
+        "address": "example.com",
+        "port": 443,
+        "password": "password"
     },
     "tag": "proxy",
     "streamSettings": {
@@ -120,15 +98,10 @@ internal object ParserOutboundGoldens {
     "sendThrough": "0.0.0.0",
     "protocol": "shadowsocks",
     "settings": {
-        "servers": [
-            {
-                "address": "example.com",
-                "port": 8388,
-                "method": "aes-256-gcm",
-                "password": "password",
-                "uot": false
-            }
-        ]
+        "address": "example.com",
+        "port": 8388,
+        "method": "aes-256-gcm",
+        "password": "password"
     },
     "tag": "proxy",
     "streamSettings": {
@@ -183,18 +156,10 @@ internal object ParserOutboundGoldens {
     "sendThrough": "0.0.0.0",
     "protocol": "socks",
     "settings": {
-        "servers": [
-            {
-                "address": "example.com",
-                "port": 1080,
-                "users": [
-                    {
-                        "user": "user",
-                        "pass": "pass"
-                    }
-                ]
-            }
-        ]
+        "address": "example.com",
+        "port": 1080,
+        "user": "user",
+        "pass": "pass"
     },
     "tag": "proxy",
     "streamSettings": {
@@ -209,18 +174,10 @@ internal object ParserOutboundGoldens {
     "sendThrough": "0.0.0.0",
     "protocol": "http",
     "settings": {
-        "servers": [
-            {
-                "address": "example.com",
-                "port": 8080,
-                "users": [
-                    {
-                        "user": "user",
-                        "pass": "pass"
-                    }
-                ]
-            }
-        ]
+        "address": "example.com",
+        "port": 8080,
+        "user": "user",
+        "pass": "pass"
     },
     "tag": "proxy",
     "streamSettings": {

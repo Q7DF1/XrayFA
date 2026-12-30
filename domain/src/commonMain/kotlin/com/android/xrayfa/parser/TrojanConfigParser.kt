@@ -8,7 +8,6 @@ import com.android.xrayfa.dto.ParsedNode
 import com.android.xrayfa.dto.TrojanConfig
 import com.android.xrayfa.model.OutboundObject
 import com.android.xrayfa.model.TrojanOutboundConfigurationObject
-import com.android.xrayfa.model.TrojanServerObject
 
 class TrojanConfigParser(
     override val settingsProvider: ConfigParserSettingsProvider,
@@ -32,13 +31,9 @@ class TrojanConfigParser(
             tag = "proxy",
             protocol = "trojan",
             settings = TrojanOutboundConfigurationObject(
-                servers = listOf(
-                    TrojanServerObject(
-                        address = trojanConfig.host,
-                        port = trojanConfig.port,
-                        password = trojanConfig.password,
-                    ),
-                ),
+                address = trojanConfig.host,
+                port = trojanConfig.port,
+                password = trojanConfig.password,
             ),
             streamSettings = shareLinkStreamSettings(trojanConfig.params, requireNotNull(trojanConfig.host), "tls"),
         )

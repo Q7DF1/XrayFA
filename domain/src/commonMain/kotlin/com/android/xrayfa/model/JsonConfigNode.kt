@@ -27,8 +27,39 @@ val Node.requiresXDriveSetup: Boolean
 fun Node.requireXDriveReady() {
     if (requiresXDriveSetup) throw JsonConfigException(JsonConfigError.XDRIVE_SETUP_REQUIRED)
 }
-val Node.jsonInboundTag: String?
-    get() = if (isJsonConfig) url.substringAfter("?inbound=", "").takeIf { it.isNotEmpty() }?.let(UrlCodec::decode) else null
+private fun Node.jsonQueryParam(key: String): String? {
+    if (!isJsonConfig) return null
+    val query = url.substringAfter('?', "").substringBefore('#')
+    if (query.isEmpty()) return null
+    return query.split('&').firstNotNullOfOrNull { segment ->
+        val idx = segment.indexOf('=')
+        if (idx > 0 && segment.substring(0, idx) == key) {
+            segment.substring(idx + 1).takeIf { it.isNotEmpty() }
+        } else {
+            null
+        }
+    }
+}
 
-fun jsonConfigIdentifier(id: String, inboundTag: String?): String =
-    "$JSON_CONFIG_PREFIX://$id" + (inboundTag?.takeIf { it.isNotBlank() }?.let { "?inbound=${UrlCodec.encode(it)}" } ?: "")
+val Node.jsonInboundTag: String?
+    get() = jsonQueryParam("inbound")?.let { runCatching { UrlCodec.decode(it) }.getOrNull() }
+
+val Node.jsonFollowAppRouting: Boolean
+    get() = isJsonConfig && !isManagedXDrive && jsonQueryParam("routing") == "app"
+
+val Node.jsonFollowAppDns: Boolean
+    get() = !isJsonConfig || isManagedXDrive || jsonQueryParam("dns") != "custom"
+
+fun jsonConfigIdentifier(
+    id: String,
+    inboundTag: String?,
+    followAppRouting: Boolean = false,
+    followAppDns: Boolean = true,
+): String {
+    val params = buildList {
+        inboundTag?.takeIf { it.isNotBlank() }?.let { add("inbound=${UrlCodec.encode(it)}") }
+        if (followAppRouting) add("routing=app")
+        if (!followAppDns) add("dns=custom")
+    }
+    return "$JSON_CONFIG_PREFIX://$id" + if (params.isEmpty()) "" else "?${params.joinToString("&")}"
+}

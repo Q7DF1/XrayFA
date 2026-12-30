@@ -10,8 +10,11 @@ import com.android.xrayfa.model.Node
 import com.android.xrayfa.model.canShareConfiguration
 import com.android.xrayfa.model.configurationShareLink
 import com.android.xrayfa.model.isJsonConfig
+import com.android.xrayfa.model.isManagedXDrive
 import com.android.xrayfa.model.isUnsupportedProtocol
+import com.android.xrayfa.config.JsonConfigError
 import com.android.xrayfa.config.JsonConfigException
+import com.android.xrayfa.config.NodePreProxyException
 import com.android.xrayfa.shared.config.JsonConfigEditor
 import com.android.xrayfa.shared.platform.ClipboardWriter
 import com.android.xrayfa.shared.vpn.prepareJsonVpn
@@ -53,7 +56,7 @@ class DefaultConfigComponent(
     private val filterLabels: ConfigFilterLabels = ConfigFilterLabels(),
     private val settingsRepository: SettingsRepository,
     xrayCore: XrayCore,
-    parserFactory: ParserFactory,
+    private val parserFactory: ParserFactory,
     private val jsonEditor: JsonConfigEditor = JsonConfigEditor(nodeRepository),
     private val clipboardWriter: ClipboardWriter? = null,
     private val logger: Logger? = null,
@@ -139,22 +142,64 @@ class DefaultConfigComponent(
         _state.update { it.copy(configError = null, linkImportErrorKind = null) }
     }
 
-    override fun onSaveJsonConfig(id: Int, name: String, text: String, inboundTag: String?, onDone: (String?) -> Unit) {
+    override fun onSaveJsonConfig(
+        id: Int,
+        name: String,
+        text: String,
+        inboundTag: String?,
+        followAppRouting: Boolean,
+        followAppDns: Boolean,
+        onDone: (JsonConfigFailure?) -> Unit,
+    ) {
         scope.launch {
             configMutex.lock()
             try {
                 withContext(Dispatchers.Default) {
-                    com.android.xrayfa.config.JsonVpnConfig.prepare(text, com.android.xrayfa.shared.vpn.jsonVpnTransport(settingsRepository.settingsFlow.first()), inboundTag)
-                    jsonEditor.save(id, name, text, inboundTag)
+                    val isManagedXDrive = id > 0 && nodeRepository.loadLinksById(id).first()?.isManagedXDrive == true
+                    val effectiveFollowAppRouting = if (isManagedXDrive) false else followAppRouting
+                    val effectiveFollowAppDns = if (isManagedXDrive) true else followAppDns
+                    prepareJsonVpn(
+                        source = text,
+                        settings = settingsRepository.settingsFlow.first(),
+                        inboundTag = inboundTag,
+                        followAppRouting = effectiveFollowAppRouting,
+                        followAppDns = effectiveFollowAppDns,
+                    )
+                    jsonEditor.save(id, name, text, inboundTag, effectiveFollowAppRouting, effectiveFollowAppDns)
                 }
                 if (id > 0 && nodeRepository.querySelectedNode().first()?.id == id) vpnController.restartIfNeeded()
                 onDone(null)
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
-                onDone((e as? JsonConfigException)?.reason?.name ?: "INVALID_CONFIG")
+                val failure = when (e) {
+                    is JsonConfigException -> JsonConfigFailure(e.reason.name, e.detail)
+                    is NodePreProxyException -> JsonConfigFailure(e.reason.code)
+                    else -> JsonConfigFailure("INVALID_CONFIG")
+                }
+                onDone(failure)
             } finally { configMutex.unlock() }
         }
     }
+
+    override suspend fun buildEditableJsonForNode(nodeId: Int): Result<Pair<String, String>> =
+        try {
+            val node = nodeRepository.loadLinksById(nodeId).first()
+                ?: return Result.failure(JsonConfigException(JsonConfigError.INVALID_CONFIG))
+            if (node.isJsonConfig || node.isUnsupportedProtocol) {
+                return Result.failure(JsonConfigException(JsonConfigError.INVALID_CONFIG))
+            }
+            val startOptions = startOptionsResolver.resolveNode(node)
+            val json = withContext(Dispatchers.Default) {
+                parserFactory.getParser(startOptions.url).buildEditableJsonTemplate(startOptions)
+            }
+            val baseName = node.remark?.trim()?.takeIf(String::isNotBlank)
+                ?: node.address.trim().takeIf(String::isNotBlank)
+                ?: node.protocolPrefix
+            Result.success("$baseName (JSON)" to json)
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            Result.failure(e)
+        }
 
     override fun onToggleFavorite(
         nodeId: Int,

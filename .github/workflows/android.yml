@@ -44,11 +44,12 @@ jobs:
       if: ${{ !startsWith(github.ref, 'refs/tags/') }}
       uses: actions/cache@v4
       with:
-        path: androidApp/libs/libv2ray.aar
-        key: libv2ray-android-ndk-r28c-go-${{ steps.native-versions.outputs.go }}-geoip-${{ steps.native-versions.outputs.geoip }}-geosite-${{ steps.native-versions.outputs.geosite }}-${{ hashFiles('AndroidLibXrayLite/*.go', 'AndroidLibXrayLite/go.mod', 'AndroidLibXrayLite/go.sum', 'scripts/fdroid.sh') }}
+        path: |
+          androidApp/libs/libv2ray.aar
+          AndroidLibXrayLite/assets
+        key: libv2ray-v2-android-ndk-r28c-go-${{ steps.native-versions.outputs.go }}-geoip-${{ steps.native-versions.outputs.geoip }}-geosite-${{ steps.native-versions.outputs.geosite }}-${{ hashFiles('AndroidLibXrayLite/*.go', 'AndroidLibXrayLite/go.mod', 'AndroidLibXrayLite/go.sum', 'scripts/fdroid.sh') }}
 
     - name: Setup Golang
-      if: steps.xray-aar.outputs.cache-hit != 'true'
       uses: actions/setup-go@v5.4.0
       with:
         go-version-file: './AndroidLibXrayLite/go.mod'
@@ -78,6 +79,8 @@ jobs:
         bash scripts/fdroid.sh bind
         mkdir -p "${{ github.workspace }}/androidApp/libs"
         cp -f androidApp/libs/libv2ray.aar "${{ github.workspace }}/androidApp/libs/libv2ray.aar"
+        mkdir -p "${{ github.workspace }}/AndroidLibXrayLite/assets"
+        cp -f AndroidLibXrayLite/assets/geoip.dat AndroidLibXrayLite/assets/geosite.dat "${{ github.workspace }}/AndroidLibXrayLite/assets/"
 
     - name: Grant execute permission for gradlew
       working-directory: /home/vagrant/build/com.android.xrayfa
@@ -85,6 +88,9 @@ jobs:
     - name: Run unit tests
       working-directory: /home/vagrant/build/com.android.xrayfa
       run: ./gradlew test -Dorg.gradle.jvmargs="-Xmx8g -XX:+UseParallelGC -Dfile.encoding=UTF-8"
+    - name: Validate generated configs against pinned Xray-core
+      working-directory: /home/vagrant/build/com.android.xrayfa
+      run: bash scripts/check_xray_configs.sh
 
     # Gradle reads release signing settings during configuration, even for tests.
     # Create the keystore only after tests, in the checkout used for packaging.

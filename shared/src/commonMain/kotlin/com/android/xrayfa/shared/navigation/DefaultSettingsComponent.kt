@@ -212,17 +212,11 @@ class DefaultSettingsComponent(
     }
 
     override fun onExitDeveloperMode() {
-        scope.launch {
-            val wasUsingUdpDns =
-                settingsRepository.settingsFlow.first().let { it.developerModeEnabled && !it.dnsOverHttpsEnabled }
-            settingsRepository.setDeveloperModeEnabled(false)
-            if (wasUsingUdpDns) vpnController.restartIfNeeded()
-        }
+        scope.launch { settingsRepository.setDeveloperModeEnabled(false) }
     }
 
     override fun onSetDnsOverHttpsEnabled(enable: Boolean) {
         scope.launch {
-            if (!settingsRepository.settingsFlow.first().developerModeEnabled) return@launch
             settingsRepository.setDnsOverHttpsEnabled(enable)
             vpnController.restartIfNeeded()
         }
@@ -235,10 +229,33 @@ class DefaultSettingsComponent(
         }
     }
 
+    override fun onSetDirectDnsOverHttpsEnabled(enable: Boolean) {
+        scope.launch {
+            val current = settingsRepository.settingsFlow.first()
+            settingsRepository.setDirectDnsOverHttpsEnabled(enable)
+            if (current.directDohServers.isNotBlank() || current.directUdpDnsServers.isNotBlank()) {
+                vpnController.restartIfNeeded()
+            }
+        }
+    }
+
+    override fun onSetDirectDohServers(servers: String) {
+        scope.launch {
+            settingsRepository.setDirectDohServers(servers)
+            vpnController.restartIfNeeded()
+        }
+    }
+
     override fun onSetUdpDnsServers(servers: String) {
         scope.launch {
-            if (!settingsRepository.settingsFlow.first().developerModeEnabled) return@launch
             settingsRepository.setUdpDnsServers(servers)
+            vpnController.restartIfNeeded()
+        }
+    }
+
+    override fun onSetDirectUdpDnsServers(servers: String) {
+        scope.launch {
+            settingsRepository.setDirectUdpDnsServers(servers)
             vpnController.restartIfNeeded()
         }
     }
@@ -246,6 +263,7 @@ class DefaultSettingsComponent(
     override fun onSetIpV6Enable(enable: Boolean) {
         scope.launch {
             settingsRepository.setIpV6Enable(enable)
+            vpnController.restartIfNeeded()
         }
     }
 

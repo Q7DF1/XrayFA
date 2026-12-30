@@ -34,10 +34,8 @@ internal fun MuxEditorFields(form: NodeEditForm, onChange: (NodeEditForm) -> Uni
     }
     if (mux == null) return
 
-    when {
-        required -> MuxHint(stringResource(Res.string.mux_required_hint))
-        form.selectedProtocol in setOf(Protocol.TROJAN, Protocol.SHADOWSOCKS, Protocol.SOCKS, Protocol.HTTP) ->
-            MuxHint(stringResource(Res.string.mux_server_hint))
+    if (required) {
+        MuxHint(stringResource(Res.string.mux_required_hint))
     }
     if (form.visionMux()) {
         MuxHint(stringResource(Res.string.mux_vision_hint))

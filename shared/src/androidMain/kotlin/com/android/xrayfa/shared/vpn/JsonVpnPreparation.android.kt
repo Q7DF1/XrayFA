@@ -7,6 +7,10 @@ actual fun jsonVpnTransport(settings: SettingsState) = JsonVpnTransport(
     socksUser = settings.socksUserName, socksCredential = settings.socksPassword,
     dnsOverHttpsEnabled = settings.dnsOverHttpsEnabled,
     dohServers = DnsDefaults.parseDohServers(settings.dnsOverHttpsServers),
+    directDnsOverHttpsEnabled = settings.directDnsOverHttpsEnabled,
+    directDohServers = DnsDefaults.parseDirectDohServers(settings.directDohServers),
     udpDnsServers = DnsDefaults.parseUdpDnsServers(settings.udpDnsServers),
+    directUdpDnsServers = DnsDefaults.parseDirectUdpDnsServers(settings.directUdpDnsServers),
     ipV6Enabled = settings.ipV6Enable,
+    appRouting = settings.toJsonAppRouting(),
 )

@@ -5,14 +5,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import com.android.xrayfa.shared.ui.icons.Icons
 import androidx.compose.material3.HorizontalDivider
@@ -21,8 +19,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import com.android.xrayfa.shared.ui.widgets.SharedDialog
-import com.android.xrayfa.shared.ui.widgets.SharedDialogAction
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,9 +28,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.android.xrayfa.model.JSON_CONFIG_PREFIX
 import com.android.xrayfa.model.protocol.Protocol
 import com.android.xrayfa.shared.config.NodeEditForm
 import com.android.xrayfa.shared.config.NodeFormEditor
@@ -68,6 +64,7 @@ fun SharedEditScreen(
     initialMuxSettings: String? = null,
     initialPreNodeId: Int? = null,
     subscriptionId: Int = ConfigFilterIds.SUB_MANUAL,
+    onEditAsFullJson: ((Int) -> Unit)? = null,
 ) {
     val formState = remember(nodeId, protocol, initialContent, initialRemark, initialMuxSettings, initialPreNodeId) {
         mutableStateOf(
@@ -93,7 +90,6 @@ fun SharedEditScreen(
     var attemptedSave by remember(nodeId) { mutableStateOf(false) }
     var buildFailed by remember(form) { mutableStateOf(false) }
     var showAdvanced by remember(nodeId) { mutableStateOf(false) }
-    var preview by remember { mutableStateOf<String?>(null) }
     val issue = if (attemptedSave) nodeFormEditor.validationIssue(form) else null
 
     fun validateAndBuild(snapshot: NodeEditForm): Boolean {
@@ -106,27 +102,6 @@ fun SharedEditScreen(
 
     LaunchedEffect(attemptedSave, buildFailed) {
         if (attemptedSave && (issue != null || buildFailed)) scrollState.animateScrollTo(0)
-    }
-
-    preview?.let { json ->
-        SharedDialog(
-            onDismissRequest = { preview = null },
-            title = labels.previewLabel,
-            maxWidth = 480.dp,
-            confirmAction = SharedDialogAction(
-                label = labels.closeLabel,
-                onClick = { preview = null },
-            ),
-        ) {
-            SelectionContainer {
-                Text(
-                    json,
-                    style = MaterialTheme.typography.bodySmall,
-                    fontFamily = FontFamily.Monospace,
-                    modifier = Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
-                )
-            }
-        }
     }
 
     SharedListScaffold(
@@ -416,10 +391,17 @@ fun SharedEditScreen(
                     MuxEditorFields(form, { form = it }, issue?.field)
                 }
             }
-            if (form.network != "xdrive") TextButton(onClick = {
-                val snapshot = formState.value
-                if (validateAndBuild(snapshot)) preview = nodeFormEditor.previewOutbound(snapshot)
-            }, modifier = Modifier.fillMaxWidth()) { Text(labels.previewLabel) }
+            if (nodeId > 0 && protocol != JSON_CONFIG_PREFIX && form.network != "xdrive" && onEditAsFullJson != null) {
+                TextButton(
+                    onClick = {
+                        focusManager.clearFocus()
+                        onEditAsFullJson(nodeId)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(labels.editAsFullJsonLabel)
+                }
+            }
         }
     }
 }

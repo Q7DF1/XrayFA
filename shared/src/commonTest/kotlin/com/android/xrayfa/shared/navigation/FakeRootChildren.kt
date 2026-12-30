@@ -24,7 +24,17 @@ class FakeHomeComponent : HomeComponent {
 class FakeConfigComponent : ConfigComponent {
     val importedQrLinks = mutableListOf<String>()
 
-    override fun onSaveJsonConfig(id: Int, name: String, text: String, inboundTag: String?, onDone: (String?) -> Unit) = Unit
+    override fun onSaveJsonConfig(
+        id: Int,
+        name: String,
+        text: String,
+        inboundTag: String?,
+        followAppRouting: Boolean,
+        followAppDns: Boolean,
+        onDone: (JsonConfigFailure?) -> Unit,
+    ) = Unit
+    override suspend fun buildEditableJsonForNode(nodeId: Int): Result<Pair<String, String>> =
+        Result.failure(IllegalStateException("Not configured"))
     override fun onDismissConfigError() = Unit
     override fun onDismissAllowInsecureNotice() = Unit
     override val state: Value<ConfigState> = MutableValue(ConfigState())
@@ -85,7 +95,10 @@ class FakeSettingsComponent : SettingsComponent {
     override fun onExitDeveloperMode() = Unit
     override fun onSetDnsOverHttpsEnabled(enable: Boolean) = Unit
     override fun onSetDnsOverHttpsServers(servers: String) = Unit
+    override fun onSetDirectDnsOverHttpsEnabled(enable: Boolean) = Unit
+    override fun onSetDirectDohServers(servers: String) = Unit
     override fun onSetUdpDnsServers(servers: String) = Unit
+    override fun onSetDirectUdpDnsServers(servers: String) = Unit
     override fun onSetIpV6Enable(enable: Boolean) = Unit
     override fun onSetDelayTestUrl(url: String) = Unit
     override fun onSetRoutingMode(mode: RoutingMode) = Unit

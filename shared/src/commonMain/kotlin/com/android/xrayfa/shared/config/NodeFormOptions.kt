@@ -108,8 +108,8 @@ fun NodeEditForm.selectNetwork(value: String): NodeEditForm {
         "xhttp" -> null
         "xdrive" -> (mux ?: NodeMuxForm()).let {
             it.copy(
-                concurrency = if ((it.concurrency.toIntOrNull() ?: 0) < 0) "8" else it.concurrency,
-                xudpConcurrency = if ((it.xudpConcurrency.toIntOrNull() ?: 0) < 0) "8" else it.xudpConcurrency,
+                concurrency = if ((it.concurrency.toIntOrNull() ?: 0) <= 0) "8" else it.concurrency,
+                xudpConcurrency = if ((it.xudpConcurrency.toIntOrNull() ?: 0) <= 0) "8" else it.xudpConcurrency,
                 udp443 = if (it.udp443 == "skip") "reject" else it.udp443,
             )
         }

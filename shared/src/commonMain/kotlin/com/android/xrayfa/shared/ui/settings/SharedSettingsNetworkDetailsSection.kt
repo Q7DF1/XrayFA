@@ -9,6 +9,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.android.xrayfa.common.core.geoLiteDownloadEnabled
 import com.android.xrayfa.shared.navigation.SettingsComponent
+import com.android.xrayfa.shared.ui.transitions.SettingsDetailTransitions
+import com.android.xrayfa.shared.ui.transitions.settingsDetailSource
 import com.arkivanov.decompose.extensions.compose.subscribeAsState
 
 private enum class NetworkEditField {
@@ -16,7 +18,6 @@ private enum class NetworkEditField {
     SOCKS_PORT,
     SOCKS_USERNAME,
     SOCKS_PASSWORD,
-    DOH_SERVERS,
     DELAY_TEST_URL,
 }
 
@@ -24,6 +25,7 @@ private enum class NetworkEditField {
 fun SharedSettingsNetworkDetailsSection(
     component: SettingsComponent,
     labels: SettingsUiLabels = SettingsUiLabels(),
+    onDnsSettingsClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val state by component.state.subscribeAsState()
@@ -70,13 +72,29 @@ fun SharedSettingsNetworkDetailsSection(
         icon = Icons.Outlined.Password,
         onClick = { openEdit(NetworkEditField.SOCKS_PASSWORD, state.socksPassword) },
     )
-    SharedSettingsFieldRow(
-        title = labels.dohServersTitle,
-        content = state.dnsOverHttpsServers,
-        description = labels.dohServersDescription,
-        icon = Icons.Outlined.Dns,
-        onClick = { openEdit(NetworkEditField.DOH_SERVERS, state.dnsOverHttpsServers) },
-    )
+    if (onDnsSettingsClick != null) {
+        val proxyMode = if (state.dnsOverHttpsEnabled) labels.dnsSummaryDoh else labels.dnsSummaryUdp
+        val directActive = if (state.directDnsOverHttpsEnabled) {
+            state.directDohServers.isNotBlank()
+        } else {
+            state.directUdpDnsServers.isNotBlank()
+        }
+        val directMode = when {
+            !directActive -> labels.dnsSummaryDirectOff
+            state.directDnsOverHttpsEnabled -> labels.dnsSummaryDoh
+            else -> labels.dnsSummaryUdp
+        }
+        val dnsSummary =
+            "${labels.proxyDnsSectionTitle}: $proxyMode · ${labels.directDnsSectionTitle}: $directMode"
+        SharedSettingsFieldRow(
+            title = labels.dnsSettingsTitle,
+            content = dnsSummary,
+            icon = Icons.Outlined.Dns,
+            trailingIcon = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+            onClick = onDnsSettingsClick,
+            modifier = Modifier.settingsDetailSource(SettingsDetailTransitions.Dns),
+        )
+    }
     SharedSettingsSwitchRow(
         title = labels.enableIpv6Title,
         description = labels.enableIpv6Description,
@@ -135,11 +153,6 @@ fun SharedSettingsNetworkDetailsSection(
                         SettingsValidators.validateSocksCredential(input, labels, isPassword = true)
                     }
                 }
-                NetworkEditField.DOH_SERVERS -> {
-                    { input ->
-                        SettingsValidators.validateDohServerList(input, labels)
-                    }
-                }
                 NetworkEditField.DELAY_TEST_URL -> {
                     { input ->
                         SettingsValidators.validateNonEmpty(input, labels)
@@ -162,7 +175,6 @@ fun SharedSettingsNetworkDetailsSection(
                         component.onSetSocksPort(value.toIntOrNull() ?: 10808)
                     NetworkEditField.SOCKS_USERNAME -> component.onSetSocksUsername(value)
                     NetworkEditField.SOCKS_PASSWORD -> component.onSetSocksPassword(value)
-                    NetworkEditField.DOH_SERVERS -> component.onSetDnsOverHttpsServers(value)
                     NetworkEditField.DELAY_TEST_URL -> component.onSetDelayTestUrl(value)
                 }
                 editField = null

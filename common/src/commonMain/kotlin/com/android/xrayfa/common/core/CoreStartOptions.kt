@@ -10,6 +10,8 @@ data class CoreStartOptions(
     val nextUrl: String? = null,
     val jsonConfig: String? = null,
     val jsonInboundTag: String? = null,
+    val jsonFollowAppRouting: Boolean = false,
+    val jsonFollowAppDns: Boolean = true,
     val startupAttemptId: Long? = null,
     val muxSettings: String? = null,
     val preMuxSettings: String? = null,

@@ -7,8 +7,6 @@ import com.android.xrayfa.dto.ParseLinkInput
 import com.android.xrayfa.dto.ParsedNode
 import com.android.xrayfa.dto.VLESSConfig
 import com.android.xrayfa.model.OutboundObject
-import com.android.xrayfa.model.ServerObject
-import com.android.xrayfa.model.UserObject
 import com.android.xrayfa.model.VLESSOutboundConfigurationObject
 
 class VLESSConfigParser(
@@ -36,21 +34,12 @@ class VLESSConfigParser(
         return OutboundObject(
             protocol = "vless",
             settings = VLESSOutboundConfigurationObject(
-                vnext = listOf(
-                    ServerObject(
-                        address = parseVLESS.server,
-                        port = parseVLESS.port,
-                        users = listOf(
-                            UserObject(
-                                id = parseVLESS.uuid,
-                                encryption = queryParams.nonBlank("encryption") ?: "none",
-                                flow = queryParams["flow"] ?: "",
-                                level = 0,
-                                security = "auto",
-                            ),
-                        ),
-                    ),
-                ),
+                address = parseVLESS.server,
+                port = parseVLESS.port,
+                id = parseVLESS.uuid,
+                encryption = queryParams.nonBlank("encryption") ?: "none",
+                flow = queryParams["flow"] ?: "",
+                level = 0,
             ),
             streamSettings = shareLinkStreamSettings(queryParams, parseVLESS.server),
             tag = "proxy",

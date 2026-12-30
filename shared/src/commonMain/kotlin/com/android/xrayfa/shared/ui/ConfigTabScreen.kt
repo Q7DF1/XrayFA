@@ -63,7 +63,7 @@ internal fun ConfigTabScreen(
     onOpenNodeEdit: (Int) -> Unit,
     onOpenSearch: () -> Unit,
     onOpenQrScanner: () -> Unit,
-    onOpenJsonConfig: (Int) -> Unit,
+    onOpenJsonConfig: (Int, Int) -> Unit,
 ) {
     val configLabels = rememberConfigUiLabels()
     val settingsLabels = rememberSettingsUiLabels()
@@ -214,11 +214,11 @@ internal fun ConfigTabScreen(
                 scanQrLabel = settingsLabels.scanQrLabel,
                 additionalMenuItems = { dismiss ->
                     DropdownMenuItem(
-                        text = { Text(stringResource(Res.string.json_config_import)) },
+                        text = { Text(stringResource(Res.string.json_config_title)) },
                         leadingIcon = {
                             Icon(Icons.Outlined.UploadFile, contentDescription = null)
                         },
-                        onClick = { dismiss(); onOpenJsonConfig(0) },
+                        onClick = { dismiss(); onOpenJsonConfig(0, 0) },
                     )
                     val danger = MaterialTheme.colorScheme.danger
                     DropdownMenuItem(
@@ -261,7 +261,8 @@ internal fun ConfigTabScreen(
                 )
             },
             onEmptyAddClick = { onOpenNodeEdit(0) },
-            onEditNode = { node -> if (node.isJsonConfig && !node.isManagedXDrive) onOpenJsonConfig(node.id) else onOpenNodeEdit(node.id) },
+            onEditNode = { node -> if (node.isJsonConfig && !node.isManagedXDrive) onOpenJsonConfig(node.id, 0) else onOpenNodeEdit(node.id) },
+            onCopyAsJson = { node -> onOpenJsonConfig(0, node.id) },
             onDeleteNode = component::onShowDeleteNode,
             onShareNode = { node -> if (node.canShareConfiguration) shareNodeId = node.id },
         )

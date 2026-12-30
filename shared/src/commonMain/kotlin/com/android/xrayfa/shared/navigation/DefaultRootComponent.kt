@@ -68,10 +68,12 @@ class DefaultRootComponent(
                     RootStackConfig.AppsSearch -> RootComponent.StackChild.AppsSearch
                     RootStackConfig.Logcat -> RootComponent.StackChild.Logcat
                     RootStackConfig.ConnectMap -> RootComponent.StackChild.ConnectMap
+                    RootStackConfig.DnsSettings -> RootComponent.StackChild.DnsSettings
                     RootStackConfig.RouteSettings -> RootComponent.StackChild.RouteSettings
                     RootStackConfig.Search -> RootComponent.StackChild.Search
                     is RootStackConfig.NodeEdit -> RootComponent.StackChild.NodeEdit(config.nodeId)
-                    is RootStackConfig.JsonConfigEdit -> RootComponent.StackChild.JsonConfigEdit(config.nodeId)
+                    is RootStackConfig.JsonConfigEdit ->
+                        RootComponent.StackChild.JsonConfigEdit(config.nodeId, config.sourceNodeId)
                 }
             },
         )
@@ -206,9 +208,14 @@ class DefaultRootComponent(
         if (stack.value.active.configuration is RootStackConfig.ConnectMap) return
         pushOnSettingsOrIdle(RootStackConfig.ConnectMap)
     }
+    override fun openDnsSettings() {
+        if (stack.value.active.configuration is RootStackConfig.DnsSettings) return
+        pushOnSettingsOrIdle(RootStackConfig.DnsSettings)
+    }
     override fun openRouteSettings() = pushOnSettingsOrIdle(RootStackConfig.RouteSettings)
     override fun openNodeEdit(nodeId: Int) = bringOrPush(RootStackConfig.NodeEdit(nodeId))
-    override fun openJsonConfigEdit(nodeId: Int) = bringOrPush(RootStackConfig.JsonConfigEdit(nodeId))
+    override fun openJsonConfigEdit(nodeId: Int, sourceNodeId: Int) =
+        bringOrPush(RootStackConfig.JsonConfigEdit(nodeId, sourceNodeId))
     override fun openSearch() {
         bringOrPush(RootStackConfig.Search)
         navigation.select(index = RootTab.Config.ordinal)
@@ -229,12 +236,13 @@ class DefaultRootComponent(
             RootStackConfig.Apps -> openApps()
             RootStackConfig.AppsSearch -> openAppsSearch()
             RootStackConfig.ConnectMap -> openConnectMap()
+            RootStackConfig.DnsSettings -> openDnsSettings()
             RootStackConfig.RouteSettings -> openRouteSettings()
             is RootStackConfig.QrScanner -> openQrScanner(dest.target)
             RootStackConfig.Logcat -> openLogcat()
             RootStackConfig.Search -> openSearch()
             is RootStackConfig.NodeEdit -> openNodeEdit(dest.nodeId)
-            is RootStackConfig.JsonConfigEdit -> openJsonConfigEdit(dest.nodeId)
+            is RootStackConfig.JsonConfigEdit -> openJsonConfigEdit(dest.nodeId, dest.sourceNodeId)
         }
     }
 }

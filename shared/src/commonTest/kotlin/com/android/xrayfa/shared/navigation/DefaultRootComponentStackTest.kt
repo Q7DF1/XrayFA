@@ -344,6 +344,32 @@ class DefaultRootComponentStackTest {
         val subScanner = RootStackConfig.QrScanner(QrScanTarget.Subscription)
         val encodedScanner = json.encodeToString(RootStackConfig.serializer(), subScanner)
         assertEquals(subScanner, json.decodeFromString(RootStackConfig.serializer(), encodedScanner))
+
+        val forkJson = RootStackConfig.JsonConfigEdit(nodeId = 0, sourceNodeId = 7)
+        val encodedFork = json.encodeToString(RootStackConfig.serializer(), forkJson)
+        assertEquals(forkJson, json.decodeFromString(RootStackConfig.serializer(), encodedFork))
+    }
+
+    @Test
+    fun jsonConfigForkKeepsDistinctSourceNodeDestinationAndPopsCleanly() {
+        val root = testRootComponent()
+        root.openNodeEdit(7)
+        root.openJsonConfigEdit(nodeId = 0, sourceNodeId = 7)
+        root.openJsonConfigEdit(nodeId = 0, sourceNodeId = 7)
+        root.openJsonConfigEdit(nodeId = 0, sourceNodeId = 8)
+        assertEquals(
+            listOf(
+                RootStackConfig.Idle,
+                RootStackConfig.NodeEdit(7),
+                RootStackConfig.JsonConfigEdit(nodeId = 0, sourceNodeId = 7),
+                RootStackConfig.JsonConfigEdit(nodeId = 0, sourceNodeId = 8),
+            ),
+            configs(root),
+        )
+        root.navigateBack()
+        assertEquals(RootStackConfig.JsonConfigEdit(nodeId = 0, sourceNodeId = 7), active(root))
+        root.navigateBack()
+        assertEquals(RootStackConfig.NodeEdit(7), active(root))
     }
 
 }

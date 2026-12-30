@@ -165,7 +165,16 @@ class XDriveSharingInteractionTest {
         try {
             compose.setContent {
                 MaterialTheme {
-                    SharedEditScreen(0, null, null, null, editor, onBack = {}, onSave = { submitted = it })
+                    SharedEditScreen(
+                        nodeId = 0,
+                        protocol = null,
+                        initialContent = null,
+                        initialRemark = null,
+                        nodeFormEditor = editor,
+                        onBack = {},
+                        onSave = { submitted = it },
+                        onEditAsFullJson = {},
+                    )
                 }
             }
             compose.onNodeWithText("Create XDRIVE configuration").assertDoesNotExist()
@@ -173,7 +182,7 @@ class XDriveSharingInteractionTest {
             compose.onNodeWithText("xdrive", useUnmergedTree = true).performClick()
             compose.onNodeWithContentDescription("Network: xdrive").assertExists()
             compose.onNodeWithText("Import JSON file").assertDoesNotExist()
-            compose.onNodeWithText("Preview outbound JSON").assertDoesNotExist()
+            compose.onNodeWithText("Edit as full JSON").assertDoesNotExist()
             fun fill(label: String, value: String) = compose.onNode(hasSetTextAction() and hasText(label))
                 .performScrollTo().performTextReplacement(value)
             fill("Remarks", remark)
@@ -257,5 +266,29 @@ class XDriveSharingInteractionTest {
             compose.runOnUiThread { lifecycle.destroy() }
             runBlocking { repository.deleteLink(node) }
         }
+    }
+
+    @Test fun savedNodeHidesEditAsFullJsonWhenSwitchedToXdrive() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        assumeTrue(context.packageName == "com.android.xrayfa.xdrivetest")
+        val editor = KoinPlatform.getKoin().get<NodeFormEditor>()
+        compose.setContent {
+            MaterialTheme {
+                SharedEditScreen(
+                    nodeId = 1,
+                    protocol = "vless",
+                    initialContent = "vless://00000000-0000-0000-0000-000000000001@example.com:443?security=tls#Saved",
+                    initialRemark = "Saved",
+                    nodeFormEditor = editor,
+                    onBack = {},
+                    onSave = {},
+                    onEditAsFullJson = {},
+                )
+            }
+        }
+        compose.onNodeWithText("Edit as full JSON").performScrollTo().assertExists()
+        compose.onNodeWithContentDescription("Network: raw").performScrollTo().performClick()
+        compose.onNodeWithText("xdrive", useUnmergedTree = true).performClick()
+        compose.onNodeWithText("Edit as full JSON").assertDoesNotExist()
     }
 }

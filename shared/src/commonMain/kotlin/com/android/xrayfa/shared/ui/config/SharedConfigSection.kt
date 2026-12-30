@@ -52,6 +52,7 @@ fun SharedConfigSection(
     onNodeSelected: (Node) -> Unit = { component.onSelectNode(it.id) },
     onShareNode: ((Node) -> Unit)? = null,
     onEditNode: ((Node) -> Unit)? = null,
+    onCopyAsJson: ((Node) -> Unit)? = null,
     onDeleteNode: ((Node) -> Unit)? = null,
     onTestNode: ((Node) -> Unit)? = null,
     enableNodeTest: Boolean = false,
@@ -119,6 +120,7 @@ fun SharedConfigSection(
                             onTest = onTestNode?.takeUnless { node.isJsonConfig || node.isUnsupportedProtocol }?.let { { it(node) } },
                             onShare = onShareNode?.takeIf { node.canShareConfiguration }?.let { { it(node) } },
                             onEdit = onEditNode?.takeUnless { node.isUnsupportedProtocol }?.let { { it(node) } },
+                            onCopyAsJson = onCopyAsJson?.takeUnless { node.isJsonConfig || node.isUnsupportedProtocol }?.let { { it(node) } },
                             onDelete = onDeleteNode?.let { { it(node) } },
                         )
                         if (node != state.nodes.last()) {
