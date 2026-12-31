@@ -1,0 +1,122 @@
+# Builds and packages the portable Linux x86-64 CLI bundle (xrayfa + matching Xray-core + geodata).
+# Triggered automatically on release tags (v*) and manually via workflow_dispatch.
+name: Linux CLI Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Bundle version label (defaults to gradle.properties VERSION_NAME)"
+        required: false
+        default: ""
+
+jobs:
+  package-linux-x64:
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          java-version: "17"
+          distribution: "temurin"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+
+      - name: Setup Go
+        uses: actions/setup-go@v5.4.0
+        with:
+          go-version-file: "./AndroidLibXrayLite/go.mod"
+          cache-dependency-path: "./AndroidLibXrayLite/go.sum"
+
+      - name: Resolve version and geodata pins
+        id: versions
+        run: |
+          if [ -n "${{ github.event.inputs.version }}" ]; then
+            ver="${{ github.event.inputs.version }}"
+          elif [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            ver="${GITHUB_REF_NAME}"
+          else
+            ver="v$(awk -F= '$1 == "VERSION_NAME" { print $2; exit }' gradle.properties | tr -d '\r')"
+          fi
+          geoip="$(awk -F= '$1 == "GEO_IP_VERSION" { print $2; exit }' gradle.properties | tr -d '\r')"
+          geosite="$(awk -F= '$1 == "GEO_SITE_VERSION" { print $2; exit }' gradle.properties | tr -d '\r')"
+          echo "version=${ver}" >> "$GITHUB_OUTPUT"
+          echo "geoip=${geoip}" >> "$GITHUB_OUTPUT"
+          echo "geosite=${geosite}" >> "$GITHUB_OUTPUT"
+
+      - name: Test and build Linux CLI executable
+        run: |
+          chmod +x gradlew
+          ./gradlew -PenableLinuxCli=true \
+            :common:linuxX64Test \
+            :domain:linuxX64Test \
+            :linux:cli:jvmTest \
+            :linux:cli:linuxX64Test \
+            :linux:cli:linkReleaseExecutableLinuxX64 \
+            --no-daemon
+
+      - name: Build matching Xray-core Linux x86-64 binary from pinned go.mod
+        working-directory: AndroidLibXrayLite
+        run: |
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build \
+            -trimpath \
+            -ldflags="-s -w -buildid=" \
+            -o "${RUNNER_TEMP}/xray" \
+            github.com/xtls/xray-core/main
+          chmod 0755 "${RUNNER_TEMP}/xray"
+          "${RUNNER_TEMP}/xray" version
+
+      - name: Download pinned geoip.dat and geosite.dat
+        run: |
+          mkdir -p "${RUNNER_TEMP}/assets"
+          curl -fsSL "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/download/${{ steps.versions.outputs.geoip }}/geoip.dat" \
+            -o "${RUNNER_TEMP}/assets/geoip.dat"
+          curl -fsSL "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/download/${{ steps.versions.outputs.geosite }}/geosite.dat" \
+            -o "${RUNNER_TEMP}/assets/geosite.dat"
+
+      - name: Package portable Linux x86-64 release archives
+        run: |
+          chmod +x linux/cli/tools/package-release.sh
+          bash linux/cli/tools/package-release.sh \
+            --version "${{ steps.versions.outputs.version }}" \
+            --cli "linux/cli/build/bin/linuxX64/releaseExecutable/xrayfa.kexe" \
+            --core "${RUNNER_TEMP}/xray" \
+            --assets "${RUNNER_TEMP}/assets" \
+            --out "linux/cli/build/release"
+
+      - name: Smoke-test unpacked release bundle
+        run: |
+          tmp="$(mktemp -d)"
+          tar -xzf "linux/cli/build/release/xrayfa-${{ steps.versions.outputs.version }}-linux-x86_64.tar.gz" -C "$tmp"
+          dir="$tmp/xrayfa-${{ steps.versions.outputs.version }}-linux-x86_64"
+          (cd "$dir" && sha256sum -c SHA256SUMS)
+          "$dir/xrayfa" doctor --json | grep -q '"readyForRun": true'
+          "$dir/xrayfa" doctor --json | grep -q '"routingAssetsReady": true'
+          python3 linux/cli/tests/test_cli_workflow.py --cli "$dir/xrayfa" --core "$dir/xray"
+          rm -rf "$tmp"
+
+      - name: Upload Linux CLI release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: xrayfa-linux-x86_64-${{ steps.versions.outputs.version }}
+          path: linux/cli/build/release/xrayfa-*-linux-x86_64.*
+
+      - name: Attach Linux CLI archives to GitHub Release
+        uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          files: linux/cli/build/release/xrayfa-*-linux-x86_64.*
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
