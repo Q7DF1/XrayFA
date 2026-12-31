@@ -428,6 +428,65 @@ internal fun finishJournal(record: JsonObject, log: LogSession?) {
     log?.event("restore", "Journal archived; recovery complete", force = true)
 }
 
+/**
+ * Automatically recover a stale TUN journal left behind by an exited controller before starting
+ * a new session. Active sessions still fail with CONFLICT; unsafe or unrecoverable journals are
+ * preserved and fail with RECOVERY.
+ */
+internal fun autoRecoverStaleSession(log: LogSession? = null) {
+    if (access(CliPaths.JOURNAL, F_OK) != 0) return
+    privateDir("/run/xrayfa")
+    val lock = open("/run/xrayfa/tun.lock", O_RDWR or O_CREAT or O_NOFOLLOW or O_CLOEXEC, 384)
+    if (lock < 0 || xf_fd_owned(lock, 0u, 0) == 0) {
+        if (lock >= 0) close(lock)
+        fail(ExitCode.RECOVERY, "Unsafe recovery lock")
+    }
+    try {
+        if (xf_try_lock(lock) != 0)
+            fail(ExitCode.CONFLICT, "Active controller owns the runtime lock")
+        if (access(CliPaths.JOURNAL, F_OK) != 0) return
+        try {
+            ownedFile(CliPaths.JOURNAL)
+        } catch (_: Exception) {
+            fail(ExitCode.RECOVERY, "Unsafe recovery journal; preserved")
+        }
+        val record =
+            try {
+                json.parseToJsonElement(readBytes(CliPaths.JOURNAL)!!.decodeToString()).jsonObject
+            } catch (_: Exception) {
+                fail(ExitCode.RECOVERY, "Invalid journal; preserved")
+            }
+        try {
+            RecoveryJournal.decode(record)
+            if (
+                record.getValue("bootId").jsonPrimitive.content != bootId() ||
+                    record.getValue("namespace").jsonPrimitive.content != networkNamespace()
+            )
+                fail(ExitCode.RECOVERY, "Journal boot/namespace mismatch; preserved")
+            val pid = record.getValue("controllerPid").jsonPrimitive.int
+            if (procStart(pid) == record.getValue("controllerStart").jsonPrimitive.content)
+                fail(ExitCode.CONFLICT, "Journal controller remains active")
+            validateRecoveryJournal(record)
+            log?.event(
+                "restore",
+                "Found stale TUN session from exited controller; recovering automatically before startup",
+                force = true,
+            )
+            val lease = NetworkLease.attached(lock, record)
+            if (!restoreOwned(record, log, null, lease)) {
+                fail(ExitCode.RECOVERY, "Automatic recovery of stale session was incomplete; journal preserved")
+            }
+            finishJournal(lease.record, log)
+        } catch (e: CliError) {
+            throw e
+        } catch (_: Exception) {
+            fail(ExitCode.RECOVERY, "Journal identity/schema validation failed; preserved")
+        }
+    } finally {
+        close(lock)
+    }
+}
+
 internal fun recoverSession(): Int {
     if (geteuid() != 0u) fail(ExitCode.PERMISSION, "recover requires root")
     val caller = callerIdentity()

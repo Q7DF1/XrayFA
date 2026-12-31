@@ -88,6 +88,8 @@ internal fun runNode(
             "Core path=$corePath sha256=$coreHash version=${version.output.trim()}",
             force = true,
         )
+        phase = "stale-recovery"
+        autoRecoverStaleSession(log)
         phase = "network-preflight"
         if (xf_socks_port_available(socksPort) == 0)
             fail(ExitCode.CONFLICT, "SOCKS5 port $socksPort is unavailable")

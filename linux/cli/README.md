@@ -125,9 +125,11 @@ The delete/add gap of that same DHCP-default replacement is rechecked for at mos
 different route change still stops the session.
 
 Ctrl+C, SIGTERM and SIGHUP restore owned network resources. From another terminal,
-use `sudo ./xrayfa stop`. After a forced controller termination, use
-`sudo ./xrayfa recover`. Recovery validates resource ownership and preserves
-`/run/xrayfa/session.json` with exit 9 if restoration is incomplete. These commands
+use `sudo ./xrayfa stop`. If a previous controller crashed or was killed with
+SIGKILL, the next `sudo ./xrayfa run --tun` automatically recovers the stale
+session before starting (and `sudo ./xrayfa recover` remains available for
+standalone cleanup). Recovery validates resource ownership and preserves
+`/run/xrayfa/session.json` with exit 9 only if restoration is incomplete. These commands
 also support retained journals from older TUN versions; they do not stop SOCKS5
 sessions. With an isolated profile, preserve it explicitly:
 `sudo env XRAYFA_HOME=/absolute/profile ./xrayfa run --tun`.
