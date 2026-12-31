@@ -26,6 +26,117 @@ internal fun adaptTlsForTun(outbound: JsonObject): JsonObject {
     return JsonObject(outbound + ("streamSettings" to updatedStream))
 }
 
+/**
+ * Preserve TLS/REALITY SNI when a hostname endpoint is pinned to an IPv4 address for TUN
+ * bootstrap, without overriding an explicit user-configured serverName.
+ */
+internal fun preserveServerNameForPinnedAddress(
+    outbound: JsonObject,
+    originalHost: String,
+): JsonObject {
+    if (originalHost.isBlank()) return outbound
+    val stream = outbound["streamSettings"] as? JsonObject ?: return outbound
+    val settingsKey = when ((stream["security"] as? JsonPrimitive)?.contentOrNull) {
+        "tls" -> "tlsSettings"
+        "reality" -> "realitySettings"
+        else -> return outbound
+    }
+    val securitySettings = stream[settingsKey] as? JsonObject ?: JsonObject(emptyMap())
+    val explicitServerName =
+        (securitySettings["serverName"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+    if (explicitServerName != null) return outbound
+    val updatedSecurity = JsonObject(securitySettings + ("serverName" to JsonPrimitive(originalHost)))
+    val updatedStream = JsonObject(stream + (settingsKey to updatedSecurity))
+    return JsonObject(outbound + ("streamSettings" to updatedStream))
+}
+
+private val ARTIFACT_CONFIG_PATH = Regex("^/run/xrayfa/artifacts/[0-9]+-[0-9]+/final\\.json$")
+
+/** Return the session artifact directory only for validated `/run/xrayfa/artifacts/<pid>-<ts>/final.json` paths. */
+internal fun sessionArtifactDirForCleanup(configPath: String?): String? {
+    if (configPath == null || !ARTIFACT_CONFIG_PATH.matches(configPath)) return null
+    return configPath.substringBeforeLast('/')
+}
+
+/** Minimal RFC 1035 DNS A-record query encoder and response validator for direct virtual-DNS probing. */
+internal object DnsProbeCodec {
+    fun buildAQuery(domain: String, txId: Int): ByteArray {
+        val labels = domain.trimEnd('.').split('.')
+        require(labels.isNotEmpty() && labels.all { it.isNotEmpty() && it.length <= 63 && it.all { ch -> ch.code in 33..126 } }) {
+            "Invalid DNS probe domain"
+        }
+        val out = mutableListOf<Byte>()
+        fun writeU16(v: Int) {
+            out += ((v ushr 8) and 0xFF).toByte()
+            out += (v and 0xFF).toByte()
+        }
+        writeU16(txId and 0xFFFF)
+        writeU16(0x0100) // Standard query, recursion desired (RD=1)
+        writeU16(1) // QDCOUNT = 1
+        writeU16(0) // ANCOUNT = 0
+        writeU16(0) // NSCOUNT = 0
+        writeU16(0) // ARCOUNT = 0
+        for (label in labels) {
+            val encoded = label.encodeToByteArray()
+            out += encoded.size.toByte()
+            for (b in encoded) out += b
+        }
+        out += 0
+        writeU16(1) // QTYPE = A
+        writeU16(1) // QCLASS = IN
+        return out.toByteArray()
+    }
+
+    fun hasValidAResponse(packet: ByteArray, expectedTxId: Int): Boolean {
+        if (packet.size < 12) return false
+        fun readU16(offset: Int): Int =
+            ((packet[offset].toInt() and 0xFF) shl 8) or (packet[offset + 1].toInt() and 0xFF)
+        if (readU16(0) != (expectedTxId and 0xFFFF)) return false
+        val flags = readU16(2)
+        if ((flags and 0x8000) == 0) return false // Must be a response (QR=1)
+        if ((flags and 0x000F) != 0) return false // Must be NOERROR (RCODE=0)
+        val qdCount = readU16(4)
+        val anCount = readU16(6)
+        if (anCount < 1) return false
+
+        fun skipName(start: Int): Int {
+            var pos = start
+            var steps = 0
+            while (pos < packet.size && steps < 128) {
+                val len = packet[pos].toInt() and 0xFF
+                if (len == 0) return pos + 1
+                if ((len and 0xC0) == 0xC0) {
+                    return if (pos + 1 < packet.size) pos + 2 else -1
+                }
+                if ((len and 0xC0) != 0) return -1
+                pos += 1 + len
+                if (pos > packet.size) return -1
+                steps++
+            }
+            return -1
+        }
+
+        var offset = 12
+        repeat(qdCount) {
+            offset = skipName(offset)
+            if (offset < 0 || offset + 4 > packet.size) return false
+            offset += 4 // QTYPE + QCLASS
+        }
+        repeat(anCount) {
+            offset = skipName(offset)
+            if (offset < 0 || offset + 10 > packet.size) return false
+            val rrType = readU16(offset)
+            val rrClass = readU16(offset + 2)
+            val rdLength = readU16(offset + 8)
+            offset += 10
+            if (offset + rdLength > packet.size) return false
+            if (rrType == 1 && rrClass == 1 && rdLength == 4) return true
+            offset += rdLength
+        }
+        return false
+    }
+}
+
 internal fun runtimeConfig(
     outbound: JsonObject,
     level: LogLevel,

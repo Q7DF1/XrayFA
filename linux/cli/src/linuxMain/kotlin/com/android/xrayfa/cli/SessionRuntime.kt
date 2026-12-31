@@ -4,6 +4,10 @@ package com.android.xrayfa.cli
 
 import com.android.xrayfa.cli.host.xf_interrupted
 import com.android.xrayfa.cli.host.xf_millis
+import com.android.xrayfa.cli.host.xf_udp_exchange
+import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.reinterpret
+import kotlinx.cinterop.usePinned
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -47,9 +51,32 @@ internal fun awaitTunReadiness(
     return tun
 }
 
-internal fun verifyVirtualDnsPath() {
-    val dns = command("/usr/bin/getent", "ahostsv4", "example.com")
-    if (dns.isBlank()) fail(ExitCode.EXECUTION, "Virtual DNS data path returned no address")
+internal fun verifyVirtualDnsPath(policy: TunPolicy) {
+    val response = ByteArray(512)
+    repeat(2) { attempt ->
+        val txId = ((xf_millis() xor (attempt.toLong() * 0x5A5AL)).toInt() and 0xFFFF).let {
+            if (it == 0) 1 else it
+        }
+        val query = DnsProbeCodec.buildAQuery("example.com", txId)
+        val received = query.usePinned { req ->
+            response.usePinned { resp ->
+                xf_udp_exchange(
+                    policy.dns,
+                    53,
+                    req.addressOf(0).reinterpret(),
+                    query.size,
+                    resp.addressOf(0).reinterpret(),
+                    response.size,
+                    2500,
+                )
+            }
+        }
+        if (received > 0 && DnsProbeCodec.hasValidAResponse(response.copyOf(received), txId)) {
+            return
+        }
+        if (xf_interrupted() != 0) throw RuntimeStop()
+    }
+    fail(ExitCode.EXECUTION, "Virtual DNS ${policy.dns}:53 did not return a valid A response")
 }
 
 internal fun configureSessionResolver(lease: NetworkLease, policy: TunPolicy) {

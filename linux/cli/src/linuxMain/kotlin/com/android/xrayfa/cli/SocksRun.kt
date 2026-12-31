@@ -36,7 +36,7 @@ internal suspend fun runSocksNode(
     httpPort: Int? = null,
     assetsOption: String? = null,
 ): Int {
-    val log = LogSession(id, level)
+    val log = LogSession(id, level, nonBlockingTerminal = true)
     var core: RunningCore? = null
     var lockFd = -1
     var fd = -1

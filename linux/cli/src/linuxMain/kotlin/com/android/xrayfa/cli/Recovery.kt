@@ -39,6 +39,7 @@ import platform.posix.geteuid
 import platform.posix.getpid
 import platform.posix.kill
 import platform.posix.open
+import platform.posix.rmdir
 import platform.posix.stderr
 import platform.posix.unlink
 import platform.posix.usleep
@@ -402,6 +403,13 @@ private fun restoreOwnedWithinDeadline(
     return complete
 }
 
+internal fun cleanupSessionArtifacts(configPath: String?) {
+    val dir = sessionArtifactDirForCleanup(configPath) ?: return
+    unlink("$dir/final.json")
+    unlink("$dir/ipv6.nft")
+    rmdir(dir)
+}
+
 internal fun finishJournal(record: JsonObject, log: LogSession?) {
     val uid = record.getValue("uid").jsonPrimitive.content
     val directory = "/var/log/xrayfa/$uid"
@@ -417,6 +425,7 @@ internal fun finishJournal(record: JsonObject, log: LogSession?) {
     } finally {
         close(fd)
     }
+    cleanupSessionArtifacts(record["configPath"]?.jsonPrimitive?.content)
     log?.event("restore", "Journal archived; recovery complete", force = true)
 }
 

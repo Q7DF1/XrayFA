@@ -357,7 +357,7 @@ internal class LogSession(
         } catch (_: Exception) {
             failureTime.compareAndSet(0, xf_millis())
             failure.store(1)
-            fputs("Log persistence failed; core output will continue on terminal\n", stderr)
+            terminal("Log persistence failed; core output will continue on terminal\n")
         }
     }
 }

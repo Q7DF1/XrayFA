@@ -487,7 +487,8 @@ internal fun bootstrapOutbound(outbound: JsonObject, log: LogSession): JsonObjec
     val settings = outbound["settings"] as? JsonObject
         ?: fail(ExitCode.CONFIGURATION, "Outbound settings are required for TUN bootstrap")
     val collection =
-        when (protocol) {
+        if ("address" in settings) null
+        else when (protocol) {
             "vless",
             "vmess" -> "vnext"
             "hysteria" -> null
@@ -522,7 +523,10 @@ internal fun bootstrapOutbound(outbound: JsonObject, log: LogSession): JsonObjec
         "Resolved node $address to $resolved before network takeover; TLS/REALITY verification name preserved",
         force = true,
     )
-    return JsonObject(outbound.toMutableMap().apply { put("settings", newSettings) })
+    return preserveServerNameForPinnedAddress(
+        JsonObject(outbound.toMutableMap().apply { put("settings", newSettings) }),
+        address,
+    )
 }
 
 internal fun runtimeFinalConfig(

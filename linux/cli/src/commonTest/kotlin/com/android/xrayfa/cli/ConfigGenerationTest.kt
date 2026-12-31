@@ -273,4 +273,110 @@ class ConfigGenerationTest {
         }
         assertNotNull(resolveListenerPorts("1", "65535"))
     }
+
+    @Test
+    fun preserveServerNameForPinnedAddressBackfillsOmittedTlsAndRealityServerName() {
+        val tlsOmitted = buildJsonObject {
+            put("protocol", "vless")
+            putJsonObject("streamSettings") {
+                put("security", "tls")
+                putJsonObject("tlsSettings") { put("fingerprint", "chrome") }
+            }
+        }
+        val tlsPreserved = preserveServerNameForPinnedAddress(tlsOmitted, "proxy.example.com")
+        assertEquals(
+            JsonPrimitive("proxy.example.com"),
+            tlsPreserved.getValue("streamSettings").jsonObject
+                .getValue("tlsSettings").jsonObject["serverName"],
+        )
+
+        val tlsExplicit = buildJsonObject {
+            put("protocol", "vless")
+            putJsonObject("streamSettings") {
+                put("security", "tls")
+                putJsonObject("tlsSettings") { put("serverName", "sni.override.example") }
+            }
+        }
+        assertEquals(
+            JsonPrimitive("sni.override.example"),
+            preserveServerNameForPinnedAddress(tlsExplicit, "proxy.example.com")
+                .getValue("streamSettings").jsonObject
+                .getValue("tlsSettings").jsonObject["serverName"],
+        )
+
+        val realityOmitted = buildJsonObject {
+            put("protocol", "vless")
+            putJsonObject("streamSettings") {
+                put("security", "reality")
+                putJsonObject("realitySettings") { put("shortId", "abcd") }
+            }
+        }
+        assertEquals(
+            JsonPrimitive("proxy.example.com"),
+            preserveServerNameForPinnedAddress(realityOmitted, "proxy.example.com")
+                .getValue("streamSettings").jsonObject
+                .getValue("realitySettings").jsonObject["serverName"],
+        )
+
+        val plain = buildJsonObject {
+            put("protocol", "vless")
+            putJsonObject("streamSettings") { put("security", "none") }
+        }
+        assertEquals(plain, preserveServerNameForPinnedAddress(plain, "proxy.example.com"))
+    }
+
+    @Test
+    fun dnsProbeCodecBuildsQueryAndValidatesResponses() {
+        val query = DnsProbeCodec.buildAQuery("example.com", 0x1234)
+        assertEquals(0x12, query[0].toInt() and 0xFF)
+        assertEquals(0x34, query[1].toInt() and 0xFF)
+        assertEquals(0x01, query[2].toInt() and 0xFF) // RD=1
+        assertFalse(DnsProbeCodec.hasValidAResponse(query, 0x1234)) // QR=0 query is not a response
+
+        // Valid compressed A response for example.com -> 93.184.216.34
+        val validResponse = byteArrayOf(
+            0x12, 0x34, // txId
+            0x81.toByte(), 0x80.toByte(), // QR=1, RD=1, RA=1, RCODE=0
+            0x00, 0x01, // QDCOUNT=1
+            0x00, 0x01, // ANCOUNT=1
+            0x00, 0x00, 0x00, 0x00,
+            7, 'e'.code.toByte(), 'x'.code.toByte(), 'a'.code.toByte(), 'm'.code.toByte(),
+            'p'.code.toByte(), 'l'.code.toByte(), 'e'.code.toByte(),
+            3, 'c'.code.toByte(), 'o'.code.toByte(), 'm'.code.toByte(), 0,
+            0x00, 0x01, 0x00, 0x01, // QTYPE=A, QCLASS=IN
+            0xC0.toByte(), 0x0C, // Name pointer to offset 12
+            0x00, 0x01, // TYPE=A
+            0x00, 0x01, // CLASS=IN
+            0x00, 0x00, 0x00, 0x3C, // TTL=60
+            0x00, 0x04, // RDLENGTH=4
+            93, 184.toByte(), 216.toByte(), 34,
+        )
+        assertTrue(DnsProbeCodec.hasValidAResponse(validResponse, 0x1234))
+        assertFalse(DnsProbeCodec.hasValidAResponse(validResponse, 0x5678))
+
+        // NXDOMAIN (RCODE=3) must fail
+        val nxdomain = validResponse.copyOf().also { it[3] = 0x83.toByte() }
+        assertFalse(DnsProbeCodec.hasValidAResponse(nxdomain, 0x1234))
+
+        // Truncated answer must fail
+        assertFalse(DnsProbeCodec.hasValidAResponse(validResponse.copyOf(validResponse.size - 2), 0x1234))
+    }
+
+    @Test
+    fun sessionArtifactDirForCleanupOnlyAcceptsOwnedSessionFinalJson() {
+        assertEquals(
+            "/run/xrayfa/artifacts/42-123456",
+            sessionArtifactDirForCleanup("/run/xrayfa/artifacts/42-123456/final.json"),
+        )
+        for (invalid in listOf(
+            null,
+            "",
+            "/run/xrayfa/artifacts/../etc/final.json",
+            "/run/xrayfa/artifacts/42-123456/other.json",
+            "/tmp/42-123456/final.json",
+            "/run/xrayfa/artifacts/42-123456/nested/final.json",
+        )) {
+            assertNull(sessionArtifactDirForCleanup(invalid), "expected null for $invalid")
+        }
+    }
 }

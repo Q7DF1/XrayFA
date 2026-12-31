@@ -49,6 +49,7 @@ internal fun runNode(
     var lease: NetworkLease? = null
     var core: RunningCore? = null
     var coreFd = -1
+    var artifactConfigPath: String? = null
     var code = ExitCode.EXECUTION
     var primaryAt: Long? = null
     var recoveryVerified = false
@@ -100,6 +101,7 @@ internal fun runNode(
         val dir = "/run/xrayfa/artifacts/${log.session}"
         privateDir(dir)
         val path = "$dir/final.json"
+        artifactConfigPath = path
         val text = json.encodeToString(JsonObject.serializer(), config) + "\n"
         newFile(path, text)
         if (chmod(path, 256u) != 0) fail(ExitCode.IO, "Cannot freeze final config permissions")
@@ -149,7 +151,7 @@ internal fun runNode(
         core.release()
         phase = "tun-readiness"
         val tun = awaitTunReadiness(core, lease, log, policy)
-        verifyVirtualDnsPath()
+        verifyVirtualDnsPath(policy)
         phase = "resolver-setup"
         configureSessionResolver(lease, policy)
         phase = "running"
@@ -199,7 +201,10 @@ internal fun runNode(
                     code = ExitCode.RECOVERY
                 }
             lease.close()
-        } else if (core != null && !core.stop()) code = ExitCode.RECOVERY
+        } else {
+            if (core != null && !core.stop()) code = ExitCode.RECOVERY
+            cleanupSessionArtifacts(artifactConfigPath)
+        }
         if (coreFd >= 0) close(coreFd)
         code = exitAfterLogging(code, primaryAt, log.failedAtMillis, preserveRecovery = true)
         log.event(

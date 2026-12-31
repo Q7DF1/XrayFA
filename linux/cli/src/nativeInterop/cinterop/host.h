@@ -193,6 +193,8 @@ static inline int xf_log_file(int fd){struct stat s;return !fstat(fd,&s)&&S_ISRE
  * Never enable SO_REUSEPORT or change networking. */
 #include <sys/socket.h>
 #include <netinet/in.h>
+#include <arpa/inet.h>
+#include <stdint.h>
 static inline int xf_socks_port_available(int port) {
     int fd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
     if (fd < 0) return 0;
@@ -223,4 +225,38 @@ static inline int xf_asset_file_ok(const char *directory, const char *name) {
     int ok = fstat(fd, &fs) == 0 && S_ISREG(fs.st_mode) && fs.st_size > 0;
     close(fd);
     return ok;
+}
+
+/* Send one UDP datagram to an IPv4 endpoint and wait up to timeout_ms for a reply. */
+static inline int xf_udp_exchange(
+    const char *ip,
+    int port,
+    const unsigned char *req,
+    int req_len,
+    unsigned char *resp,
+    int resp_cap,
+    int timeout_ms
+) {
+    if (!ip || !req || req_len <= 0 || !resp || resp_cap <= 0 || port < 1 || port > 65535) return -1;
+    struct sockaddr_in addr = {0};
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons((uint16_t)port);
+    if (inet_pton(AF_INET, ip, &addr.sin_addr) != 1) return -1;
+    int fd = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+    if (fd < 0) return -1;
+    int rc = -1;
+    if (connect(fd, (struct sockaddr *)&addr, sizeof(addr)) == 0) {
+        ssize_t sent = send(fd, req, (size_t)req_len, 0);
+        if (sent == req_len) {
+            struct pollfd p = {.fd = fd, .events = POLLIN};
+            int ready;
+            do { ready = poll(&p, 1, timeout_ms); } while (ready < 0 && errno == EINTR);
+            if (ready > 0 && (p.revents & POLLIN)) {
+                ssize_t n = recv(fd, resp, (size_t)resp_cap, 0);
+                if (n > 0) rc = (int)n;
+            }
+        }
+    }
+    close(fd);
+    return rc;
 }

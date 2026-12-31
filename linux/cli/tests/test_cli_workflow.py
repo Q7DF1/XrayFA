@@ -79,7 +79,45 @@ def main():
         run('add', node)
         assert json.loads((directory / 'nodes.json').read_text())['nodes'][0]['id'] == 3
         run('clear', 'extra', code=2)
-    print('CLI workflow passed: JSON chains, adjacent core, automatic selection, clear and IDs')
+
+        # Regression: unread stderr pipe backpressure must not stall SOCKS5 supervision or SIGTERM exit.
+        noisy_src = root / 'noisy_core.c'
+        noisy_bin = root / 'noisy_core'
+        noisy_src.write_text(
+            '#include <stdio.h>\n'
+            '#include <string.h>\n'
+            '#include <unistd.h>\n'
+            'int main(int argc, char **argv) {\n'
+            '  if (argc > 1 && strcmp(argv[1], "run") == 0 && argc > 2 && strcmp(argv[2], "-test") == 0) return 0;\n'
+            '  char buf[512]; memset(buf, \'A\', sizeof(buf) - 2); buf[sizeof(buf) - 2] = \'\\n\'; buf[sizeof(buf) - 1] = 0;\n'
+            '  for (;;) { fputs(buf, stderr); fflush(stderr); usleep(1000); }\n'
+            '}\n'
+        )
+        subprocess.run(['cc', '-O2', str(noisy_src), '-o', str(noisy_bin)], check=True)
+        os.chmod(noisy_bin, 0o700)
+        with socket.socket() as sock:
+            sock.bind(('127.0.0.1', 0))
+            noisy_port = sock.getsockname()[1]
+        process = subprocess.Popen(
+            [str(cli), 'run', '3', '--core', str(noisy_bin), '--port', str(noisy_port), '--log-level', 'debug'],
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+        try:
+            time.sleep(0.5)
+            assert process.poll() is None, 'Noisy core process exited unexpectedly'
+            process.send_signal(signal.SIGTERM)
+            assert process.wait(timeout=5) == 0
+            log_text = (root / 'profile/.local/state/xrayfa/logs/xrayfa.log').read_text()
+            assert 'LOG_QUEUE_END' in log_text and 'terminal_dropped_total=' in log_text
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait(timeout=5)
+            process.stdout.close()
+            process.stderr.close()
+    print('CLI workflow passed: JSON chains, adjacent core, automatic selection, clear, IDs, and stderr backpressure')
 
 
 if __name__ == '__main__':
