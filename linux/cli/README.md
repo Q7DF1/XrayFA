@@ -149,7 +149,7 @@ Exit codes: 0 success; 2 usage; 3 missing node; 4 permissions; 5 core dependency
 
 ## Build and test
 
-Use the repository JDK/Gradle toolchain and system OpenSSL libcrypto (1.1+).
+Use the repository JDK/Gradle toolchain (no system OpenSSL or `libcrypt` runtime dependency is needed).
 
 ```sh
 ./gradlew -PenableLinuxCli=true :linux:cli:linkReleaseExecutableLinuxX64

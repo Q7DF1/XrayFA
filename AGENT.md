@@ -97,9 +97,10 @@ KMP `iosArm64` / `iosSimulatorArm64` / `iosX64` targets are registered by defaul
 Linux CLI is opt-in: `./gradlew -PenableLinuxCli=true :linux:cli:linkReleaseExecutableLinuxX64`.
 The Native executable at `linux/cli/build/bin/linuxX64/releaseExecutable/xrayfa.kexe`
 implements `add`, `ls`, `rm`, `clear`, `check`, `logs`, `doctor`, `run`, `stop`, and `recover`.
-Its Linux adapter depends only on `:common` and `:domain`; POSIX and dynamically
-loaded OpenSSL libcrypto (1.1 or newer) support the Ubuntu 18.04+ x86-64 runtime
-compatibility target. Without the flag, Linux targets/module are absent.
+Its Linux adapter depends only on `:common` and `:domain`; POSIX and pure-Kotlin
+SHA-256/MD5 (no OpenSSL or `libcrypt` runtime dependency; `--as-needed` link)
+support glibc x86-64 Linux distributions from Ubuntu 18.04+ onward. Without the
+flag, Linux targets/module are absent.
 A JVM test target in `:linux:cli` runs CLI-only pure models without mobile or
 POSIX dependencies: `./gradlew -PenableLinuxCli=true :linux:cli:jvmTest`.
 On Linux, `:linux:cli:linuxX64Test` adds temporary-file adapter checks; neither
