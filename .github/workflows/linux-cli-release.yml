@@ -105,6 +105,7 @@ jobs:
           "$dir/xrayfa" doctor --json | grep -q '"readyForRun": true'
           "$dir/xrayfa" doctor --json | grep -q '"routingAssetsReady": true'
           python3 linux/cli/tests/test_cli_workflow.py --cli "$dir/xrayfa" --core "$dir/xray"
+          python3 linux/cli/tests/test_route_config_xray.py --cli "$dir/xrayfa" --core "$dir/xray" --assets "$dir"
           rm -rf "$tmp"
 
       - name: Upload Linux CLI release artifacts
@@ -118,5 +119,6 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         with:
           files: linux/cli/build/release/xrayfa-*-linux-x86_64.*
+          fail_on_unmatched_files: true
           generate_release_notes: true
           prerelease: ${{ contains(github.ref_name, '-') }}
