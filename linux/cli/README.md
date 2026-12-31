@@ -71,8 +71,12 @@ two rule files. Imported JSON in SOCKS5 mode uses its own rules regardless of
 The installer installs `geoip.dat` and `geosite.dat` when `--assets DIR` is
 supplied and leaves them in place during binary rollback.
 
-Private data lives in `~/.local/share/xrayfa`, logs in `~/.local/state/xrayfa/logs`.
-`XRAYFA_HOME` chooses an isolation root. Directories are 0700, files 0600.
+When `xrayfa` is placed in a caller-owned, non-system writable directory, private
+data lives alongside the executable in `<exe_dir>/.xrayfa` and logs in
+`<exe_dir>/.xrayfa/logs`. For system installations (such as `/usr/local/lib/xrayfa`),
+private data falls back to `~/.local/share/xrayfa` and logs to
+`~/.local/state/xrayfa/logs`. `XRAYFA_HOME` always overrides both and chooses an
+isolation root. Directories are 0700, files 0600.
 `clear` preserves the next ID and makes private backups containing credentials;
 it does not stop an active session. Unsafe or corrupt stores are rejected.
 SOCKS5 JSON composition preserves outbound chains, DNS, routing and policy while replacing

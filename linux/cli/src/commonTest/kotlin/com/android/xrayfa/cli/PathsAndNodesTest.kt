@@ -37,6 +37,23 @@ class PathsAndNodesTest {
     }
 
     @Test
+    fun portableExecutableDirTakesPriorityOverXdgButNotOverIsolationOrSystemDirs() {
+        val portable = CliPaths.resolve("/home/alice", 1000u, null, true, portableDir = "/home/alice/xrayfa")
+        assertEquals("/home/alice/xrayfa/.xrayfa", portable.dataDir)
+        assertEquals("/home/alice/xrayfa/.xrayfa/logs", portable.logDir)
+        assertNull(portable.legacyDataDir)
+        assertNull(portable.legacyLogDir)
+
+        val isolated = CliPaths.resolve("/home/alice", 1000u, "/tmp/iso", true, portableDir = "/home/alice/xrayfa")
+        assertEquals("/tmp/iso/.local/share/xrayfa", isolated.dataDir)
+
+        for (sysDir in listOf("/usr/local/lib/xrayfa", "/usr/local/bin", "/usr/bin", "/bin")) {
+            val resolved = CliPaths.resolve("/home/alice", 1000u, null, true, portableDir = sysDir)
+            assertEquals("/home/alice/.local/share/xrayfa", resolved.dataDir, "expected XDG fallback for $sysDir")
+        }
+    }
+
+    @Test
     fun legacyStoreIsPreservedAndAmbiguityFails() {
         val paths = CliPaths.resolve("/home/alice", 1000u, null, true)
         assertEquals(paths.dataDir, paths.storeDirectory { StorePresence.MISSING })

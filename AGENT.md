@@ -129,6 +129,10 @@ reports.
 
 The CLI imports links or JSON files through `add FILE`, including complete
 XDRIVE storage settings, and prefers an adjacent native `xray` executable.
+When launched from a caller-owned non-system directory (and `XRAYFA_HOME` is
+unset), private data and logs are stored beside the executable in
+`<exe_dir>/.xrayfa/` (`0700`/`0600`); system installs fall back to
+`~/.local/share/xrayfa` and `~/.local/state/xrayfa/logs`.
 Keep CLI paths, storage, process supervision and configuration composition
 separate. Never automatically merge conflicting node stores.
 Do not change mobile parsers/defaults/native dependencies to accommodate this

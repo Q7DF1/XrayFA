@@ -117,7 +117,22 @@ def main():
                 process.wait(timeout=5)
             process.stdout.close()
             process.stderr.close()
-    print('CLI workflow passed: JSON chains, adjacent core, automatic selection, clear, IDs, and stderr backpressure')
+
+        # Portable mode: without XRAYFA_HOME, user-owned executable directory stores data in <exe_dir>/.xrayfa/.
+        portable_dir = root / 'portable'
+        portable_dir.mkdir(mode=0o755)
+        portable_cli = portable_dir / 'xrayfa'
+        shutil.copy2(args.cli, portable_cli)
+        portable_env = {k: v for k, v in os.environ.items() if k != 'XRAYFA_HOME'}
+        res = subprocess.run([str(portable_cli), 'add', str(node)], env=portable_env,
+                             capture_output=True, text=True, timeout=40)
+        assert res.returncode == 0, res.stderr
+        dot_dir = portable_dir / '.xrayfa'
+        nodes_file = dot_dir / 'nodes.json'
+        assert dot_dir.is_dir() and stat.S_IMODE(dot_dir.stat().st_mode) == 0o700
+        assert nodes_file.is_file() and stat.S_IMODE(nodes_file.stat().st_mode) == 0o600
+        assert len(json.loads(nodes_file.read_text())['nodes']) == 1
+    print('CLI workflow passed: JSON chains, adjacent core, automatic selection, clear, IDs, portable store, and stderr backpressure')
 
 
 if __name__ == '__main__':

@@ -2,6 +2,7 @@
 
 package com.android.xrayfa.cli
 
+import com.android.xrayfa.cli.host.xf_exe_dir_usable
 import com.android.xrayfa.cli.host.xf_millis
 import com.android.xrayfa.cli.host.xf_profile_parent_usable
 import com.android.xrayfa.cli.host.xf_store_presence
@@ -42,14 +43,21 @@ internal data class CallerIdentity(val uid: UInt, val home: String, val sudo: Bo
         get() = paths.systemLogDir
 }
 
-internal fun callerPaths(uid: UInt, ownerHome: String): CliPaths =
-    CliPaths.resolve(
+internal fun callerPaths(uid: UInt, ownerHome: String): CliPaths {
+    val isolation = getenv("XRAYFA_HOME")?.toKString()?.takeIf { it.isNotBlank() }?.let(::absolute)
+    val portable =
+        if (isolation != null) null
+        else executableDir()?.takeIf {
+            !CliPaths.isSystemExecutableDir(it) && xf_exe_dir_usable(it, uid) != 0
+        }
+    return CliPaths.resolve(
         passwdHome = ownerHome,
         uid = uid,
-        isolationRoot =
-            getenv("XRAYFA_HOME")?.toKString()?.takeIf { it.isNotBlank() }?.let(::absolute),
+        isolationRoot = isolation,
         standardParentUsable = xf_profile_parent_usable(ownerHome, uid) != 0,
+        portableDir = portable,
     )
+}
 
 internal fun selectedStoreDirectory(paths: CliPaths): String =
     try {
@@ -67,15 +75,20 @@ internal fun selectedStoreDirectory(paths: CliPaths): String =
 internal fun locateCore(caller: CallerIdentity, explicit: String?): String =
     CoreLocator.locate(caller.home, explicit ?: adjacentCore()) { access(it, F_OK) == 0 }
 
-/** Resolve relative to the executable, independent of the shell working directory. */
-private fun adjacentCore(): String? = memScoped {
+/** Resolve the canonical directory containing the current executable. */
+private fun executableDir(): String? = memScoped {
     val buffer = allocArray<ByteVar>(4096)
     val length = readlink("/proc/self/exe", buffer, 4095u).toInt()
     if (length <= 0) return@memScoped null
     buffer[length] = 0
-    val candidate = buffer.toKString().substringBeforeLast('/') + "/xray"
-    candidate.takeIf { access(it, X_OK) == 0 }
+    val resolved = buffer.toKString()
+    val slash = resolved.lastIndexOf('/')
+    if (slash <= 0) null else resolved.substring(0, slash)
 }
+
+/** Resolve relative to the executable, independent of the shell working directory. */
+private fun adjacentCore(): String? =
+    executableDir()?.let { "$it/xray" }?.takeIf { access(it, X_OK) == 0 }
 
 internal fun callerIdentity(): CallerIdentity {
     val effective = geteuid()

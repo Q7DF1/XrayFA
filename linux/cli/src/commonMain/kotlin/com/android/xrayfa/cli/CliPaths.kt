@@ -18,14 +18,45 @@ internal data class CliPaths(
     companion object {
         const val JOURNAL = "/run/xrayfa/session.json"
 
+        private val SYSTEM_BIN_DIRS = setOf(
+            "/bin",
+            "/sbin",
+            "/usr/bin",
+            "/usr/sbin",
+            "/usr/local/bin",
+            "/usr/local/sbin",
+            "/usr/lib",
+            "/usr/local/lib",
+        )
+
+        fun isSystemExecutableDir(dir: String): Boolean {
+            val normalized = dir.trimEnd('/').ifEmpty { "/" }
+            return normalized in SYSTEM_BIN_DIRS ||
+                normalized.startsWith("/usr/lib/") ||
+                normalized.startsWith("/usr/local/lib/")
+        }
+
         fun resolve(
             passwdHome: String,
             uid: UInt,
             isolationRoot: String?,
             standardParentUsable: Boolean,
+            portableDir: String? = null,
         ): CliPaths {
             require(passwdHome.startsWith('/'))
             require(isolationRoot == null || isolationRoot.startsWith('/'))
+            if (isolationRoot == null && portableDir != null && !isSystemExecutableDir(portableDir)) {
+                require(portableDir.startsWith('/'))
+                val base = "${portableDir.trimEnd('/')}/.xrayfa"
+                return CliPaths(
+                    passwdHome = passwdHome,
+                    dataDir = base,
+                    stateDir = base,
+                    legacyDataDir = null,
+                    legacyLogDir = null,
+                    uid = uid,
+                )
+            }
             val root =
                 isolationRoot
                     ?: if (standardParentUsable) passwdHome else "$passwdHome/Xray/.xrayfa"

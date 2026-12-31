@@ -2,6 +2,7 @@
 
 package com.android.xrayfa.cli
 
+import com.android.xrayfa.cli.host.xf_exe_dir_usable
 import com.android.xrayfa.cli.host.xf_owned
 import com.android.xrayfa.cli.host.xf_snapshot_open_path
 import com.android.xrayfa.cli.host.xf_store_presence
@@ -22,6 +23,7 @@ import platform.posix.chmod
 import platform.posix.close
 import platform.posix.closedir
 import platform.posix.getuid
+import platform.posix.mkdir
 import platform.posix.mkdtemp
 import platform.posix.opendir
 import platform.posix.read
@@ -143,5 +145,38 @@ class StoreFilesTest {
         assertEquals(5, after.getValue("nextId").jsonPrimitive.int)
         assertEquals(listOf(2), after.getValue("nodes").jsonArray.map { it.jsonObject.getValue("id").jsonPrimitive.int })
         assertEquals(ExitCode.NODE_MISSING, assertFailsWith<CliError> { removeNode(1, paths) }.exitCode)
+    }
+
+    @Test
+    fun portableExecutableDirCheckRequiresSafeOwnerPermissionsAndPrivateDotDir() = temporary { root ->
+        val uid = getuid()
+        // Normal user-owned 0755 or 0700 directory without .xrayfa is usable.
+        assertEquals(0, chmod(root, 493u)) // 0755
+        assertEquals(1, xf_exe_dir_usable(root, uid))
+        assertEquals(0, chmod(root, 448u)) // 0700
+        assertEquals(1, xf_exe_dir_usable(root, uid))
+
+        // Group-writable directory is rejected.
+        assertEquals(0, chmod(root, 509u)) // 0775
+        assertEquals(0, xf_exe_dir_usable(root, uid))
+        assertEquals(0, chmod(root, 448u)) // 0700
+
+        // Existing private 0700 .xrayfa directory is accepted; world-readable or symlink is rejected.
+        val dot = "$root/.xrayfa"
+        assertEquals(0, mkdir(dot, 448u))
+        try {
+            assertEquals(1, xf_exe_dir_usable(root, uid))
+            assertEquals(0, chmod(dot, 493u)) // 0755
+            assertEquals(0, xf_exe_dir_usable(root, uid))
+        } finally {
+            chmod(dot, 448u)
+            rmdir(dot)
+        }
+        assertEquals(0, symlink("/tmp", dot))
+        try {
+            assertEquals(0, xf_exe_dir_usable(root, uid))
+        } finally {
+            unlink(dot)
+        }
     }
 }

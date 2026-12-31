@@ -43,6 +43,21 @@ static inline int xf_profile_parent_usable(const char *home, unsigned int uid) {
     if (snprintf(path,sizeof(path),"%s/.local",home) < 0 || stat(path,&s)) return errno == ENOENT;
     return S_ISDIR(s.st_mode) && s.st_uid == uid && !(s.st_mode & 0022);
 }
+/* True when the executable directory is a safe caller-owned writable directory for .xrayfa storage. */
+static inline int xf_exe_dir_usable(const char *dir, unsigned int uid) {
+    if (!dir || dir[0] != '/') return 0;
+    struct stat s;
+    if (stat(dir, &s) != 0) return 0;
+    if (!S_ISDIR(s.st_mode) || s.st_uid != uid) return 0;
+    if ((s.st_mode & 0700) != 0700 || (s.st_mode & 0022)) return 0;
+    char child[4096];
+    int n = snprintf(child, sizeof(child), "%s/.xrayfa", dir);
+    if (n <= 0 || n >= (int)sizeof(child)) return 0;
+    if (lstat(child, &s) == 0) {
+        return S_ISDIR(s.st_mode) && s.st_uid == uid && !(s.st_mode & 0077);
+    }
+    return errno == ENOENT;
+}
 static inline long long xf_size(const char *path) { struct stat s; return stat(path, &s) ? -1 : s.st_size; }
 static inline unsigned long long xf_inode(const char *path) { struct stat s; return stat(path, &s) ? 0 : s.st_ino; }
 static inline unsigned int xf_mode(const char *path) { struct stat s; return stat(path, &s) ? 0 : (unsigned int)(s.st_mode & 07777); }
