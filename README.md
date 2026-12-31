@@ -54,7 +54,7 @@ Supported protocols, transports, and configuration fields depend on the current 
 
 Choose a universal APK if you are unsure of your device architecture. Packages from different channels may use different signing keys; switching channels may require reinstalling. Save your configurations first.
 
-**GitHub Releases APK signing certificate (SHA-256)** (`CN=Xray, OU=Xray, O=Xray, L=US, ST=LA`; F-Droid builds are signed by F-Droid):
+**GitHub Releases APK signing certificate (SHA-256)** (F-Droid builds are signed by F-Droid):
 
 ```text
 F6:2D:34:8B:1E:A0:1B:9B:28:63:26:A6:DB:58:80:7D:F2:31:5B:3A:04:FC:71:29:1A:3B:97:C9:CC:90:73:81

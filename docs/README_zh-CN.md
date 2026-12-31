@@ -54,7 +54,7 @@
 
 不确定设备架构时，可选择通用 APK。不同渠道的安装包可能使用不同签名，切换渠道时可能需要卸载重装，请先保存配置。
 
-**GitHub Releases APK 签名证书指纹（SHA-256）**（`CN=Xray, OU=Xray, O=Xray, L=US, ST=LA`；F-Droid 版本由 F-Droid 独立签名）：
+**GitHub Releases APK 签名证书指纹（SHA-256）**（F-Droid 版本由 F-Droid 独立签名）：
 
 ```text
 F6:2D:34:8B:1E:A0:1B:9B:28:63:26:A6:DB:58:80:7D:F2:31:5B:3A:04:FC:71:29:1A:3B:97:C9:CC:90:73:81
