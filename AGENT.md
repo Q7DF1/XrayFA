@@ -109,7 +109,7 @@ runs both. Linux cross-compilation on macOS does not establish runtime support.
 `check` validates private SOCKS5 or `--tun` JSON (`--port` default 10808, optional
 `--http-port`). `run` supervises an unprivileged loopback SOCKS5 listener (and
 optional local HTTP proxy). Generated configs default to `--routing route`,
-building on `:domain` `configuredRoutingRules` / `buildRoutingConfig` with
+building on `:domain` `AppRoutingBuilder.buildRoutingObject` with
 private-network bypass (`geoip:private`/`geosite:private`), ad-first blocking,
 route-only `sniffing` on loopback/TUN inbounds, `sockopt.domainStrategy` on
 `direct`, and split DNS (`tcp://1.1.1.1` default, `223.5.5.5` with

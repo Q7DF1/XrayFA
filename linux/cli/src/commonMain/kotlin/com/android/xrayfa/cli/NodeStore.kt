@@ -1,6 +1,15 @@
 package com.android.xrayfa.cli
 
-import kotlinx.serialization.json.*
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 
 /** Only decoding/semantic checks are shared; file ownership and locking stay in the adapters. */
 internal object NodeStoreCodec {
@@ -75,6 +84,7 @@ internal data class ValidatedNode(val record: JsonObject, val outbound: JsonObje
 
 internal fun outboundEndpoint(outbound: JsonObject): JsonObject {
     val settings = outbound.getValue("settings").jsonObject
+    if ("address" in settings) return settings
     return when (outbound.getValue("protocol").jsonPrimitive.content) {
         "vless",
         "vmess" -> settings.getValue("vnext").jsonArray.single().jsonObject

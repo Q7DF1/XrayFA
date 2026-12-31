@@ -5,9 +5,10 @@ package com.android.xrayfa.cli
 import com.android.xrayfa.cli.host.xf_asset_file_ok
 import com.android.xrayfa.common.json.AppJson
 import com.android.xrayfa.common.routing.DomainStrategy
+import com.android.xrayfa.common.routing.RoutingMode
+import com.android.xrayfa.common.routing.defaultRoutes
+import com.android.xrayfa.config.AppRoutingBuilder
 import com.android.xrayfa.model.RoutingObject
-import com.android.xrayfa.parser.buildRoutingConfig
-import com.android.xrayfa.parser.configuredRoutingRules
 import kotlinx.cinterop.toKString
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
@@ -29,7 +30,12 @@ internal enum class CliRouting {
 
 internal fun CliRouting.generatedRouting(): JsonObject? {
     if (this == CliRouting.GLOBAL) return null
-    val config = buildRoutingConfig(DomainStrategy.IP_IF_NON_MATCH.code, configuredRoutingRules())
+    val config = AppRoutingBuilder.buildRoutingObject(
+        routingMode = RoutingMode.ROUTE.code,
+        routingRules = defaultRoutes,
+        domainStrategy = DomainStrategy.IP_IF_NON_MATCH.code,
+        includeInternalRules = false,
+    )
     return composeCliRouting(AppJson.encodeToJsonElement(RoutingObject.serializer(), config).jsonObject)
 }
 

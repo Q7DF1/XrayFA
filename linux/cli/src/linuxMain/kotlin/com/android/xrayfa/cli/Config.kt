@@ -370,20 +370,15 @@ internal class NodeParser {
         val secure = stream?.get("security")?.jsonPrimitive?.content in setOf("tls", "reality")
         if (protocol in setOf("vless", "trojan") && !secure) {
             val settings = out.getValue("settings").jsonObject
+            val flat = "address" in settings
             val server =
-                settings
-                    .getValue(if (protocol == "vless") "vnext" else "servers")
-                    .jsonArray[0]
-                    .jsonObject
+                if (flat) settings
+                else settings.getValue(if (protocol == "vless") "vnext" else "servers").jsonArray[0].jsonObject
             val enc =
-                if (protocol == "vless")
-                    server
-                        .getValue("users")
-                        .jsonArray[0]
-                        .jsonObject["encryption"]
-                        ?.jsonPrimitive
-                        ?.content
-                else "none"
+                if (protocol == "vless") {
+                    if (flat) settings["encryption"]?.jsonPrimitive?.content
+                    else server.getValue("users").jsonArray[0].jsonObject["encryption"]?.jsonPrimitive?.content
+                } else "none"
             checkConfig(
                 enc != "none" ||
                     isXrayPrivateEndpoint(server.getValue("address").jsonPrimitive.content),

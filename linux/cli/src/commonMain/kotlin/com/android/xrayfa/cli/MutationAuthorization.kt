@@ -1,6 +1,10 @@
 package com.android.xrayfa.cli
 
-import kotlinx.serialization.json.*
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 /** Authorize exact argv from durable resource intent, never a partially matching command. */
 internal fun authorizeMutation(

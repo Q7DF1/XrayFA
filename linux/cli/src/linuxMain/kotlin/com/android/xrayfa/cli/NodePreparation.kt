@@ -1,6 +1,8 @@
 package com.android.xrayfa.cli
 
-import kotlinx.serialization.json.*
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * Reject untrusted stored values before any process/network work, without logging parser errors.

@@ -2,9 +2,22 @@
 
 package com.android.xrayfa.cli
 
-import com.android.xrayfa.cli.host.*
-import kotlinx.cinterop.*
-import platform.posix.*
+import com.android.xrayfa.cli.host.xf_errno
+import kotlinx.cinterop.ByteVar
+import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.allocArray
+import kotlinx.cinterop.convert
+import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.toKString
+import kotlinx.cinterop.usePinned
+import platform.posix.EINTR
+import platform.posix.O_CLOEXEC
+import platform.posix.O_NOFOLLOW
+import platform.posix.O_RDONLY
+import platform.posix.close
+import platform.posix.open
+import platform.posix.read
+import platform.posix.realpath
 
 internal fun hashFile(path: String, follow: Boolean = false): String {
     // Core is larger than node/config files. Streaming avoids loading it into memory.

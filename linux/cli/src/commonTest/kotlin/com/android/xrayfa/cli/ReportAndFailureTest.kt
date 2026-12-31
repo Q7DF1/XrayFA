@@ -1,7 +1,12 @@
 package com.android.xrayfa.cli
 
-import kotlin.test.*
-import kotlinx.serialization.json.*
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 class ReportAndFailureTest {
     @Test

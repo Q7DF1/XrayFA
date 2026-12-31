@@ -2,10 +2,19 @@
 
 package com.android.xrayfa.cli
 
-import com.android.xrayfa.cli.host.*
+import com.android.xrayfa.cli.host.xf_millis
+import com.android.xrayfa.cli.host.xf_pidfd_exited
+import com.android.xrayfa.cli.host.xf_pidfd_open
+import com.android.xrayfa.cli.host.xf_process_exe_matches
 import com.android.xrayfa.common.utils.calculateBytesHash
-import kotlinx.serialization.json.*
-import platform.posix.*
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import platform.posix.close
+import platform.posix.usleep
 
 /** Reject malformed/foreign process claims before any recovery network operation. */
 internal fun validateRecoveryJournal(record: JsonObject) {

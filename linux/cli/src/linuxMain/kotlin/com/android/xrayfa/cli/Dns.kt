@@ -2,11 +2,29 @@
 
 package com.android.xrayfa.cli
 
-import com.android.xrayfa.cli.host.*
+import com.android.xrayfa.cli.host.xf_millis
+import com.android.xrayfa.cli.host.xf_mode
 import com.android.xrayfa.common.utils.calculateBytesHash
-import kotlinx.cinterop.*
-import kotlinx.serialization.json.*
-import platform.posix.*
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
+import platform.posix.F_OK
+import platform.posix.R_OK
+import platform.posix.X_OK
+import platform.posix.access
+import platform.posix.chmod
+import platform.posix.getpid
+import platform.posix.rename
+import platform.posix.unlink
+import platform.posix.usleep
 
 private const val STATIC_BACKEND = "static-resolv.conf"
 

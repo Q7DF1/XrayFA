@@ -1,9 +1,25 @@
 @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
 package com.android.xrayfa.common.utils
 
-import com.android.xrayfa.linux.crypto.*
-import kotlinx.cinterop.*
-import platform.posix.*
+import com.android.xrayfa.linux.crypto.xf_md5
+import com.android.xrayfa.linux.crypto.xf_md_final
+import com.android.xrayfa.linux.crypto.xf_md_free
+import com.android.xrayfa.linux.crypto.xf_md_init
+import com.android.xrayfa.linux.crypto.xf_md_new
+import com.android.xrayfa.linux.crypto.xf_md_update
+import com.android.xrayfa.linux.crypto.xf_sha256
+import kotlinx.cinterop.UIntVar
+import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.alloc
+import kotlinx.cinterop.convert
+import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.ptr
+import kotlinx.cinterop.reinterpret
+import kotlinx.cinterop.usePinned
+import kotlinx.cinterop.value
+import platform.posix.fclose
+import platform.posix.fopen
+import platform.posix.fread
 
 internal actual val defaultCryptoRandom: CryptoRandom = object : CryptoRandom {
     override fun nextBytes(buffer: ByteArray) {

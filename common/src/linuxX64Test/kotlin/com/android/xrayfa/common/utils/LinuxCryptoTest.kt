@@ -1,6 +1,9 @@
 package com.android.xrayfa.common.utils
 
-import kotlin.test.*
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertFails
+import kotlin.test.assertTrue
 
 class LinuxCryptoTest {
     @Test fun randomBoundsAndEmptyBuffer() {

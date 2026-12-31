@@ -1,7 +1,17 @@
 package com.android.xrayfa.cli
 
-import kotlin.test.*
-import kotlinx.serialization.json.*
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFails
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
 
 class PathsAndNodesTest {
     @Test
@@ -152,8 +162,13 @@ class PathsAndNodesTest {
                 put("protocol", parsed)
                 put("settings", settings)
             }
+            val flatOutput = buildJsonObject {
+                put("protocol", parsed)
+                put("settings", endpoint)
+            }
             val input = JsonObject(record + ("protocol" to JsonPrimitive(stored)))
             assertEquals(output, ValidatedNode.from(input, output).outbound)
+            assertEquals(flatOutput, ValidatedNode.from(input, flatOutput).outbound)
         }
     }
 }
