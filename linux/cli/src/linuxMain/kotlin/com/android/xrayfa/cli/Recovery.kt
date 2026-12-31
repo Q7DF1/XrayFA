@@ -201,31 +201,35 @@ private fun restoreOwnedWithinDeadline(
                         fail(ExitCode.RECOVERY, "Resolver changed outside the last owned step")
                     setSessionDns(lease, "revert", context = context)
                 } else {
+                    val index = expectedTun?.get("ifindex")?.jsonPrimitive?.content
+                    // When the TUN link is already gone (or its link-scoped DNS is cleared),
+                    // systemd-resolved has already released XrayFA's resolver state even if
+                    // unrelated interfaces such as docker0 were added since baseline.
+                    if (index != null && resolverAlreadyReleased(record, current, index)) {
+                        return@step
+                    }
                     val tun = tunIdentity(context, policy)
-                    if (tun == null || expectedTun == null)
+                    if (tun == null || expectedTun == null || index == null)
                         fail(ExitCode.RECOVERY, "TUN missing before link-scoped resolver revert")
                     if (normalizedNetwork(tun) != normalizedNetwork(expectedTun))
                         fail(ExitCode.RECOVERY, "TUN identity changed")
-                    val index = expectedTun.getValue("ifindex").jsonPrimitive.content
-                    if (!resolverAlreadyReleased(record, current, index)) {
-                        if (!resolverMayRevert(record, current, index))
-                            fail(ExitCode.RECOVERY, "Resolver changed outside the last owned step")
-                        if (!helpersSafe)
-                            fail(
-                                ExitCode.RECOVERY,
-                                "Previous mutation helper is not safely stopped",
-                            )
-                        try {
-                            setSessionDns(lease, "revert", context = context)
-                        } catch (e: CliError) {
-                            // A concurrently killed core can close the TUN between the
-                            // resolver snapshot and link-scoped resolver revert.
-                            if (
-                                e.exitCode != ExitCode.EXECUTION ||
-                                    tunIdentity(context, policy) != null
-                            )
-                                throw e
-                        }
+                    if (!resolverMayRevert(record, current, index))
+                        fail(ExitCode.RECOVERY, "Resolver changed outside the last owned step")
+                    if (!helpersSafe)
+                        fail(
+                            ExitCode.RECOVERY,
+                            "Previous mutation helper is not safely stopped",
+                        )
+                    try {
+                        setSessionDns(lease, "revert", context = context)
+                    } catch (e: CliError) {
+                        // A concurrently killed core can close the TUN between the
+                        // resolver snapshot and link-scoped resolver revert.
+                        if (
+                            e.exitCode != ExitCode.EXECUTION ||
+                                tunIdentity(context, policy) != null
+                        )
+                            throw e
                     }
                 }
             }
@@ -334,31 +338,27 @@ private fun restoreOwnedWithinDeadline(
                 lease.mutate(IP, *args.toTypedArray(), context = context)
             }
         }
+        val managementRoutes =
+            (record["managementRoutesAfter"] ?: record["managementRouteIntent"])?.jsonArray
+        val observedRoutes = ipJson("route", "show", "table", "all", context = context)
+        val leftoverRoutes = remainingOwnedRoutes(observedRoutes, policy, managementRoutes)
+        if (leftoverRoutes.isNotEmpty()) {
+            fail(
+                ExitCode.RECOVERY,
+                "Owned routes still present: ${leftoverRoutes.take(3).joinToString("; ")}",
+            )
+        }
         if (before != null) {
-            val baselineRoutes = before.getValue("routes")
-            var observedRoutes = ipJson("route", "show", "table", "all", context = context)
-            val underlay = record["underlay"]?.jsonPrimitive?.content
-            fun settling(routes: JsonElement): Boolean = underlay != null &&
-                (connectivityMetricChange(baselineRoutes, baselineRoutes, routes, underlay) ||
-                    connectivityMetricTransition(baselineRoutes, baselineRoutes, routes, underlay))
-            if (settling(observedRoutes)) {
-                // The desktop connectivity probe can revert its penalty shortly after
-                // TUN closes. Wait briefly for an exact baseline; never rewrite its route.
-                val deadline = minOf(xf_millis() + 2500, context.deadlineMillis ?: Long.MAX_VALUE)
-                while (routeDifference(baselineRoutes, observedRoutes) != null && xf_millis() < deadline) {
-                    usleep(100000u)
-                    observedRoutes = ipJson("route", "show", "table", "all", context = context)
-                    if (routeDifference(baselineRoutes, observedRoutes) != null &&
-                        !settling(observedRoutes)) break
+            val currentResolver = resolverSnapshot(context)
+            val baselineResolver = before.getValue("resolver").jsonObject
+            val resolverClean =
+                if (baselineResolver["backend"]?.jsonPrimitive?.content == "static-resolv.conf") {
+                    currentResolver == baselineResolver
+                } else {
+                    val index = expectedTun?.get("ifindex")?.jsonPrimitive?.content
+                    index == null || resolverAlreadyReleased(record, currentResolver, index)
                 }
-            }
-            routeDifference(baselineRoutes, observedRoutes)?.let {
-                fail(ExitCode.RECOVERY, "Routes differ from baseline: $it")
-            }
-            if (ipJson("rule", context = context) != before.getValue("rules"))
-                fail(ExitCode.RECOVERY, "Rules differ from baseline")
-            if (resolverSnapshot(context) != before.getValue("resolver"))
-                fail(ExitCode.RECOVERY, "Resolver differs from baseline")
+            if (!resolverClean) fail(ExitCode.RECOVERY, "Owned resolver settings still present")
         }
     }
     step("ipv6") {
@@ -390,15 +390,14 @@ private fun restoreOwnedWithinDeadline(
         }
     }
     step("addresses-and-links") {
-        if (before != null) {
-            if (
-                normalizedNetwork(ipJson("address", context = context)) !=
-                    normalizedNetwork(before.getValue("addresses"))
-            )
-                fail(ExitCode.RECOVERY, "Addresses differ from baseline")
-            if (ipJson("link", context = context) != before.getValue("links"))
-                fail(ExitCode.RECOVERY, "Links differ from baseline")
-        }
+        // Confirm our own TUN link and address are gone; allow unrelated host interfaces
+        // (e.g. docker0, veth*, bridges) added while the session was running.
+        val links = ipJson("link", context = context).map { it.jsonObject }
+        if (links.any { it["ifname"]?.jsonPrimitive?.content == policy.interfaceName })
+            fail(ExitCode.RECOVERY, "Owned TUN link ${policy.interfaceName} still present")
+        val addresses = ipJson("address", context = context).map { it.jsonObject }
+        if (addresses.any { it["ifname"]?.jsonPrimitive?.content == policy.interfaceName })
+            fail(ExitCode.RECOVERY, "Owned TUN address on ${policy.interfaceName} still present")
     }
     return complete
 }

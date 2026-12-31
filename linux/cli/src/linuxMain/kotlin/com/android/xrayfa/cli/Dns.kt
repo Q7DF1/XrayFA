@@ -386,17 +386,32 @@ internal fun setSessionDns(
     else lease.update(JournalField.RESOLVER_AFTER to after)
 }
 
+internal fun resolverOwnedLinkMatches(
+    current: JsonObject,
+    expected: JsonObject,
+    index: String,
+): Boolean {
+    if (
+        expected["backend"]?.jsonPrimitive?.content == STATIC_BACKEND ||
+            current["backend"]?.jsonPrimitive?.content == STATIC_BACKEND
+    ) {
+        return resolverStructured(current) == resolverStructured(expected)
+    }
+    val currentLink = resolverStructured(current)["links"]?.jsonObject?.get(index) ?: return false
+    val expectedLink = resolverStructured(expected)["links"]?.jsonObject?.get(index) ?: return false
+    return currentLink == expectedLink
+}
+
 internal fun resolverMayRevert(record: JsonObject, current: JsonObject, index: String): Boolean {
     val policy = TunPolicy.fromJournal(record)
     record["resolverAfter"]?.jsonObject?.let {
-        if (resolverStructured(current) == resolverStructured(it)) return true
+        if (resolverOwnedLinkMatches(current, it, index)) return true
     }
     val before = record["resolverStepBefore"]?.jsonObject ?: return false
     val intent = record["resolverStepIntent"]?.jsonObject ?: return false
     if (before["backend"]?.jsonPrimitive?.content == STATIC_BACKEND) return false
     val old = resolverStructured(before)
     val now = resolverStructured(current)
-    if (resolverWithoutLink(before, index) != resolverWithoutLink(current, index)) return false
     val a = old.getValue("links").jsonObject[index]?.jsonObject ?: return false
     val b = now.getValue("links").jsonObject[index]?.jsonObject ?: return false
     val expected = a.toMutableMap()
@@ -433,8 +448,10 @@ internal fun resolverAlreadyReleased(
     val baseline = record["baseline"]?.jsonObject?.get("resolver")?.jsonObject ?: return false
     if (baseline["backend"]?.jsonPrimitive?.content == STATIC_BACKEND)
         return resolverStructured(current) == baseline
-    if (resolverWithoutLink(current, index) != resolverStructured(baseline)) return false
+    val policy = TunPolicy.fromJournal(record)
     val link =
         resolverStructured(current).getValue("links").jsonObject[index]?.jsonObject ?: return true
-    return link.getValue("dns").jsonArray.isEmpty() && link.getValue("domains").jsonArray.isEmpty()
+    val dns = link.getValue("dns").jsonArray.map { it.jsonPrimitive.content }
+    val domains = link.getValue("domains").jsonArray.map { it.jsonPrimitive.content }
+    return policy.dns !in dns && "~." !in domains
 }

@@ -4,6 +4,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -110,4 +111,72 @@ internal fun connectivityMetricTransition(
         candidate == before || connectivityMetricChange(baseline, expected,
             JsonArray(expected.jsonArray.map { if (it == before) candidate else it }), underlay)
     }
+}
+
+/**
+ * Verify XrayFA's own TUN routes and the underlay default route remain intact,
+ * without failing when unrelated host interfaces (such as docker0 or veth*) appear.
+ */
+internal fun ownedTunRoutesIssue(
+    observed: JsonElement,
+    policy: TunPolicy,
+    underlay: String,
+): String? {
+    val mainInet = observed.jsonArray.map { it.jsonObject }.filter {
+        (it["family"]?.jsonPrimitive?.content ?: "inet") == "inet" &&
+            (it["table"]?.jsonPrimitive?.content ?: "main") == "main"
+    }
+    for (destination in policy.routes) {
+        val present = mainInet.any {
+            it["dst"]?.jsonPrimitive?.content == destination &&
+                it["dev"]?.jsonPrimitive?.content == policy.interfaceName
+        }
+        if (!present) {
+            return "Owned TUN route $destination via ${policy.interfaceName} is missing"
+        }
+    }
+    val hasUnderlayDefault = mainInet.any {
+        it["dst"]?.jsonPrimitive?.content == "default" &&
+            it["dev"]?.jsonPrimitive?.content == underlay
+    }
+    if (!hasUnderlayDefault) {
+        return "Underlay IPv4 default route via $underlay is missing"
+    }
+    return null
+}
+
+/**
+ * Return descriptions of any XrayFA-owned routes still present after teardown.
+ * Unrelated host routes (e.g. docker0, veth*, bridges) are ignored.
+ */
+internal fun remainingOwnedRoutes(
+    observed: JsonElement,
+    policy: TunPolicy,
+    managementRoutes: JsonArray? = null,
+): List<String> {
+    val ownedDestinations = (policy.routes + policy.subnet).toSet()
+    val ownedManagement = managementRoutes.orEmpty().map { it.jsonObject }.filter {
+        it["owned"]?.jsonPrimitive?.boolean == true
+    }
+    val remaining = mutableListOf<String>()
+    for (element in observed.jsonArray) {
+        val row = element.jsonObject
+        val dst = row["dst"]?.jsonPrimitive?.content
+        val dev = row["dev"]?.jsonPrimitive?.content
+        val gateway = row["gateway"]?.jsonPrimitive?.content
+        val isTunOwned = dev == policy.interfaceName || dst in ownedDestinations
+        val isManagementOwned = ownedManagement.any { route ->
+            val destination = route.getValue("destination").jsonPrimitive.content
+            val device = route.getValue("device").jsonPrimitive.content
+            val expectedGateway = route["gateway"]?.jsonPrimitive?.content
+            dst in setOf(destination, "$destination/32") &&
+                dev == device &&
+                gateway == expectedGateway
+        }
+        if (isTunOwned || isManagementOwned) {
+            val raw = row["raw"]?.jsonPrimitive?.content ?: row.toString()
+            remaining += clean(raw).take(240)
+        }
+    }
+    return remaining
 }

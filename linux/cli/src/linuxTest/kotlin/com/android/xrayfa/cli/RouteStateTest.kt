@@ -5,6 +5,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -116,5 +118,122 @@ class RouteStateTest {
         assertFalse(connectivityMetricTransition(baseline, expected,
             JsonArray(listOf(dhcp(), dhcp(601), tun)), "eth0"))
         assertFalse(connectivityMetricTransition(baseline, expected, JsonArray(listOf(tun)), "eth1"))
+    }
+
+    private fun mainRoute(dst: String, dev: String, gateway: String? = null) = buildJsonObject {
+        put("family", "inet")
+        put("dst", dst)
+        put("dev", dev)
+        put("table", "main")
+        if (gateway != null) put("gateway", gateway)
+        put("raw", if (gateway != null) "$dst via $gateway dev $dev" else "$dst dev $dev")
+    }
+
+    @Test
+    fun ownedTunSupervisionAndRecoveryTolerateThirdPartyDockerRoutes() {
+        val policy = TunPolicy.V1
+        val underlayDefault = mainRoute("default", "eth0", "192.168.1.1")
+        val tunLow = mainRoute("0.0.0.0/1", policy.interfaceName)
+        val tunHigh = mainRoute("128.0.0.0/1", policy.interfaceName)
+        val dockerBridge = mainRoute("172.17.0.0/16", "docker0")
+        val dockerLocal = buildJsonObject {
+            put("family", "inet")
+            put("dst", "172.17.0.1")
+            put("dev", "docker0")
+            put("table", "local")
+            put("raw", "local 172.17.0.1 dev docker0 table local")
+        }
+
+        // Active TUN remains healthy when docker0 routes appear.
+        assertNull(ownedTunRoutesIssue(JsonArray(listOf(underlayDefault, tunLow, tunHigh, dockerBridge, dockerLocal)), policy, "eth0"))
+        // Missing an owned /1 route or underlay default is still detected.
+        assertNotNull(ownedTunRoutesIssue(JsonArray(listOf(underlayDefault, tunLow, dockerBridge)), policy, "eth0"))
+        assertNotNull(ownedTunRoutesIssue(JsonArray(listOf(tunLow, tunHigh, dockerBridge)), policy, "eth0"))
+
+        // Recovery succeeds when only third-party docker0 routes remain.
+        assertTrue(remainingOwnedRoutes(JsonArray(listOf(underlayDefault, dockerBridge, dockerLocal)), policy).isEmpty())
+        // Recovery still fails if any owned /1, subnet, TUN device, or management route remains.
+        assertFalse(remainingOwnedRoutes(JsonArray(listOf(underlayDefault, tunHigh, dockerBridge)), policy).isEmpty())
+        assertFalse(remainingOwnedRoutes(JsonArray(listOf(underlayDefault, mainRoute(policy.subnet, "other0"))), policy).isEmpty())
+        val mgmt = JsonArray(listOf(buildJsonObject {
+            put("destination", "198.51.100.9")
+            put("device", "eth0")
+            put("gateway", "192.168.1.1")
+            put("owned", true)
+        }))
+        assertFalse(
+            remainingOwnedRoutes(
+                JsonArray(listOf(underlayDefault, mainRoute("198.51.100.9/32", "eth0", "192.168.1.1"))),
+                policy,
+                mgmt,
+            ).isEmpty(),
+        )
+    }
+
+    @Test
+    fun linkScopedResolverSupervisionAndReleaseIgnoreThirdPartyDockerLinks() {
+        fun resolvedSnapshot(links: Map<String, Pair<List<String>, List<String>>>) = buildJsonObject {
+            put("backend", "systemd-resolved")
+            putJsonObject("structured") {
+                putJsonObject("global") {
+                    putJsonArray("dns") {}
+                    putJsonArray("domains") {}
+                }
+                putJsonObject("links") {
+                    for ((idx, pair) in links) {
+                        putJsonObject(idx) {
+                            put("ifindex", idx.toInt())
+                            put("name", if (idx == "9") "xrayfa0" else "link$idx")
+                            put("dns", JsonArray(pair.first.map(::JsonPrimitive)))
+                            put("domains", JsonArray(pair.second.map(::JsonPrimitive)))
+                            put("defaultRoute", pair.second.contains("~."))
+                        }
+                    }
+                }
+            }
+        }
+
+        val baseline = resolvedSnapshot(mapOf("2" to (listOf("192.168.1.1") to emptyList())))
+        val after = resolvedSnapshot(
+            mapOf(
+                "2" to (listOf("192.168.1.1") to emptyList()),
+                "9" to (listOf("198.18.0.2") to listOf("~.")),
+            ),
+        )
+        val afterWithDocker = resolvedSnapshot(
+            mapOf(
+                "2" to (listOf("192.168.1.1") to emptyList()),
+                "9" to (listOf("198.18.0.2") to listOf("~.")),
+                "12" to (emptyList<String>() to emptyList()),
+            ),
+        )
+        val afterTunGoneWithDocker = resolvedSnapshot(
+            mapOf(
+                "2" to (listOf("192.168.1.1") to emptyList()),
+                "12" to (emptyList<String>() to emptyList()),
+            ),
+        )
+        val tamperedTun = resolvedSnapshot(
+            mapOf(
+                "2" to (listOf("192.168.1.1") to emptyList()),
+                "9" to (listOf("8.8.8.8") to listOf("~.")),
+            ),
+        )
+        val record = buildJsonObject {
+            putJsonObject("baseline") { put("resolver", baseline) }
+            put("resolverAfter", after)
+        }
+
+        // Supervision ignores docker0 link added alongside intact xrayfa0 DNS, but catches xrayfa0 tampering.
+        assertTrue(resolverOwnedLinkMatches(afterWithDocker, after, "9"))
+        assertFalse(resolverOwnedLinkMatches(tamperedTun, after, "9"))
+        assertFalse(resolverOwnedLinkMatches(afterTunGoneWithDocker, after, "9"))
+
+        // Recovery recognizes link-scoped DNS is already released once xrayfa0 disappears, even with docker0 present.
+        assertTrue(resolverAlreadyReleased(record, afterTunGoneWithDocker, "9"))
+        assertFalse(resolverAlreadyReleased(record, afterWithDocker, "9"))
+        // Revert authorization still passes when docker0 appeared alongside untouched xrayfa0 DNS.
+        assertTrue(resolverMayRevert(record, afterWithDocker, "9"))
+        assertFalse(resolverMayRevert(record, tamperedTun, "9"))
     }
 }

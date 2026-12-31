@@ -33,7 +33,9 @@ internal val IP: String
             access("/bin/ip", X_OK) == 0 -> "/bin/ip"
             else -> "/sbin/ip"
         }
-internal const val NFT = "/usr/sbin/nft"
+internal val NFT: String
+    get() =
+        if (access("/usr/sbin/nft", X_OK) == 0) "/usr/sbin/nft" else "/sbin/nft"
 internal const val SYSTEM_RESOLVE = "/usr/bin/systemd-resolve"
 // Ubuntu 18.04 ships systemd-resolve; newer systemd releases use resolvectl.
 // Keep one selected executable identity so journal validation and recovery

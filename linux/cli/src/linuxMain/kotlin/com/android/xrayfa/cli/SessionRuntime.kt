@@ -131,6 +131,7 @@ internal fun superviseSession(
             fail(ExitCode.EXECUTION, "Core exited unexpectedly; core_exit=${core.exitCode}")
         if (log.failed) fail(ExitCode.LOG, "Runtime log persistence failed")
         if (xf_millis() - inspected >= 500) {
+            val policy = TunPolicy.fromJournal(lease.record)
             if (
                 normalizedNetwork(tunIdentity() ?: fail(ExitCode.EXECUTION, "TUN disappeared")) !=
                     normalizedNetwork(tun)
@@ -138,46 +139,40 @@ internal fun superviseSession(
                 fail(ExitCode.EXECUTION, "TUN identity/parameters changed")
             if (nftState(plan.table) != lease.record["nftAfter"])
                 fail(ExitCode.EXECUTION, "IPv6 protection changed")
-            if (resolverSnapshot() != lease.record["resolverAfter"])
+            val tunIndex = tun.getValue("ifindex").jsonPrimitive.content
+            val expectedResolver = lease.record.getValue("resolverAfter").jsonObject
+            if (!resolverOwnedLinkMatches(resolverSnapshot(), expectedResolver, tunIndex))
                 fail(ExitCode.EXECUTION, "System resolver configuration changed")
             var observedRoutes = ipJson("route", "show", "table", "all")
             val initialObservedRoutes = observedRoutes
-            val expectedRoutes = lease.record.getValue("routesAfter")
-            val baselineRoutes = plan.baseline.getValue("routes")
-            if (connectivityMetricTransition(baselineRoutes, expectedRoutes, observedRoutes, plan.underlay)) {
+            var routeIssue = ownedTunRoutesIssue(observedRoutes, policy, plan.underlay)
+            if (routeIssue != null) {
+                // Allow a brief grace window for underlay DHCP default-route replacement.
                 val deadline = xf_millis() + 250
-                do {
+                while (routeIssue != null && xf_millis() < deadline) {
                     usleep(50000u)
                     core.tick()
                     if (core.exitCode != null)
-                        fail(ExitCode.EXECUTION, "Core exited during DHCP route replacement")
+                        fail(ExitCode.EXECUTION, "Core exited during route transition")
                     if (xf_interrupted() != 0) return
                     observedRoutes = ipJson("route", "show", "table", "all")
-                } while (xf_millis() < deadline && connectivityMetricTransition(baselineRoutes, expectedRoutes, observedRoutes, plan.underlay))
-                if (routeDifference(expectedRoutes, observedRoutes) == null)
-                    log.event("network", "Underlay DHCP default route replacement completed within the bounded observation window", force = true)
-            }
-            routeDifference(expectedRoutes, observedRoutes)?.let { difference ->
-                if (connectivityMetricChange(baselineRoutes, expectedRoutes, observedRoutes, plan.underlay)) {
-                    lease.update(JournalField.ROUTES_AFTER to observedRoutes)
-                    log.event("network", "Underlay DHCP default connectivity metric penalty changed; gateway, interface and other routes unchanged", force = true)
-                    return@let
+                    routeIssue = ownedTunRoutesIssue(observedRoutes, policy, plan.underlay)
                 }
+            }
+            if (routeIssue != null) {
                 try {
                     lease.update(JournalField.ROUTE_DRIFT to buildJsonObject {
                         put("utc", utc())
-                        put("expected", expectedRoutes)
+                        put("expected", lease.record.getValue("routesAfter"))
                         put("initialObserved", initialObservedRoutes)
                         put("observed", observedRoutes)
-                        put("summary", difference)
+                        put("summary", routeIssue)
                     })
                 } catch (_: Exception) {
                     log.event("error", "Cannot persist route difference snapshot", severity = LogLevel.ERROR, force = true)
                 }
-                fail(ExitCode.EXECUTION, "Routing configuration changed: $difference")
+                fail(ExitCode.EXECUTION, "Routing configuration changed: $routeIssue")
             }
-            if (ipJson("rule") != lease.record["rulesAfter"])
-                fail(ExitCode.EXECUTION, "Routing rules changed")
             inspected = xf_millis()
         }
         usleep(10000u)
