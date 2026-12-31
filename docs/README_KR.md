@@ -54,6 +54,14 @@
 
 기기 아키텍처를 모르는 경우 범용 APK를 선택하세요. 배포 채널별로 서명이 다를 수 있으므로 채널 변경 시 재설치가 필요할 수 있습니다. 먼저 구성을 저장하세요.
 
+**GitHub Releases APK 서명 인증서 지문(SHA-256)** (`CN=Xray, OU=Xray, O=Xray, L=US, ST=LA`; F-Droid 빌드는 F-Droid에서 별도 서명):
+
+```text
+F6:2D:34:8B:1E:A0:1B:9B:28:63:26:A6:DB:58:80:7D:F2:31:5B:3A:04:FC:71:29:1A:3B:97:C9:CC:90:73:81
+```
+
+최초 설치 전에 `apksigner verify --print-certs <file>.apk`(또는 Android의 AppVerifier)로 서명 지문을 확인하고, `sha256sum -c <file>.apk.sha256`으로 파일 무결성을 검증할 수 있습니다.
+
 ### 빠른 시작
 
 1. 앱을 설치하고 노드 링크를 가져오거나 구독을 추가합니다.
