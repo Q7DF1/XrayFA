@@ -7,6 +7,9 @@ plugins {
 val enableIosTargets = rootProject.extra["enableIosTargets"] as Boolean
 
 kotlin {
+    if (providers.gradleProperty("enableLinuxCli").orNull == "true") {
+        linuxX64()
+    }
     android {
         namespace = "com.android.xrayfa.common"
         compileSdk = 37

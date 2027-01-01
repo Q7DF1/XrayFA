@@ -176,6 +176,17 @@ class JsonVpnConfigTest {
         assertEquals(JsonConfigError.EXTERNAL_FILE, extFile.reason)
         assertEquals("log.access", extFile.detail)
 
+        // Case-insensitive Go JSON field matching must not bypass external file bans.
+        for (payload in listOf(
+            """{"outbounds":[{"protocol":"vless","streamSettings":{"tlsSettings":{"certificates":[{"CertificateFile":"/etc/hostname"}]}}}]}""",
+            """{"outbounds":[{"protocol":"vless","streamSettings":{"tlsSettings":{"certificates":[{"KEYFILE":"/etc/shadow"}]}}}]}""",
+            """{"outbounds":[{"protocol":"freedom"}],"Log":{"Error":"/tmp/pwned.log"}}""",
+            """{"outbounds":[{"protocol":"freedom"}],"log":{"ACCESS":"/tmp/pwned.log"}}""",
+        )) {
+            val err = assertFailsWith<JsonConfigException> { JsonVpnConfig.inspect(payload) }
+            assertEquals(JsonConfigError.EXTERNAL_FILE, err.reason)
+        }
+
         val blankListenConflict = assertFailsWith<JsonConfigException> {
             JsonVpnConfig.prepare(
                 """{"outbounds":[{"protocol":"freedom"}],"inbounds":[{"protocol":"http","listen":"","port":12345}]}""",
