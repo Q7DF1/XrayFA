@@ -271,16 +271,26 @@ object JsonVpnConfig {
                 if (!seen.add(tag)) fail(JsonConfigError.CONFLICT, tag.take(64))
             }
         }
+        val forbiddenFileKeys = setOf("certificatefile", "keyfile", "dhparam", "configfile")
         fun checkFiles(element: JsonElement) {
             when (element) {
                 is JsonObject -> element.forEach { (key, value) ->
-                    if (key in setOf("certificateFile", "keyFile", "dhparam", "configFile") && value is JsonPrimitive && value.content.isNotBlank()) {
+                    val normalizedKey = key.lowercase()
+                    if (
+                        normalizedKey in forbiddenFileKeys &&
+                        value !is JsonNull &&
+                        (value !is JsonPrimitive || value.content.isNotBlank())
+                    ) {
                         fail(JsonConfigError.EXTERNAL_FILE, key)
                     }
-                    if (key == "log" && value is JsonObject) {
-                        for (logKey in listOf("access", "error")) {
-                            if (value.string(logKey)?.let { v -> v.isNotBlank() && v != "none" } == true) {
-                                fail(JsonConfigError.EXTERNAL_FILE, "log.$logKey")
+                    if (normalizedKey == "log" && value is JsonObject) {
+                        value.forEach { (logKey, logValue) ->
+                            val normalizedLogKey = logKey.lowercase()
+                            if (normalizedLogKey in setOf("access", "error")) {
+                                val text = (logValue as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()
+                                if (text != null && text.isNotEmpty() && !text.equals("none", ignoreCase = true)) {
+                                    fail(JsonConfigError.EXTERNAL_FILE, "log.$normalizedLogKey")
+                                }
                             }
                         }
                     }

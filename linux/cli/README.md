@@ -109,9 +109,15 @@ changes. Use `doctor --tun` to probe TUN host readiness and `check --tun` to
 save and validate the generated TUN JSON offline without root; `run --tun` also
 performs its own preflight and final configuration validation at startup.
 TUN JSON input must contain one outbound and no custom `routing`, `dns` or
-`policy` section. Unsupported imported policies/chains are rejected before
+`policy` section, and rejects the XDRIVE `local` filesystem backend under root.
+Unsupported imported policies/chains are rejected before
 network changes, rather than silently discarded. Outbound transport settings,
 including an explicitly configured Mux, are retained.
+
+Never install `xrayfa` with the SUID bit set, and do not grant `NOPASSWD` sudoers
+rules to a user-writable portable installation. System installations (such as
+`/usr/local/lib/xrayfa`) require a root-owned, non-group/world-writable `xray`
+binary when invoked with `sudo`.
 
 Route comparisons ignore dump enumeration order and expiration countdowns.
 While TUN is active, the sole IPv4 DHCP underlay default may toggle the standard

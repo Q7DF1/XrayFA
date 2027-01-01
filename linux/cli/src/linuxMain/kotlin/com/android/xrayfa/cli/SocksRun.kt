@@ -4,7 +4,6 @@ package com.android.xrayfa.cli
 
 import com.android.xrayfa.cli.host.xf_errno
 import com.android.xrayfa.cli.host.xf_interrupted
-import com.android.xrayfa.cli.host.xf_runtime_core
 import com.android.xrayfa.cli.host.xf_socks_port_available
 import com.android.xrayfa.cli.host.xf_try_lock
 import kotlinx.serialization.json.JsonObject
@@ -14,14 +13,10 @@ import platform.posix.ENOENT
 import platform.posix.O_CLOEXEC
 import platform.posix.O_CREAT
 import platform.posix.O_NOFOLLOW
-import platform.posix.O_RDONLY
 import platform.posix.O_RDWR
-import platform.posix.X_OK
-import platform.posix.access
 import platform.posix.chmod
 import platform.posix.close
 import platform.posix.geteuid
-import platform.posix.getuid
 import platform.posix.open
 import platform.posix.unlink
 import platform.posix.usleep
@@ -52,14 +47,11 @@ internal suspend fun runSocksNode(
         val caller = callerIdentity()
         val privileged = geteuid() == 0u
         val path = canonicalCore(locateCore(caller, coreOption))
-        if (access(path, X_OK) != 0) fail(ExitCode.PERMISSION, "Core is not executable")
         val assetDirectory = resolveAssetDirectory(path, assetsOption, coreOption, privileged = privileged)
         if (routing != null) requireRoutingAssetsInDir(assetDirectory)
-        fd = open(path, O_RDONLY or O_NOFOLLOW or O_CLOEXEC)
-        if (fd < 0) fail(ExitCode.DEPENDENCY, "Cannot open core")
-        if (xf_runtime_core(fd, getuid(), 1) == 0)
-            fail(ExitCode.PERMISSION, "Core must be a regular file owned by you or root, without group/other write permission")
-        val coreHash = hashFile(path)
+        fd = openVerifiedCore(path, caller, privileged = privileged)
+        val pinned = pinnedFdPath(fd)
+        val coreHash = hashFile(pinned, follow = true)
         privateDir(dataDir)
         val lockPath = "$dataDir/socks.lock"
         lockFd = open(lockPath, O_RDWR or O_CREAT or O_NOFOLLOW or O_CLOEXEC, 384)
@@ -84,7 +76,7 @@ internal suspend fun runSocksNode(
         )
         if (test.timedOut || test.interrupted) fail(ExitCode.EXECUTION, "Core validation interrupted or timed out")
         if (test.exit != 0) fail(ExitCode.CONFIGURATION, "Core rejected SOCKS5 configuration")
-        if (hashFile(output) != configHash || hashFile(path) != coreHash)
+        if (hashFile(output) != configHash || hashFile(pinned, follow = true) != coreHash)
             fail(ExitCode.CONFLICT, "Core or configuration changed during validation")
         if (!log.flushBoundary()) fail(ExitCode.LOG, "Cannot persist runtime log")
         val httpSummary = if (httpPort != null) " HTTP listen=127.0.0.1:$httpPort" else ""
@@ -133,7 +125,16 @@ internal fun socksDoctor(coreOption: String?, asJson: Boolean, assetsOption: Str
     val caller = callerIdentity()
     val privileged = geteuid() == 0u
     val path = canonicalCore(locateCore(caller, coreOption))
-    val result = coreProcess(path, listOf("version"), null, 5000)
+    val fd = openVerifiedCore(path, caller, privileged = privileged)
+    val result: ProcessResult
+    val coreHash: String
+    try {
+        val pinned = pinnedFdPath(fd)
+        coreHash = hashFile(pinned, follow = true)
+        result = coreProcess(pinned, listOf("version"), null, 5000)
+    } finally {
+        close(fd)
+    }
     val ready = result.exit == 0 && !result.timedOut && !result.interrupted
     val assetDirectory = resolveAssetDirectory(path, validatedAssets, coreOption, privileged = privileged)
     val assetsReady = missingRoutingAssetsInDir(assetDirectory).isEmpty()
@@ -145,7 +146,7 @@ internal fun socksDoctor(coreOption: String?, asJson: Boolean, assetsOption: Str
         put("listen", "127.0.0.1")
         put("port", SOCKS_PORT)
         put("corePath", path)
-        put("coreSha256", hashFile(path))
+        put("coreSha256", coreHash)
         put("readyForRun", ready)
         put("routingAssetsReady", assetsReady)
         put("runtimeCertified", false)

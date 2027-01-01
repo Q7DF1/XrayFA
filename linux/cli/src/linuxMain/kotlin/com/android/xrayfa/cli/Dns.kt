@@ -291,12 +291,14 @@ private fun replaceStaticResolver(lease: NetworkLease, text: String, mode: Int) 
     // temporary file beside the target so rename(2) remains atomic on 18.04.
     val path = "/etc/.xrayfa-resolv-${getpid()}-${xf_millis()}"
     newFile(path, text)
+    if (chmod(path, mode.toUInt()) != 0) {
+        unlink(path)
+        fail(ExitCode.EXECUTION, "Cannot set /etc/resolv.conf mode")
+    }
     if (rename(path, RESOLV_CONF) != 0) {
         unlink(path)
         fail(ExitCode.EXECUTION, "Cannot atomically replace /etc/resolv.conf")
     }
-    if (chmod(RESOLV_CONF, mode.toUInt()) != 0)
-        fail(ExitCode.EXECUTION, "Cannot restore /etc/resolv.conf mode")
 }
 
 internal fun resolverWithoutLink(snapshot: JsonObject, index: String): JsonObject {

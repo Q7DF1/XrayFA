@@ -6,23 +6,16 @@ import com.android.xrayfa.cli.host.xf_fd_device
 import com.android.xrayfa.cli.host.xf_fd_inode
 import com.android.xrayfa.cli.host.xf_interrupted
 import com.android.xrayfa.cli.host.xf_millis
-import com.android.xrayfa.cli.host.xf_runtime_core
 import com.android.xrayfa.cli.host.xf_socks_port_available
 import com.android.xrayfa.common.utils.calculateBytesHash
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import platform.posix.F_OK
-import platform.posix.O_CLOEXEC
-import platform.posix.O_NOFOLLOW
-import platform.posix.O_RDONLY
-import platform.posix.X_OK
 import platform.posix.access
 import platform.posix.chmod
 import platform.posix.close
 import platform.posix.fputs
 import platform.posix.geteuid
-import platform.posix.getpid
-import platform.posix.open
 import platform.posix.stderr
 
 internal class RuntimeStop : Exception()
@@ -66,18 +59,11 @@ internal fun runNode(
         val outbound = nodeTunOutbound(prepared.record, prepared.outbound)
         log.event("prepare", "Node loaded: ${summary(prepared.record)}", force = true)
         val corePath = canonicalCore(locateCore(caller, coreOption))
-        coreFd = open(corePath, O_RDONLY or O_NOFOLLOW or O_CLOEXEC)
-        if (coreFd < 0) fail(ExitCode.DEPENDENCY, "Cannot open core")
-        if (xf_runtime_core(coreFd, caller.uid, if (caller.sudo) 1 else 0) == 0)
-            fail(
-                ExitCode.PERMISSION,
-                "Runtime core must be root-owned, or caller-owned when invoked via sudo, and not group/other writable",
-            )
-        if (access(corePath, X_OK) != 0) fail(ExitCode.PERMISSION, "Core is not executable")
+        coreFd = openVerifiedCore(corePath, caller, privileged = true)
         val routing = mode.generatedRouting()
         val assetDirectory = resolveAssetDirectory(corePath, assetsOption, coreOption, privileged = true)
         if (routing != null) requireRoutingAssetsInDir(assetDirectory)
-        val pinned = "/proc/${getpid()}/fd/$coreFd"
+        val pinned = pinnedFdPath(coreFd)
         val coreHash = hashFile(pinned, true)
         phase = "core-version"
         val version = coreProcess(pinned, listOf("version"), log, 5000, assetDirectory = assetDirectory)

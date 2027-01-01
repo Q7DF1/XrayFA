@@ -137,12 +137,23 @@ jobs:
 
 # Auto-release step
     - name: Create Release
-      uses: softprops/action-gh-release@v2
       if: startsWith(github.ref, 'refs/tags/') # Only execute this step if triggered by a tag push
-      with:
-        files: |
-          /home/vagrant/build/com.android.xrayfa/androidApp/build/outputs/apk/release/*.apk
-          /home/vagrant/build/com.android.xrayfa/androidApp/build/outputs/apk/release/*.apk.sha256
-        fail_on_unmatched_files: true
-        generate_release_notes: true # Automatically generate release notes from PRs/commits
-        prerelease: ${{ contains(github.ref_name, '-') }}
+      working-directory: /home/vagrant/build/com.android.xrayfa/androidApp/build/outputs/apk/release
+      env:
+        GH_TOKEN: ${{ github.token }}
+        TAG: ${{ github.ref_name }}
+      run: |
+        shopt -s nullglob
+        files=(*.apk *.apk.sha256)
+        if (( ${#files[@]} == 0 )); then
+          echo "No release APK artifacts found" >&2
+          exit 1
+        fi
+        prerelease_args=()
+        if [[ "$TAG" == *-* ]]; then
+          prerelease_args+=(--prerelease)
+        fi
+        if ! gh release view "$TAG" >/dev/null 2>&1; then
+          gh release create "$TAG" --generate-notes "${prerelease_args[@]}" || gh release view "$TAG" >/dev/null 2>&1
+        fi
+        gh release upload "$TAG" "${files[@]}" --clobber

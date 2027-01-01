@@ -14,7 +14,6 @@ import platform.posix.O_CLOEXEC
 import platform.posix.O_NOFOLLOW
 import platform.posix.O_TRUNC
 import platform.posix.O_WRONLY
-import platform.posix.X_OK
 import platform.posix.access
 import platform.posix.close
 import platform.posix.fputs
@@ -43,6 +42,7 @@ internal suspend fun checkNode(
     var corePath: String? = null
     var coreHash: String? = null
     var coreVersion = ""
+    var coreFd = -1
     var timeout = false
     var interrupted = false
     var reportReserved = false
@@ -124,12 +124,13 @@ internal suspend fun checkNode(
         val caller = callerIdentity()
         val privileged = geteuid() == 0u
         corePath = canonicalCore(locateCore(caller, coreOption))
-        if (access(corePath, X_OK) != 0) fail(ExitCode.PERMISSION, "Core is not executable")
+        coreFd = openVerifiedCore(corePath, caller, privileged = privileged)
+        val pinned = pinnedFdPath(coreFd)
         val assetDirectory = resolveAssetDirectory(corePath, validatedAssets, coreOption, privileged = privileged)
         if (routing != null) requireRoutingAssetsInDir(assetDirectory)
-        coreHash = hashFile(corePath)
+        coreHash = hashFile(pinned, follow = true)
         log.event("prepare", "Core path=$corePath sha256=$coreHash", force = true)
-        val version = coreProcess(corePath, listOf("version"), log, 5000, assetDirectory = assetDirectory)
+        val version = coreProcess(pinned, listOf("version"), log, 5000, assetDirectory = assetDirectory)
         if (version.exit != 0 || version.timedOut || version.interrupted) {
             primaryFailureAt = version.observedAtMillis
             fail(
@@ -141,7 +142,7 @@ internal suspend fun checkNode(
         coreVersion = version.output.trim()
         log.event("prepare", "Core version=$coreVersion", force = true)
         val result = coreProcess(
-            corePath,
+            pinned,
             listOf("run", "-test", "-c", path),
             log,
             assetDirectory = assetDirectory,
@@ -152,7 +153,7 @@ internal suspend fun checkNode(
         if (coreExit != 0 || timeout || interrupted) primaryFailureAt = result.observedAtMillis
         if (calculateBytesHash(readBytes(path)!!) != configHash)
             fail(ExitCode.CONFIGURATION, "Final JSON changed during validation")
-        if (hashFile(corePath) != coreHash)
+        if (hashFile(pinned, follow = true) != coreHash)
             fail(ExitCode.DEPENDENCY, "Core identity changed during validation")
         exitCode =
             when {
@@ -182,6 +183,7 @@ internal suspend fun checkNode(
             force = true,
         )
     } finally {
+        if (coreFd >= 0) close(coreFd)
         exitCode = exitAfterLogging(exitCode, primaryFailureAt, log.failedAtMillis)
         log.event(
             "finish",

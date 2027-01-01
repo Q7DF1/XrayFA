@@ -42,6 +42,22 @@ def main() -> None:
         )
         assert with_assets.returncode == 0
         assert json.loads(with_assets.stdout)["routingAssetsReady"] is True
+
+        # Group/other-writable cores must be refused before executing version probes.
+        core.chmod(0o777)
+        writable = subprocess.run(
+            [str(CLI), "doctor", "--json", "--core", str(core)],
+            env=env, text=True, capture_output=True, check=False,
+        )
+        assert writable.returncode == 4, (writable.returncode, writable.stdout, writable.stderr)
+        writable_tun = subprocess.run(
+            [str(CLI), "doctor", "--tun", "--json", "--core", str(core)],
+            env=env, text=True, capture_output=True, check=False,
+        )
+        assert writable_tun.returncode == 4, (writable_tun.returncode, writable_tun.stdout, writable_tun.stderr)
+        tun_report = json.loads(writable_tun.stdout)
+        core_check = next(c for c in tun_report["checks"] if c["name"] == "core")
+        assert core_check["status"] == "permission-denied", core_check
     print("doctor schema test passed")
 
 

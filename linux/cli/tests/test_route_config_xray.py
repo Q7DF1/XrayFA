@@ -326,7 +326,9 @@ def main():
         "http": {"protocol": "http", "settings": {"servers": [{"address": "203.0.113.10", "port": 8080}]}},
         "socks": {"protocol": "socks", "settings": {"servers": [{"address": "203.0.113.10", "port": 1080}]}},
     }
-    env = {**os.environ, "XRAY_LOCATION_ASSET": str(args.assets.resolve())}
+    core_path = args.core.resolve()
+    assets_path = args.assets.resolve()
+    env = {**os.environ, "XRAY_LOCATION_ASSET": str(assets_path)}
 
     with tempfile.TemporaryDirectory(prefix="xrayfa-route-verify-") as raw:
         root = Path(raw)
@@ -340,7 +342,7 @@ def main():
             ]:
                 p = root / f"{mode_name}.json"
                 p.write_text(json.dumps(cfg, indent=2) + "\n")
-                r = subprocess.run([str(args.core), "run", "-test", "-c", str(p)], env=env, capture_output=True, text=True, timeout=20)
+                r = subprocess.run([str(core_path), "run", "-test", "-c", str(p)], env=env, capture_output=True, text=True, timeout=20)
                 combined = r.stdout + r.stderr
                 assert r.returncode == 0, f"{mode_name} failed:\n{combined}"
                 assert "[Warning] infra/conf:" not in combined, f"{mode_name} emitted deprecation warning:\n{combined}"
@@ -357,11 +359,11 @@ def main():
         live["log"]["loglevel"] = "debug"
         live_path = root / "live_route.json"
         live_path.write_text(json.dumps(live, indent=2) + "\n")
-        assert_live_route_behavior(args.core, args.assets, live_path, socks_port)
+        assert_live_route_behavior(core_path, assets_path, live_path, socks_port)
         print("All live loopback routing, sniffing, and split-DNS assertions passed.")
 
         if args.cli is not None:
-            verify_cli_binary(args.cli.resolve(), args.core.resolve(), args.assets.resolve(), root)
+            verify_cli_binary(args.cli.resolve(), core_path, assets_path, root)
 
 
 if __name__ == "__main__":

@@ -27,6 +27,7 @@ import platform.posix.R_OK
 import platform.posix.W_OK
 import platform.posix.X_OK
 import platform.posix.access
+import platform.posix.close
 import platform.posix.getenv
 import platform.posix.geteuid
 import platform.posix.getuid
@@ -76,7 +77,7 @@ internal fun locateCore(caller: CallerIdentity, explicit: String?): String =
     CoreLocator.locate(caller.home, explicit ?: adjacentCore()) { access(it, F_OK) == 0 }
 
 /** Resolve the canonical directory containing the current executable. */
-private fun executableDir(): String? = memScoped {
+internal fun executableDir(): String? = memScoped {
     val buffer = allocArray<ByteVar>(4096)
     val length = readlink("/proc/self/exe", buffer, 4095u).toInt()
     if (length <= 0) return@memScoped null
@@ -179,30 +180,36 @@ internal fun doctor(coreOption: String?, asJson: Boolean, assetsOption: String? 
     }
     try {
         corePath = canonicalCore(locateCore(caller, coreOption))
-        coreHash = hashFile(corePath)
-        val assetDir = resolveAssetDirectory(corePath, validatedAssets, coreOption, privileged = true)
-        assetsReady = missingRoutingAssetsInDir(assetDir).isEmpty()
-        val version = tool(corePath, listOf("version"))
-        val ok = version.exit == 0 && !version.timedOut
-        coreVersion = if (ok) version.output.trim() else "probe-failed"
-        coreCheck = buildJsonObject {
-            put("name", "core")
-            put("required", true)
-            put("status", if (ok) "observed" else if (version.timedOut) "timeout" else "failed")
-            put("path", corePath)
-            put("exit", version.exit)
-            put("reason", if (ok) "Core version probe completed" else "Core version probe failed")
-            put("output", version.output)
-            put("timedOut", version.timedOut)
+        val coreFd = openVerifiedCore(corePath, caller, privileged = geteuid() == 0u)
+        try {
+            val pinned = pinnedFdPath(coreFd)
+            coreHash = hashFile(pinned, follow = true)
+            val assetDir = resolveAssetDirectory(corePath, validatedAssets, coreOption, privileged = true)
+            assetsReady = missingRoutingAssetsInDir(assetDir).isEmpty()
+            val version = tool(pinned, listOf("version"))
+            val ok = version.exit == 0 && !version.timedOut
+            coreVersion = if (ok) version.output.trim() else "probe-failed"
+            coreCheck = buildJsonObject {
+                put("name", "core")
+                put("required", true)
+                put("status", if (ok) "observed" else if (version.timedOut) "timeout" else "failed")
+                put("path", corePath)
+                put("exit", version.exit)
+                put("reason", if (ok) "Core version probe completed" else "Core version probe failed")
+                put("output", version.output)
+                put("timedOut", version.timedOut)
+            }
+        } finally {
+            close(coreFd)
         }
     } catch (e: CliError) {
         if (e.exitCode == ExitCode.USAGE) throw e
         coreCheck = buildJsonObject {
             put("name", "core")
             put("required", true)
-            put("status", "failed")
+            put("status", if (e.exitCode == ExitCode.PERMISSION) ProbeStatus.PERMISSION_DENIED.wire else "failed")
             put("path", corePath?.let(::JsonPrimitive) ?: JsonNull)
-            put("reason", "Core identity or version probe failed")
+            put("reason", if (e.exitCode == ExitCode.PERMISSION) e.message else "Core identity or version probe failed")
             put("output", "Core path, hash, or version could not be verified")
         }
     } catch (_: Exception) {

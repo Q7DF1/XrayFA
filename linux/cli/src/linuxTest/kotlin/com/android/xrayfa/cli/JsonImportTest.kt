@@ -143,8 +143,32 @@ class JsonImportTest {
             """{"outbounds":[{"protocol":"freedom"}],"outbounds":[]}""",
             """{"outbounds":[{"protocol":"freedom"}],"api":{}}""",
             """{"outbounds":[{"protocol":"vless","streamSettings":{"network":"xdrive","xdriveSettings":{}}}]}""",
+            """{"outbounds":[{"protocol":"vless","StreamSettings":{"Network":"xdrive","xdriveSettings":{}}}]}""",
             """{"outbounds":[{"protocol":"freedom"}],"log":{"error":"/tmp/operator.log"}}""",
+            """{"outbounds":[{"protocol":"freedom"}],"log":{"Error":"/tmp/operator.log"}}""",
+            """{"outbounds":[{"protocol":"vless","streamSettings":{"tlsSettings":{"certificates":[{"CertificateFile":"/etc/hostname"}]}}}]}""",
+            """{"outbounds":[{"protocol":"freedom"}],"dns":{"script":"/tmp/evil.lua"}}""",
+            """{"outbounds":[{"protocol":"freedom"}],"dns":{"Script":"/tmp/evil.lua"}}""",
         )) assertFails { inspectCliJson(input) }
+    }
+
+    @Test
+    fun tunRejectsLocalXDriveStorageBackend() = runBlocking {
+        val source = XDriveForm(
+            id = "00000000-0000-4000-8000-000000000001",
+            address = "127.0.0.1",
+            port = 443,
+            encryption = "mlkem768x25519plus.native.1rtt.${"A".repeat(43)}",
+            security = "none",
+            service = "local",
+            remoteFolder = "/tmp/synthetic-xdrive",
+        ).build().toString()
+        val parser = NodeParser()
+        val record = nodeRecord(parser.parse(source), 1)
+        val outbound = parser.outbound(source)
+        val err = assertFailsWith<CliError> { nodeTunOutbound(record, outbound) }
+        assertEquals(ExitCode.CONFIGURATION, err.exitCode)
+        assertTrue(err.message.contains("local", ignoreCase = true))
     }
 
     @Test
