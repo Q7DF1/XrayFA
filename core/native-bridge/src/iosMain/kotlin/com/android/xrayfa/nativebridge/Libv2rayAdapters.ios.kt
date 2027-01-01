@@ -51,7 +51,7 @@ internal class Libv2rayCoreControllerAdapter(
         memScoped {
             val result = alloc<LongVarOf<Long>>()
             val error = alloc<ObjCObjectVar<platform.Foundation.NSError?>>()
-            val ok = controller.measureDelay(url, result.ptr, error.ptr)
+            val ok = controller.measureDelay(url, 0L, result.ptr, error.ptr)
             decodeNativeDelayMs(ok, result.value)
         }
 
