@@ -16,7 +16,7 @@ internal class Libv2rayCoreControllerAdapter(
         controller.stopLoop()
     }
 
-    override fun measureDelay(url: String): Long = controller.measureDelay(url)
+    override fun measureDelay(url: String): Long = controller.measureDelay(url, 0L)
 
     override fun queryAllOutboundTrafficStats(): String =
         controller.queryAllOutboundTrafficStats()

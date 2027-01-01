@@ -47,7 +47,7 @@ Sets up the console log handler and associates it with the provided callback han
 Uses a 12-second timeout context and returns the round-trip time in milliseconds
 An error is returned if the connection fails or returns an unexpected status
  */
-- (BOOL)measureDelay:(NSString* _Nullable)url ret0_:(int64_t* _Nullable)ret0_ error:(NSError* _Nullable* _Nullable)error;
+- (BOOL)measureDelay:(NSString* _Nullable)url timeoutSec:(int64_t)timeoutSec ret0_:(int64_t* _Nullable)ret0_ error:(NSError* _Nullable* _Nullable)error;
 /**
  * QueryAllOutboundTrafficStats retrieves and resets all outbound traffic counters.
 Returns a single-line text in format: tag,direction,value;tag,direction,value;
@@ -93,7 +93,7 @@ FOUNDATION_EXPORT void Libv2rayInitCoreEnv(NSString* _Nullable envPath, NSString
 /**
  * MeasureOutboundDelay measures the outbound delay for a given configuration and URL
  */
-FOUNDATION_EXPORT BOOL Libv2rayMeasureOutboundDelay(NSString* _Nullable ConfigureFileContent, NSString* _Nullable url, int64_t* _Nullable ret0_, NSError* _Nullable* _Nullable error);
+FOUNDATION_EXPORT BOOL Libv2rayMeasureOutboundDelay(NSString* _Nullable ConfigureFileContent, NSString* _Nullable url, int64_t timeoutSec, int64_t* _Nullable ret0_, NSError* _Nullable* _Nullable error);
 
 /**
  * NewCoreController initializes and returns a new CoreController instance

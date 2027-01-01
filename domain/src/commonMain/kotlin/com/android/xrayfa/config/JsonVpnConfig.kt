@@ -212,6 +212,36 @@ object JsonVpnConfig {
                 }
             }
         }
+        val rawStream = outbound["streamSettings"] as? JsonObject
+        val streamSettings = if (rawStream != null && rawStream.string("network").equals("xdrive", ignoreCase = true)) {
+            val drive = rawStream["xdriveSettings"] as? JsonObject
+            val s3 = drive?.get("s3") as? JsonObject
+            val legacyEndpoint = s3?.string("endpoint")?.takeIf(String::isNotBlank)
+            val legacyBucket = s3?.string("bucket")?.takeIf(String::isNotBlank)
+            if (drive != null && drive.string("service").equals("s3", ignoreCase = true) &&
+                drive.string("endpoint").isNullOrBlank() && legacyEndpoint != null && legacyBucket != null
+            ) {
+                val pathStyle = (s3["pathStyle"] as? JsonPrimitive)?.booleanOrNull ?: true
+                val prefix = s3.string("prefix")?.takeIf(String::isNotBlank) ?: drive.string("remoteFolder").orEmpty()
+                val upgradedS3 = JsonObject(
+                    (s3 - setOf("endpoint", "bucket", "pathStyle")) + buildJsonObject {
+                        if (prefix.isNotBlank()) put("prefix", prefix)
+                        s3.string("region")?.let { put("region", it) }
+                    },
+                )
+                val upgradedDrive = JsonObject(
+                    (drive - "remoteFolder") + mapOf(
+                        "endpoint" to JsonPrimitive(XDriveForm.buildS3BucketEndpoint(legacyEndpoint, legacyBucket, pathStyle)),
+                        "s3" to upgradedS3,
+                    ),
+                )
+                JsonObject(rawStream + ("xdriveSettings" to upgradedDrive))
+            } else {
+                rawStream
+            }
+        } else {
+            rawStream
+        }
         val legacyMux = outbound["mux"] as? JsonObject
         if (legacyMux != null) {
             if (protocol in setOf("vless", "vmess") &&
@@ -231,13 +261,17 @@ object JsonVpnConfig {
                     settings = JsonObject(settings + ("multiplex" to multiplex))
                 }
             }
-            return JsonObject((outbound - "mux") + if (settings != null) mapOf("settings" to settings) else emptyMap())
+            val updates = buildMap<String, JsonElement> {
+                if (settings != null) put("settings", settings)
+                if (streamSettings !== rawStream && streamSettings != null) put("streamSettings", streamSettings)
+            }
+            return JsonObject((outbound - "mux") + updates)
         }
-        return if (settings !== rawSettings && settings != null) {
-            JsonObject(outbound + ("settings" to settings))
-        } else {
-            outbound
+        val updates = buildMap<String, JsonElement> {
+            if (settings !== rawSettings && settings != null) put("settings", settings)
+            if (streamSettings !== rawStream && streamSettings != null) put("streamSettings", streamSettings)
         }
+        return if (updates.isNotEmpty()) JsonObject(outbound + updates) else outbound
     }
 
     private fun hasCustomDnsServers(root: JsonObject): Boolean {

@@ -45,3 +45,9 @@ kotlin {
         }
     }
 }
+
+tasks.matching { it.name == "testAndroidHostTest" }.configureEach {
+    // CoreConfigFixturesTest writes generated JSON fixtures consumed by scripts/check_xray_configs.sh.
+    // Declaring the directory ensures Gradle Build Cache restores it on FROM-CACHE hits.
+    outputs.dir(layout.buildDirectory.dir("generated/xray-config-fixtures"))
+}

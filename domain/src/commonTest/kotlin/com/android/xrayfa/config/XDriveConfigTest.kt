@@ -37,6 +37,61 @@ class XDriveConfigTest {
             val reopened = assertNotNull(XDriveForm.fromJson(config.toString()), service)
             assertEquals(config, reopened.build(), service)
         }
+        // Virtual-hosted S3 style also round-trips cleanly.
+        val vhost = form("s3").copy(pathStyle = false)
+        assertNull(vhost.issue())
+        val vhostConfig = vhost.build()
+        val vhostDrive = vhostConfig["outbounds"]!!.jsonArray.single().jsonObject["streamSettings"]!!.jsonObject["xdriveSettings"]!!.jsonObject
+        assertEquals("https://fixture-bucket.s3.example.com", vhostDrive["endpoint"]!!.jsonPrimitive.content)
+        assertEquals("fixture-folder", vhostDrive["s3"]!!.jsonObject["prefix"]!!.jsonPrimitive.content)
+        val vhostReopened = assertNotNull(XDriveForm.fromJson(vhostConfig.toString()))
+        assertEquals(vhostConfig, vhostReopened.build())
+
+        // Legacy S3 schema (s3.endpoint + s3.bucket + s3.pathStyle + remoteFolder) opens and upgrades cleanly.
+        val legacyS3 = buildJsonObject {
+            putJsonArray("outbounds") {
+                addJsonObject {
+                    put("protocol", "vless")
+                    put("tag", "proxy")
+                    putJsonObject("settings") {
+                        put("address", "127.0.0.1")
+                        put("port", 443)
+                        put("id", "00000000-0000-0000-0000-000000000001")
+                        put("encryption", encryption)
+                        put("flow", "")
+                    }
+                    putJsonObject("streamSettings") {
+                        put("network", "xdrive")
+                        put("security", "none")
+                        putJsonObject("xdriveSettings") {
+                            put("service", "s3")
+                            put("remoteFolder", "legacy-prefix")
+                            putJsonArray("secrets") { add(dummy); add(dummy) }
+                            putJsonObject("s3") {
+                                put("endpoint", "https://s3.example.com")
+                                put("region", "us-west-2")
+                                put("bucket", "legacy-bucket")
+                                put("pathStyle", true)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        val upgradedForm = assertNotNull(XDriveForm.fromJson(legacyS3.toString()))
+        assertEquals("https://s3.example.com", upgradedForm.endpoint)
+        assertEquals("legacy-bucket", upgradedForm.bucket)
+        assertEquals("legacy-prefix", upgradedForm.remoteFolder)
+        assertEquals("us-west-2", upgradedForm.region)
+        assertTrue(upgradedForm.pathStyle)
+        val runtimeUpgraded = Json.parseToJsonElement(
+            JsonVpnConfig.prepare(legacyS3.toString(), JsonVpnTransport()),
+        ).jsonObject["outbounds"]!!.jsonArray.first().jsonObject["streamSettings"]!!.jsonObject["xdriveSettings"]!!.jsonObject
+        assertEquals("https://s3.example.com/legacy-bucket", runtimeUpgraded["endpoint"]!!.jsonPrimitive.content)
+        assertNull(runtimeUpgraded["remoteFolder"])
+        assertEquals("legacy-prefix", runtimeUpgraded["s3"]!!.jsonObject["prefix"]!!.jsonPrimitive.content)
+        assertEquals("us-west-2", runtimeUpgraded["s3"]!!.jsonObject["region"]!!.jsonPrimitive.content)
+        assertNull(runtimeUpgraded["s3"]!!.jsonObject["bucket"])
     }
 
     @Test fun validatesEncryptionFlowStorageAndNumericFieldsWithoutEchoingSecrets() {

@@ -141,10 +141,14 @@ data class XDriveForm(
         val drive = buildJsonObject {
             extra.forEach { (k, v) -> put(k, v) }
             put("service", service)
-            put("remoteFolder", remoteFolder)
+            if (service == "s3") {
+                put("endpoint", buildS3BucketEndpoint(endpoint, bucket, pathStyle))
+            } else {
+                put("remoteFolder", remoteFolder)
+            }
             if (service != "local") put("secrets", JsonArray(secrets.map(::JsonPrimitive)))
-            if (service == "s3") put("s3", JsonObject(oldDrive.obj("s3") + buildJsonObject {
-                put("endpoint", endpoint); put("region", region); put("bucket", bucket); put("pathStyle", pathStyle)
+            if (service == "s3") put("s3", JsonObject((oldDrive.obj("s3") - legacyS3Keys) + buildJsonObject {
+                put("prefix", remoteFolder); put("region", region)
             }))
         }
         val newStream = stream.toMutableMap().apply {
@@ -240,9 +244,43 @@ data class XDriveForm(
 
     companion object {
         val services = listOf("google-drive", "s3", "template", "local")
-        private val ownedKeys = setOf("service", "remoteFolder", "secrets", "s3")
+        private val ownedKeys = setOf("service", "endpoint", "remoteFolder", "secrets", "s3")
+        private val legacyS3Keys = setOf("endpoint", "bucket", "pathStyle")
         private val numericKeys = listOf("segmentBytes", "flushIntervalMs", "pollIntervalMs", "maxPollIntervalMs",
             "sessionTtlSeconds", "concurrency", "eagerWindowMs", "holeTimeoutMs")
+
+        internal fun buildS3BucketEndpoint(endpoint: String, bucket: String, pathStyle: Boolean): String {
+            val trimmed = endpoint.trimEnd('/')
+            if (pathStyle) return "$trimmed/$bucket"
+            val schemeSep = trimmed.indexOf("://")
+            if (schemeSep <= 0) return "$trimmed/$bucket"
+            val scheme = trimmed.substring(0, schemeSep + 3)
+            val rest = trimmed.substring(schemeSep + 3)
+            return "$scheme$bucket.$rest"
+        }
+
+        private fun parseS3BucketEndpoint(bucketUrl: String): Triple<String, String, Boolean>? {
+            val uri = runCatching { UrlCodec.parseUri(bucketUrl) }.getOrNull() ?: return null
+            val scheme = uri.scheme?.takeIf { it == "http" || it == "https" } ?: return null
+            val host = uri.host?.takeIf { it.isNotBlank() } ?: return null
+            if (uri.userInfo != null || '?' in bucketUrl || '#' in bucketUrl) return null
+            val authority = if (uri.port >= 0) "$host:${uri.port}" else host
+            val afterScheme = bucketUrl.substringAfter("://", "")
+            val rawPath = afterScheme.substringAfter('/', "").trim('/')
+            return if (rawPath.isNotEmpty()) {
+                val slash = rawPath.lastIndexOf('/')
+                val bucket = if (slash >= 0) rawPath.substring(slash + 1) else rawPath
+                val prefixPath = if (slash >= 0) "/${rawPath.substring(0, slash)}" else ""
+                Triple("$scheme://$authority$prefixPath", bucket, true)
+            } else {
+                val dot = host.indexOf('.')
+                if (dot <= 0 || dot == host.lastIndex) return null
+                val bucket = host.substring(0, dot)
+                val baseHost = host.substring(dot + 1)
+                val baseAuthority = if (uri.port >= 0) "$baseHost:${uri.port}" else baseHost
+                Triple("$scheme://$baseAuthority", bucket, false)
+            }
+        }
 
         /** Unsupported shapes stay in the full JSON editor rather than losing fields. */
         fun fromJson(text: String): XDriveForm? = runCatching {
@@ -291,7 +329,7 @@ data class XDriveForm(
             val drive = stream["xdriveSettings"] as? JsonObject ?: return null
             // Leave malformed or dormant owned subtrees to the raw editor. Otherwise opening
             // structured controls would normalize or remove data the user has not edited.
-            if (!stream.stringFields("security") || !drive.stringFields("service", "remoteFolder")) return null
+            if (!stream.stringFields("security") || !drive.stringFields("service", "remoteFolder", "endpoint")) return null
             val service = drive.str("service").let { if (it == "Google Drive") "google-drive" else it }
             val security = stream.str("security").ifBlank { "none" }
             if (drive.containsKey("s3") && (service != "s3" || drive["s3"] !is JsonObject)) return null
@@ -299,19 +337,47 @@ data class XDriveForm(
             if (stream.containsKey("tlsSettings") && (security != "tls" || stream["tlsSettings"] !is JsonObject)) return null
             val s3 = drive.obj("s3")
             val tls = stream.obj("tlsSettings")
-            if (!s3.stringFields("endpoint", "region", "bucket") ||
+            if (!s3.stringFields("endpoint", "region", "bucket", "prefix") ||
                 s3["pathStyle"]?.let { it != JsonPrimitive(true) && it != JsonPrimitive(false) } == true ||
                 !tls.stringFields("serverName", "fingerprint", "pinnedPeerCertSha256", "verifyPeerCertByName", "echConfigList")) return null
             if (tls.containsKey("alpn") && ((tls["alpn"] as? JsonArray)?.any { it !is JsonPrimitive || !it.isString } != false)) return null
             val secretArray = drive["secrets"] as? JsonArray
             if (drive.containsKey("secrets") && secretArray == null) return null
             if (secretArray?.any { it !is JsonPrimitive || !it.isString } == true) return null
+            val topEndpoint = drive.str("endpoint")
+            val topFolder = drive.str("remoteFolder")
+            if (topEndpoint.isNotEmpty() && topFolder.isNotEmpty() && topEndpoint != topFolder) return null
+            val resolvedFolder: String
+            val resolvedEndpoint: String
+            val resolvedBucket: String
+            val resolvedPathStyle: Boolean
+            if (service == "s3") {
+                val hasLegacyS3 = s3.containsKey("endpoint") || s3.containsKey("bucket") || s3.containsKey("pathStyle")
+                if (hasLegacyS3) {
+                    resolvedEndpoint = s3.str("endpoint")
+                    resolvedBucket = s3.str("bucket")
+                    resolvedPathStyle = (s3["pathStyle"] as? JsonPrimitive)?.booleanOrNull ?: true
+                    resolvedFolder = s3.str("prefix").ifBlank { topFolder }
+                } else {
+                    val bucketUrl = topEndpoint.ifBlank { topFolder }
+                    val parsed = parseS3BucketEndpoint(bucketUrl) ?: return null
+                    resolvedEndpoint = parsed.first
+                    resolvedBucket = parsed.second
+                    resolvedPathStyle = parsed.third
+                    resolvedFolder = s3.str("prefix")
+                }
+            } else {
+                resolvedFolder = topFolder.ifBlank { topEndpoint }
+                resolvedEndpoint = ""
+                resolvedBucket = ""
+                resolvedPathStyle = true
+            }
             XDriveForm(id = id, encryption = encryption, flow = flow,
                 address = address, port = port,
                 service = service,
-                remoteFolder = drive.str("remoteFolder"), secrets = secretArray?.map { it.jsonPrimitive.content } ?: emptyList(),
-                endpoint = s3.str("endpoint"), region = s3.str("region"), bucket = s3.str("bucket"),
-                pathStyle = (s3["pathStyle"] as? JsonPrimitive)?.booleanOrNull ?: true,
+                remoteFolder = resolvedFolder, secrets = secretArray?.map { it.jsonPrimitive.content } ?: emptyList(),
+                endpoint = resolvedEndpoint, region = s3.str("region"), bucket = resolvedBucket,
+                pathStyle = resolvedPathStyle,
                 security = security, serverName = tls.str("serverName"),
                 alpn = (tls["alpn"] as? JsonArray)?.joinToString(",") { it.jsonPrimitive.content }.orEmpty(),
                 fingerprint = tls.str("fingerprint"), pinnedPeerCertSha256 = tls.str("pinnedPeerCertSha256"),

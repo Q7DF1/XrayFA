@@ -16,5 +16,5 @@ internal class Libv2rayXrayBridge : XrayBridge {
     override fun checkVersion(): String = Libv2ray.checkVersionX()
 
     override fun measureOutboundDelay(configJson: String, url: String): Long =
-        Libv2ray.measureOutboundDelay(configJson, url)
+        Libv2ray.measureOutboundDelay(configJson, url, 0L)
 }
