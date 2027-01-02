@@ -11,11 +11,13 @@ kotlin {
             defFile(project.file("src/nativeInterop/cinterop/host.def"))
             includeDirs(project.file("src/nativeInterop/cinterop"))
         }
+        binaries.all {
+            // Drop unused Kotlin/Native default POSIX libs (notably libcrypt.so.1, absent on Arch/Fedora/RHEL 9+).
+            linkerOpts("--as-needed")
+        }
         binaries.executable {
             baseName = "xrayfa"
             entryPoint = "com.android.xrayfa.cli.main"
-            // Drop unused Kotlin/Native default POSIX libs (notably libcrypt.so.1, absent on Arch/Fedora/RHEL 9+).
-            linkerOpts("--as-needed")
         }
     }
     sourceSets {

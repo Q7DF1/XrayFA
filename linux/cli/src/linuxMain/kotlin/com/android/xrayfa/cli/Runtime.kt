@@ -124,9 +124,6 @@ internal fun tool(
     )
 }
 
-private fun executablePath(vararg candidates: String): String? =
-    candidates.firstOrNull { access(it, X_OK) == 0 }
-
 /** Read-only capability report. Required failures are actionable and return non-zero. */
 internal fun doctor(coreOption: String?, asJson: Boolean, assetsOption: String? = null): Int {
     val validatedAssets = validateExplicitAssets(assetsOption)
@@ -161,10 +158,10 @@ internal fun doctor(coreOption: String?, asJson: Boolean, assetsOption: String? 
             put("timedOut", result?.timedOut ?: false)
         }
     }
-    val cat = executablePath("/bin/cat", "/usr/bin/cat")
-    val uname = executablePath("/bin/uname", "/usr/bin/uname")
-    val ip = executablePath("/usr/sbin/ip", "/bin/ip", "/sbin/ip")
-    val nft = executablePath("/usr/sbin/nft", "/sbin/nft")
+    val cat = findSystemTool("cat")
+    val uname = findSystemTool("uname")
+    val ip = findSystemTool("ip")
+    val nft = findSystemTool("nft")
     var corePath: String? = null
     var coreHash: String? = null
     var coreVersion: String? = null

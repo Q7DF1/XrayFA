@@ -20,33 +20,13 @@ import platform.posix.ENOENT
 import platform.posix.F_OK
 import platform.posix.R_OK
 import platform.posix.W_OK
-import platform.posix.X_OK
 import platform.posix.access
 import platform.posix.chmod
 
-// Ubuntu 18.04 commonly exposes /sbin/ip as a symlink to /bin/ip. Mutation
-// helpers are opened with O_NOFOLLOW, so prefer a real executable path.
 internal val IP: String
-    get() =
-        when {
-            access("/usr/sbin/ip", X_OK) == 0 -> "/usr/sbin/ip"
-            access("/bin/ip", X_OK) == 0 -> "/bin/ip"
-            else -> "/sbin/ip"
-        }
+    get() = requireSystemTool("ip")
 internal val NFT: String
-    get() =
-        if (access("/usr/sbin/nft", X_OK) == 0) "/usr/sbin/nft" else "/sbin/nft"
-internal const val SYSTEM_RESOLVE = "/usr/bin/systemd-resolve"
-// Ubuntu 18.04 ships systemd-resolve; newer systemd releases use resolvectl.
-// Keep one selected executable identity so journal validation and recovery
-// authorize exactly the helper observed at runtime.
-internal val RESOLVE: String
-    get() =
-        when {
-            access("/usr/bin/resolvectl", X_OK) == 0 -> "/usr/bin/resolvectl"
-            access(SYSTEM_RESOLVE, X_OK) == 0 -> SYSTEM_RESOLVE
-            else -> "/usr/bin/resolvectl"
-        }
+    get() = requireSystemTool("nft")
 internal const val RESOLV_CONF = "/etc/resolv.conf"
 private const val JSON_OUTPUT_LIMIT = 4 * 1024 * 1024
 
@@ -174,48 +154,54 @@ internal fun ipJson(
     vararg args: String,
     context: OperationContext = OperationContext(),
 ): JsonArray {
+    val ipPath = IP
     if (args.firstOrNull() == "route") {
         val all = args.contains("all")
         val v4 =
             tool(
-                IP,
+                ipPath,
                 listOf("-4") + args.toList(),
                 maxLineLength = JSON_OUTPUT_LIMIT,
                 maxCapturedBytes = JSON_OUTPUT_LIMIT,
                 context = context,
             )
         if (v4.exit != 0 || v4.timedOut)
-            fail(ExitCode.EXECUTION, "System command failed: $IP ${args.take(2).joinToString(" ")}")
+            fail(ExitCode.EXECUTION, "System command failed: $ipPath ${args.take(2).joinToString(" ")}")
         val v6 =
             tool(
-                IP,
+                ipPath,
                 listOf("-6") + args.toList(),
                 maxLineLength = JSON_OUTPUT_LIMIT,
                 maxCapturedBytes = JSON_OUTPUT_LIMIT,
                 context = context,
             )
-        if (v6.exit != 0 || v6.timedOut)
+        val ipv6Unavailable =
+            v6.exit != 0 &&
+                !v6.timedOut &&
+                (v6.output.contains("Address family not supported", ignoreCase = true) ||
+                    v6.output.contains("Operation not supported", ignoreCase = true))
+        if (v6.exit != 0 && !ipv6Unavailable || v6.timedOut)
             fail(
                 ExitCode.EXECUTION,
-                "System command failed: $IP -6 ${args.take(2).joinToString(" ")}",
+                "System command failed: $ipPath -6 ${args.take(2).joinToString(" ")}",
             )
-        return JsonArray(
-            (legacyRouteJson(v4.output, "inet", all) + legacyRouteJson(v6.output, "inet6", all))
-        )
+        val v6Rows =
+            if (ipv6Unavailable) JsonArray(emptyList()) else legacyRouteJson(v6.output, "inet6", all)
+        return JsonArray(legacyRouteJson(v4.output, "inet", all) + v6Rows)
     }
     if (args.firstOrNull() == "rule") {
         val r =
             tool(
-                IP,
+                ipPath,
                 args.toList(),
                 maxLineLength = JSON_OUTPUT_LIMIT,
                 maxCapturedBytes = JSON_OUTPUT_LIMIT,
                 context = context,
             )
-        if (r.exit != 0 || r.timedOut) fail(ExitCode.EXECUTION, "System command failed: $IP rule")
+        if (r.exit != 0 || r.timedOut) fail(ExitCode.EXECUTION, "System command failed: $ipPath rule")
         return legacyRuleJson(r.output)
     }
-    return systemJson(IP, *args, context = context)
+    return systemJson(ipPath, *args, context = context)
 }
 
 /** Unlogged JSON helpers must keep complete documents, including hosts with many TAPs. */
@@ -321,19 +307,23 @@ internal fun runtimeConflictSnapshot(): JsonObject {
         }
     )
         items += "managed-address"
-    val firewall =
-        tool(
-            NFT,
-            listOf("list", "ruleset"),
-            maxLineLength = JSON_OUTPUT_LIMIT,
-            maxCapturedBytes = JSON_OUTPUT_LIMIT,
+    val nftPath = findSystemTool("nft")
+    if (nftPath == null) unknown = true
+    else {
+        val firewall =
+            tool(
+                nftPath,
+                listOf("list", "ruleset"),
+                maxLineLength = JSON_OUTPUT_LIMIT,
+                maxCapturedBytes = JSON_OUTPUT_LIMIT,
+            )
+        if (firewall.exit != 0 || firewall.timedOut) unknown = true
+        else if (
+            Regex("\\btable\\s+(?:inet|ip|ip6)\\s+xfa_[A-Za-z0-9_]+\\b")
+                .containsMatchIn(firewall.output)
         )
-    if (firewall.exit != 0 || firewall.timedOut) unknown = true
-    else if (
-        Regex("\\btable\\s+(?:inet|ip|ip6)\\s+xfa_[A-Za-z0-9_]+\\b")
-            .containsMatchIn(firewall.output)
-    )
-        items += "xrayfa-firewall-table"
+            items += "xrayfa-firewall-table"
+    }
     val status =
         when {
             unknown -> "unknown"
@@ -388,8 +378,8 @@ internal data class NetworkPlan(
         }
 
         fun inspect(session: String): NetworkPlan {
-            for (path in listOf(IP, NFT, "/usr/bin/getent")) if (access(path, X_OK) != 0)
-                fail(ExitCode.DEPENDENCY, "Missing required system tool: $path")
+            requireSystemTool("ip", requireTrusted = true)
+            val nftPath = requireSystemTool("nft", requireTrusted = true)
             if (access("/dev/net/tun", R_OK or W_OK) != 0)
                 fail(ExitCode.DEPENDENCY, "TUN device is unavailable")
             val caps =
@@ -467,7 +457,7 @@ internal data class NetworkPlan(
             val rules = baseline.getValue("rules").jsonArray
             if (rules.size != 3)
                 fail(ExitCode.DEPENDENCY, "Nonstandard policy routing is unsupported")
-            command(NFT, "list", "ruleset")
+            command(nftPath, "list", "ruleset")
             val management =
                 establishedSshPeers()
                     .filter { peer ->
@@ -502,18 +492,12 @@ internal fun bootstrapOutbound(outbound: JsonObject, log: LogSession): JsonObjec
             ?: fail(ExitCode.CONFIGURATION, "TUN bootstrap requires a single remote endpoint")
     val address = (endpoint["address"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
         ?: fail(ExitCode.CONFIGURATION, "Outbound endpoint address is missing")
-    fun ipv4(value: String) =
-        value.split('.').let { parts ->
-            parts.size == 4 && parts.all { it.toIntOrNull() in 0..255 && it.isNotEmpty() }
-        }
-    if (ipv4(address)) return outbound
+    if (isIpv4Literal(address)) return outbound
     if (':' in address)
         fail(ExitCode.DEPENDENCY, "IPv4 runtime requires an IPv4-reachable proxy endpoint")
-    val result = tool("/usr/bin/getent", listOf("ahostsv4", address))
     val resolved =
-        result.output.lineSequence().map { it.substringBefore(' ') }.firstOrNull { ipv4(it) }
-    if (result.exit != 0 || result.timedOut || resolved == null)
-        fail(ExitCode.DEPENDENCY, "Cannot bootstrap node hostname before DNS takeover")
+        resolveHostIpv4(address)
+            ?: fail(ExitCode.DEPENDENCY, "Cannot bootstrap node hostname before DNS takeover")
     val pinned =
         JsonObject(endpoint.toMutableMap().apply { put("address", JsonPrimitive(resolved)) })
     val newSettings =

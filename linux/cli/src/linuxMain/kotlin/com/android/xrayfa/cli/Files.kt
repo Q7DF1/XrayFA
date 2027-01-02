@@ -4,6 +4,7 @@ package com.android.xrayfa.cli
 
 import com.android.xrayfa.cli.host.xf_errno
 import com.android.xrayfa.cli.host.xf_home
+import com.android.xrayfa.cli.host.xf_is_regular_fd
 import com.android.xrayfa.cli.host.xf_lock
 import com.android.xrayfa.cli.host.xf_millis
 import com.android.xrayfa.cli.host.xf_owned
@@ -101,13 +102,16 @@ internal fun readBytes(
     path: String,
     max: Int = 16 * 1024 * 1024,
     missing: Boolean = false,
+    follow: Boolean = false,
 ): ByteArray? {
-    val fd = open(path, O_RDONLY or O_NOFOLLOW or O_CLOEXEC)
+    val flags = O_RDONLY or O_CLOEXEC or (if (follow) 0 else O_NOFOLLOW)
+    val fd = open(path, flags)
     if (fd < 0) {
         if (missing && xf_errno() == ENOENT) return null
         fail(ExitCode.IO, "Cannot read file")
     }
     try {
+        if (follow && xf_is_regular_fd(fd) == 0) fail(ExitCode.IO, "Target is not a regular file")
         val parts = ArrayList<ByteArray>()
         var total = 0
         val b = ByteArray(8192)

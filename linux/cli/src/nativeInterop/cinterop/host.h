@@ -209,7 +209,32 @@ static inline int xf_log_file(int fd){struct stat s;return !fstat(fd,&s)&&S_ISRE
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
+#include <netdb.h>
 #include <stdint.h>
+static inline int xf_is_regular_fd(int fd) {
+    struct stat s;
+    return fstat(fd, &s) == 0 && S_ISREG(s.st_mode);
+}
+static inline int xf_resolve_ipv4(const char *host, char *out, int out_cap) {
+    if (!host || !out || out_cap < 16) return -1;
+    struct addrinfo hints = {0};
+    hints.ai_family = AF_INET;
+    hints.ai_socktype = SOCK_STREAM;
+    struct addrinfo *res = NULL;
+    if (getaddrinfo(host, NULL, &hints, &res) != 0 || !res) return -1;
+    int rc = -1;
+    for (struct addrinfo *p = res; p != NULL; p = p->ai_next) {
+        if (p->ai_family == AF_INET && p->ai_addr) {
+            struct sockaddr_in *addr = (struct sockaddr_in *)p->ai_addr;
+            if (inet_ntop(AF_INET, &addr->sin_addr, out, (socklen_t)out_cap) != NULL) {
+                rc = 0;
+                break;
+            }
+        }
+    }
+    freeaddrinfo(res);
+    return rc;
+}
 static inline int xf_socks_port_available(int port) {
     int fd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
     if (fd < 0) return 0;

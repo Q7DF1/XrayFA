@@ -10,6 +10,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -17,67 +18,89 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import platform.posix.F_OK
-import platform.posix.R_OK
-import platform.posix.X_OK
 import platform.posix.access
 import platform.posix.chmod
 import platform.posix.getpid
 import platform.posix.rename
+import platform.posix.symlink
 import platform.posix.unlink
 import platform.posix.usleep
 
 private const val STATIC_BACKEND = "static-resolv.conf"
+private const val RESOLVED_RUNTIME_DIR = "/run/systemd/resolve"
+private const val DEFAULT_RESOLV_MODE = 420 // 0644
 
-private fun resolvedAvailable(context: OperationContext): Boolean {
-    if (access(RESOLVE, X_OK) != 0) return false
-    if (RESOLVE == SYSTEM_RESOLVE) {
-        if (
-            access("/run/dbus/system_bus_socket", F_OK) != 0 ||
-                access("/run/systemd/resolve/stub-resolv.conf", R_OK) != 0
-        )
-            return false
-        return try {
-            tool(SYSTEM_RESOLVE, listOf("--status"), timeout = 2000, context = context).exit == 0
+private fun readResolvConfTextBestEffort(): String? =
+    try {
+        readBytes(RESOLV_CONF, max = 256 * 1024, missing = true, follow = true)?.decodeToString()
+    } catch (_: Exception) {
+        null
+    }
+
+private fun resolvedAvailable(resolvePath: String?, context: OperationContext): Boolean {
+    if (resolvePath == null) return false
+    // systemd-resolved always creates /run/systemd/resolve via RuntimeDirectory=systemd/resolve.
+    // Avoid spawning a probe subprocess when the daemon runtime directory is absent.
+    if (access(RESOLVED_RUNTIME_DIR, F_OK) != 0) return false
+    val legacy = SystemToolSearch.isLegacySystemdResolve(resolvePath)
+    val probeArgs = if (legacy) listOf("--status") else listOf("status")
+    val probe =
+        try {
+            tool(resolvePath, probeArgs, timeout = 2000, context = context)
         } catch (e: CliError) {
             if (e.exitCode == ExitCode.RECOVERY) throw e
-            false
+            return false
         } catch (_: Exception) {
-            false
+            return false
         }
-    }
-    return access("/run/systemd/resolve/io.systemd.Resolve", F_OK) == 0 ||
-        access("/run/dbus/system_bus_socket", F_OK) == 0
+    return ResolverDetection.shouldUseSystemdResolved(
+        probeSucceeded = probe.exit == 0 && !probe.timedOut,
+        probeOutput = probe.output,
+        resolvConfLinkTarget = linkTarget(RESOLV_CONF),
+        resolvConfText = readResolvConfTextBestEffort(),
+    )
 }
 
 private fun staticResolverSnapshot(): JsonObject {
-    if (linkTarget(RESOLV_CONF) != null)
-        fail(ExitCode.DEPENDENCY, "Static resolver requires a regular /etc/resolv.conf")
-    val bytes = readBytes(RESOLV_CONF) ?: fail(ExitCode.DEPENDENCY, "Cannot read /etc/resolv.conf")
+    val symlinkTarget = linkTarget(RESOLV_CONF)
+    val bytes =
+        try {
+            readBytes(RESOLV_CONF, max = 256 * 1024, follow = true)
+        } catch (_: CliError) {
+            null
+        }
+            ?: fail(
+                ExitCode.DEPENDENCY,
+                if (symlinkTarget != null) {
+                    "Cannot read /etc/resolv.conf (broken or unreadable symlink to $symlinkTarget)"
+                } else {
+                    "Cannot read /etc/resolv.conf"
+                },
+            )
     val text = bytes.decodeToString()
-    val nameservers =
-        text
-            .lineSequence()
-            .map { it.trim() }
-            .filter { it.startsWith("nameserver ") }
-            .map { it.substringAfter(" ").trim() }
-            .filter { it.isNotEmpty() }
-            .toList()
+    val nameservers = ResolverDetection.parseResolvConfNameservers(text)
     if (nameservers.isEmpty()) fail(ExitCode.DEPENDENCY, "/etc/resolv.conf has no nameserver")
-    val search =
-        text
-            .lineSequence()
-            .map { it.trim() }
-            .firstOrNull { it.startsWith("search ") || it.startsWith("domain ") }
-            .orEmpty()
+    val search = ResolverDetection.parseResolvConfSearch(text)
+    val observedMode = xf_mode(RESOLV_CONF).toInt().takeIf { it != 0 } ?: DEFAULT_RESOLV_MODE
     return buildJsonObject {
         put("backend", STATIC_BACKEND)
         put("path", RESOLV_CONF)
-        put("mode", xf_mode(RESOLV_CONF).toInt())
+        symlinkTarget?.let { put("linkTarget", it) }
+        put("mode", observedMode)
         put("text", text)
         put("sha256", calculateBytesHash(bytes))
         put("nameservers", JsonArray(nameservers.map(::JsonPrimitive)))
         put("search", search)
     }
+}
+
+internal fun staticResolverMatchesBaseline(current: JsonObject, baseline: JsonObject): Boolean {
+    if (current["backend"]?.jsonPrimitive?.content != STATIC_BACKEND) return false
+    val baselineLink = baseline["linkTarget"]?.jsonPrimitive?.contentOrNull
+    if (baselineLink != null) {
+        return current["linkTarget"]?.jsonPrimitive?.contentOrNull == baselineLink
+    }
+    return resolverStructured(current) == baseline
 }
 
 /** Typed resolver values alongside raw evidence for systemd-resolved. */
@@ -239,9 +262,10 @@ private fun legacyResolverStructured(text: String): JsonObject {
 
 internal fun resolverSnapshot(context: OperationContext = OperationContext()): JsonObject {
     context.timeout(xf_millis(), 5000)
-    if (!resolvedAvailable(context)) return staticResolverSnapshot()
-    if (RESOLVE == SYSTEM_RESOLVE) {
-        val status = command(SYSTEM_RESOLVE, "--status", context = context)
+    val resolvePath = findResolverTool()
+    if (resolvePath == null || !resolvedAvailable(resolvePath, context)) return staticResolverSnapshot()
+    if (SystemToolSearch.isLegacySystemdResolve(resolvePath)) {
+        val status = command(resolvePath, "--status", context = context)
         return buildJsonObject {
             put("backend", "systemd-resolved")
             put("structured", legacyResolverStructured(status))
@@ -253,7 +277,7 @@ internal fun resolverSnapshot(context: OperationContext = OperationContext()): J
             val raw = buildJsonObject {
                 for (kind in listOf("dns", "domain", "default-route")) put(
                     kind,
-                    command(RESOLVE, kind, context = context),
+                    command(resolvePath, kind, context = context),
                 )
             }
             return JsonObject(
@@ -271,33 +295,41 @@ internal fun resolverSnapshot(context: OperationContext = OperationContext()): J
     throw last ?: CliError(ExitCode.DEPENDENCY, "Resolver observation failed")
 }
 
-private fun staticResolverText(before: String, policy: TunPolicy): String {
-    val lines =
-        before
-            .lineSequence()
-            .filterNot {
-                val t = it.trim()
-                t.startsWith("nameserver ") || t.startsWith("search ") || t.startsWith("domain ")
-            }
-            .toMutableList()
-    lines.add(0, "nameserver ${policy.dns}")
-    return lines.joinToString("\n").trimEnd() + "\n"
-}
+private fun staticResolverText(before: String, policy: TunPolicy): String =
+    ResolverDetection.rewriteStaticResolvConf(before, policy.dns)
 
-private fun replaceStaticResolver(lease: NetworkLease, text: String, mode: Int) {
-    if (linkTarget(RESOLV_CONF) != null)
-        fail(ExitCode.RECOVERY, "/etc/resolv.conf changed to a symlink; refusing replacement")
+private fun replaceStaticResolver(
+    expectedCurrentLinkTarget: String?,
+    text: String,
+    mode: Int,
+) {
+    if (linkTarget(RESOLV_CONF) != expectedCurrentLinkTarget)
+        fail(ExitCode.RECOVERY, "/etc/resolv.conf link state changed unexpectedly; refusing replacement")
     // /etc/resolv.conf may be on a different filesystem from /run. Keep the
-    // temporary file beside the target so rename(2) remains atomic on 18.04.
+    // temporary file beside the target so rename(2) remains atomic.
     val path = "/etc/.xrayfa-resolv-${getpid()}-${xf_millis()}"
     newFile(path, text)
-    if (chmod(path, mode.toUInt()) != 0) {
+    val fileMode = mode.takeIf { it != 0 } ?: DEFAULT_RESOLV_MODE
+    if (chmod(path, fileMode.toUInt()) != 0) {
         unlink(path)
         fail(ExitCode.EXECUTION, "Cannot set /etc/resolv.conf mode")
     }
     if (rename(path, RESOLV_CONF) != 0) {
         unlink(path)
         fail(ExitCode.EXECUTION, "Cannot atomically replace /etc/resolv.conf")
+    }
+}
+
+private fun restoreStaticResolverSymlink(target: String) {
+    if (linkTarget(RESOLV_CONF) != null)
+        fail(ExitCode.RECOVERY, "/etc/resolv.conf changed to a symlink; refusing replacement")
+    val path = "/etc/.xrayfa-resolv-${getpid()}-${xf_millis()}"
+    if (symlink(target, path) != 0) {
+        fail(ExitCode.EXECUTION, "Cannot create temporary /etc/resolv.conf symlink")
+    }
+    if (rename(path, RESOLV_CONF) != 0) {
+        unlink(path)
+        fail(ExitCode.EXECUTION, "Cannot atomically restore /etc/resolv.conf symlink")
     }
 }
 
@@ -334,38 +366,53 @@ internal fun setSessionDns(
     )
     if (before["backend"]?.jsonPrimitive?.content == STATIC_BACKEND) {
         val baseline = lease.record.getValue("baseline").jsonObject.getValue("resolver").jsonObject
-        val target =
-            if (kind == "revert") baseline.getValue("text").jsonPrimitive.content
-            else {
-                if (kind != "dns" || value != policy.dns)
-                    fail(
-                        ExitCode.DEPENDENCY,
-                        "Static resolver supports only virtual DNS assignment",
-                    )
-                staticResolverText(before.getValue("text").jsonPrimitive.content, policy)
+        val baselineLink = baseline["linkTarget"]?.jsonPrimitive?.contentOrNull
+        if (kind == "revert") {
+            if (baselineLink != null) {
+                restoreStaticResolverSymlink(baselineLink)
+            } else {
+                replaceStaticResolver(
+                    expectedCurrentLinkTarget = null,
+                    text = baseline.getValue("text").jsonPrimitive.content,
+                    mode = baseline.getValue("mode").jsonPrimitive.int,
+                )
             }
-        replaceStaticResolver(
-            lease,
-            target,
-            if (kind == "revert") baseline.getValue("mode").jsonPrimitive.int
-            else before.getValue("mode").jsonPrimitive.int,
-        )
+        } else {
+            if (kind != "dns" || value != policy.dns)
+                fail(
+                    ExitCode.DEPENDENCY,
+                    "Static resolver supports only virtual DNS assignment",
+                )
+            val targetText = staticResolverText(before.getValue("text").jsonPrimitive.content, policy)
+            val beforeLink = before["linkTarget"]?.jsonPrimitive?.contentOrNull
+            val targetMode =
+                if (beforeLink != null) DEFAULT_RESOLV_MODE
+                else before.getValue("mode").jsonPrimitive.int
+            replaceStaticResolver(
+                expectedCurrentLinkTarget = beforeLink,
+                text = targetText,
+                mode = targetMode,
+            )
+        }
     } else {
+        val resolvePath =
+            findResolverTool(requireTrusted = true)
+                ?: fail(ExitCode.DEPENDENCY, "Missing required system tool: resolvectl")
         val tun = lease.record.getValue("tunAfter").jsonObject
         val index = tun.getValue("ifindex").jsonPrimitive.content
-        if (RESOLVE == SYSTEM_RESOLVE) {
+        if (SystemToolSearch.isLegacySystemdResolve(resolvePath)) {
             val name = tun.getValue("ifname").jsonPrimitive.content
             when (kind) {
                 "dns" ->
                     lease.mutate(
-                        RESOLVE,
+                        resolvePath,
                         "--set-dns=$value",
                         "--interface=$name",
                         context = context,
                     )
                 "domain" ->
                     lease.mutate(
-                        RESOLVE,
+                        resolvePath,
                         "--set-domain=$value",
                         "--interface=$name",
                         context = context,
@@ -374,10 +421,10 @@ internal fun setSessionDns(
                 // route-only domain used above and expresses this policy.
                 "default-route" -> {}
                 "revert" ->
-                    lease.mutate(RESOLVE, "--revert", "--interface=$name", context = context)
+                    lease.mutate(resolvePath, "--revert", "--interface=$name", context = context)
             }
-        } else if (kind == "revert") lease.mutate(RESOLVE, kind, index, context = context)
-        else lease.mutate(RESOLVE, kind, index, value, context = context)
+        } else if (kind == "revert") lease.mutate(resolvePath, kind, index, context = context)
+        else lease.mutate(resolvePath, kind, index, value, context = context)
     }
     val after = resolverSnapshot(context)
     if (kind == "revert")
@@ -449,7 +496,7 @@ internal fun resolverAlreadyReleased(
 ): Boolean {
     val baseline = record["baseline"]?.jsonObject?.get("resolver")?.jsonObject ?: return false
     if (baseline["backend"]?.jsonPrimitive?.content == STATIC_BACKEND)
-        return resolverStructured(current) == baseline
+        return staticResolverMatchesBaseline(current, baseline)
     val policy = TunPolicy.fromJournal(record)
     val link =
         resolverStructured(current).getValue("links").jsonObject[index]?.jsonObject ?: return true

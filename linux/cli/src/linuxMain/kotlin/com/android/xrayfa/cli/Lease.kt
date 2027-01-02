@@ -121,7 +121,7 @@ internal class NetworkLease private constructor(private val fd: Int, record: Jso
         vararg arguments: String,
         context: OperationContext = OperationContext(),
     ): String {
-        if (path !in setOf(IP, NFT, RESOLVE))
+        if (!isKnownMutationHelper(path))
             fail(ExitCode.IO, "Unrecognized network mutation helper")
         val executable = open(path, O_RDONLY or O_NOFOLLOW or O_CLOEXEC)
         if (executable < 0) fail(ExitCode.EXECUTION, "Cannot open network mutation helper")
@@ -180,14 +180,7 @@ internal class NetworkLease private constructor(private val fd: Int, record: Jso
                                     close(self)
                                 }
                             val pending = PendingTool.decode(identity)
-                            authorizeMutation(
-                                journal.current,
-                                pending,
-                                IP,
-                                NFT,
-                                RESOLVE,
-                                RESOLVE == SYSTEM_RESOLVE,
-                            )
+                            authorizeHostMutation(journal.current, pending)
                             update(JournalField.PENDING_TOOL to identity)
                         },
                 )

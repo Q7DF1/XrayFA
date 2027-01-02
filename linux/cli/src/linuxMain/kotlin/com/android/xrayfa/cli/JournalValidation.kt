@@ -52,7 +52,7 @@ internal fun validateRecoveryJournal(record: JsonObject) {
                 require(route.getValue("owned").jsonPrimitive.boolean)
             }
         journal.pendingTool?.let {
-            authorizeMutation(journal, it, IP, NFT, RESOLVE, RESOLVE == SYSTEM_RESOLVE)
+            authorizeHostMutation(journal, it)
         }
         record["corePid"]?.jsonPrimitive?.int?.let { pid ->
             require(pid > 1)
