@@ -99,12 +99,17 @@ internal fun CliPaths.storeDirectory(presence: (String) -> StorePresence): Strin
 }
 
 internal object CoreLocator {
-    /** Prefer the documented app path; retain the older Xray path as a fallback. */
+    /** Prefer the documented app path; fall back to legacy home and system package paths. */
     fun locate(passwdHome: String, explicit: String?, exists: (String) -> Boolean): String {
         explicit?.let {
             return it
         }
-        val candidates = listOf("$passwdHome/app/Xray/xray", "$passwdHome/Xray/xray")
+        val candidates = listOf(
+            "$passwdHome/app/Xray/xray",
+            "$passwdHome/Xray/xray",
+            "/usr/local/bin/xray",
+            "/usr/bin/xray",
+        )
         return candidates.firstOrNull(exists) ?: candidates.first()
     }
 }

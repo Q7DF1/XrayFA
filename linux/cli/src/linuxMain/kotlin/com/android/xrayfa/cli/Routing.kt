@@ -78,7 +78,7 @@ internal fun resolveAssetDirectory(
                 return envDir
             }
         }
-        for (systemDir in listOf("/usr/local/share/xray", "/usr/share/xray")) {
+        for (systemDir in listOf("/usr/local/share/xray", "/usr/share/xray", "/usr/share/v2ray")) {
             if (missingRoutingAssetsInDir(systemDir).isEmpty()) {
                 return systemDir
             }

@@ -67,7 +67,7 @@ internal fun normalizedNetwork(v: JsonElement): JsonElement =
 private fun stopPendingTool(record: JsonObject, context: OperationContext) {
     val pending = RecoveryJournal.decode(record).pendingTool ?: return
     if (pending.state == PendingToolState.REAPED) return
-    if (pending.path !in setOf(IP, NFT, RESOLVE))
+    if (!isKnownMutationHelper(pending.path))
         fail(ExitCode.RECOVERY, "Journal contains an unknown mutation helper")
     val pid = pending.identity.pid
     if (procStart(pid) == null) return
@@ -193,6 +193,9 @@ private fun restoreOwnedWithinDeadline(
             if (baseline == null || current != baseline) {
                 val backend = current["backend"]?.jsonPrimitive?.content
                 if (backend == "static-resolv.conf") {
+                    if (baseline != null && staticResolverMatchesBaseline(current, baseline)) {
+                        return@step
+                    }
                     // Static resolv.conf is host-wide and its ownership is
                     // recorded by the post-mutation snapshot, so it remains
                     // safe to revert after a core crash has removed the TUN.
@@ -353,7 +356,7 @@ private fun restoreOwnedWithinDeadline(
             val baselineResolver = before.getValue("resolver").jsonObject
             val resolverClean =
                 if (baselineResolver["backend"]?.jsonPrimitive?.content == "static-resolv.conf") {
-                    currentResolver == baselineResolver
+                    staticResolverMatchesBaseline(currentResolver, baselineResolver)
                 } else {
                     val index = expectedTun?.get("ifindex")?.jsonPrimitive?.content
                     index == null || resolverAlreadyReleased(record, currentResolver, index)

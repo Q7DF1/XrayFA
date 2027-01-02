@@ -68,7 +68,7 @@ internal fun coreProcess(
     val env =
         strings(
             listOf(
-                "PATH=/usr/bin:/bin",
+                "PATH=/usr/sbin:/usr/bin:/sbin:/bin",
                 "LANG=C",
                 "LC_ALL=C",
                 "XRAY_LOCATION_ASSET=$assetDirectory",
@@ -82,7 +82,7 @@ internal fun coreProcess(
     if (pid < 0)
         fail(
             if (xf_errno() == EACCES) ExitCode.PERMISSION else ExitCode.DEPENDENCY,
-            "Cannot execute core binary",
+            "Cannot execute binary: $path",
         )
     val start = xf_millis()
     var result: Int? = null
